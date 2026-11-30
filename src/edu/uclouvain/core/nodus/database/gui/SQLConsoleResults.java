@@ -22,10 +22,13 @@
 package edu.uclouvain.core.nodus.database.gui;
 
 import edu.uclouvain.core.nodus.swing.GridSwing;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Vector;
@@ -41,11 +44,60 @@ final class SQLConsoleResults {
     final String[] header;
     final List<String[]> rows;
     final boolean maxRowsReached;
+    private final boolean[] numericColumns;
 
-    private FormattedResult(String[] header, List<String[]> rows, boolean maxRowsReached) {
+    private FormattedResult(
+        String[] header, List<String[]> rows, boolean maxRowsReached, boolean[] numericColumns) {
       this.header = header;
       this.rows = rows;
       this.maxRowsReached = maxRowsReached;
+      this.numericColumns = numericColumns;
+    }
+
+    /** Formats a fresh copy, keeping the original precision available for later display changes. */
+    List<String[]> rows(int decimalPlaces) {
+      List<String[]> formatted = new ArrayList<>(rows.size());
+      for (String[] source : rows) {
+        String[] row = source.clone();
+        for (int i = 0; i < row.length; i++) {
+          if (numericColumns[i]) {
+            row[i] = formatNumber(row[i], decimalPlaces);
+          }
+        }
+        formatted.add(row);
+      }
+      return formatted;
+    }
+  }
+
+  /** Uses decimal arithmetic so large integers and exact SQL decimals never pass through double. */
+  private static String formatNumber(String value, int decimalPlaces) {
+    try {
+      BigDecimal number = new BigDecimal(value);
+      if (decimalPlaces >= 0 && number.scale() > decimalPlaces) {
+        number = number.setScale(decimalPlaces, RoundingMode.HALF_UP);
+      }
+      return number.toPlainString();
+    } catch (NumberFormatException e) {
+      // Preserve SQL NULL, NaN and infinity, and any driver-specific numeric representation.
+      return value;
+    }
+  }
+
+  private static boolean isNumeric(int type) {
+    switch (type) {
+      case Types.TINYINT:
+      case Types.SMALLINT:
+      case Types.INTEGER:
+      case Types.BIGINT:
+      case Types.REAL:
+      case Types.FLOAT:
+      case Types.DOUBLE:
+      case Types.NUMERIC:
+      case Types.DECIMAL:
+        return true;
+      default:
+        return false;
     }
   }
 
@@ -60,10 +112,12 @@ final class SQLConsoleResults {
 
       int col = m.getColumnCount();
       String[] header = new String[col];
+      boolean[] numericColumns = new boolean[col];
       List<String[]> rows = new ArrayList<>();
 
       for (int i = 1; i <= col; i++) {
         header[i - 1] = m.getColumnLabel(i);
+        numericColumns[i - 1] = isNumeric(m.getColumnType(i));
       }
 
       int counter = 0;
@@ -83,14 +137,23 @@ final class SQLConsoleResults {
 
           if (result.wasNull()) {
             row[i - 1] = "(null)";
+          } else if (numericColumns[i - 1]) {
+            row[i - 1] = formatNumber(row[i - 1], -1);
           }
         }
 
         rows.add(row);
       }
 
-      return new FormattedResult(header, rows, maxRowsReached);
+      return new FormattedResult(header, rows, maxRowsReached, numericColumns);
     }
+  }
+
+  static String asText(FormattedResult result, int decimalPlaces, boolean displayHeaders) {
+    GridSwing grid = new GridSwing();
+    grid.setHead(result.header);
+    result.rows(decimalPlaces).forEach(grid::addRow);
+    return asText(grid, displayHeaders);
   }
 
   /** Displays the formatted text result. */

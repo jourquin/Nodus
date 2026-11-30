@@ -78,12 +78,15 @@ import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.MessageFormat;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Vector;
 import java.util.concurrent.FutureTask;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
@@ -186,6 +189,8 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
 
   private static final String CLEARSCREEN = "CLRSCR";
 
+  private static final String DECIMAL_PLACES_KEY = "sql.decimalPlaces";
+
   private static String defDirectory;
 
   private static final String DISABLEECHO = "DISABLEECHO";
@@ -218,6 +223,27 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
 
   private GridSwing gridResultArea;
 
+  private int decimalPlaces = 3;
+
+  private SQLConsoleResults.FormattedResult lastQueryResult;
+
+  private final List<TextResult> textResults = new ArrayList<>();
+
+  /** Location of one query result in the text transcript, excluding commands and messages. */
+  private static final class TextResult {
+    final SQLConsoleResults.FormattedResult result;
+    final boolean headers;
+    int start;
+    int length;
+
+    TextResult(SQLConsoleResults.FormattedResult result, boolean headers, int start, int length) {
+      this.result = result;
+      this.headers = headers;
+      this.start = start;
+      this.length = length;
+    }
+  }
+
   private JScrollPane resultScrollPane;
 
   private SQLConsoleHistory history;
@@ -235,7 +261,6 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
   private boolean executingCommands;
 
   private Connection jdbcConnection;
-
 
   private JMenuItem menuResultInGrid;
 
@@ -329,6 +354,15 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     operations = new SQLConsoleOperations(this, nodusProject, withGUI);
 
     defDirectory = nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTPATH);
+
+    try {
+      int savedDecimalPlaces = Integer.parseInt(nodusProject.getLocalProperty(DECIMAL_PLACES_KEY));
+      if (savedDecimalPlaces >= -1 && savedDecimalPlaces <= 20) {
+        decimalPlaces = savedDecimalPlaces;
+      }
+    } catch (NumberFormatException e) {
+      // Keep the default if the local setting is absent or malformed.
+    }
 
     // Get the max rows for SQL query results
     maxRows =
@@ -519,6 +553,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
 
     jbuttonCancelImport = new JButton(i18n.get(SQLConsole.class, "Cancel_import", "Cancel import"));
     jbuttonCancelImport.setEnabled(false);
+    jbuttonCancelImport.setVisible(false);
     jbuttonCancelImport.addActionListener(event -> cancelImport());
 
     JButton jbuttonStatistics = new JButton(i18n.get(SQLConsole.class, "Statistics", "Statistics"));
@@ -546,6 +581,26 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     toolbar.add(jbuttonCancelImport);
     toolbar.addSeparator();
     toolbar.add(jbuttonStatistics);
+    toolbar.addSeparator();
+    JLabel precisionLabel =
+        new JLabel(i18n.get(SQLConsole.class, "Decimal_places", "Decimal places:"));
+    JComboBox<String> precision = new JComboBox<>();
+    precision.addItem(i18n.get(SQLConsole.class, "All_decimal_places", "All"));
+    for (int i = 0; i <= 20; i++) {
+      precision.addItem(Integer.toString(i));
+    }
+    precision.setSelectedIndex(decimalPlaces + 1);
+    nodusProject.setLocalProperty(DECIMAL_PLACES_KEY, decimalPlaces);
+    precision.setMaximumSize(precision.getPreferredSize());
+    precisionLabel.setLabelFor(precision);
+    GUIUtils.setToolTip(
+        precision,
+        SQLConsole.class,
+        "decimalPlaces",
+        "Maximum displayed decimal places. All keeps full precision; stored values are unchanged.");
+    precision.addActionListener(event -> setDecimalPlaces(precision.getSelectedIndex() - 1));
+    toolbar.add(precisionLabel);
+    toolbar.add(precision);
     jbuttonClear.setAlignmentY(0.5F);
     jbuttonClear.setAlignmentX(0.5F);
     jbuttonExecute.setAlignmentY(0.5F);
@@ -568,6 +623,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     runOnEdtAndWait(
         () -> {
           // For grid result
+          lastQueryResult = null;
           gridResultArea.clear();
 
           String[] g = new String[1];
@@ -1051,6 +1107,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
             jbuttonCancelImport.setText(
                 i18n.get(SQLConsole.class, "Cancel_import", "Cancel import"));
             jbuttonCancelImport.setEnabled(true);
+            jbuttonCancelImport.setVisible(true);
           });
     }
     return progress;
@@ -1061,7 +1118,11 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     if (activeImport == progress) {
       activeImport = null;
       if (withGUI) {
-        runOnEdtAndWait(() -> jbuttonCancelImport.setEnabled(false));
+        runOnEdtAndWait(
+            () -> {
+              jbuttonCancelImport.setEnabled(false);
+              jbuttonCancelImport.setVisible(false);
+            });
       }
     }
   }
@@ -1132,7 +1193,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
             i18n.get(SQLConsole.class, "Result", "Result"),
             i18n.get(SQLConsole.class, "empty", "(empty)"));
       } else {
-        applyFormattedResultSet(result.header, result.rows, result.maxRowsReached);
+        applyFormattedResultSet(result);
       }
     } catch (SQLException e) {
       e.printStackTrace();
@@ -1848,6 +1909,14 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
             if (typeOfResultFormat == 1) {
               String result = SQLConsoleResults.asText(gridResultArea, displayHeaders);
               if (result.length() > 0) {
+                if (lastQueryResult != null) {
+                  textResults.add(
+                      new TextResult(
+                          lastQueryResult,
+                          displayHeaders,
+                          doc.getLength(),
+                          result.length() + NL.length()));
+                }
                 addToTxtResultArea(result + NL, false);
               }
             }
@@ -1955,6 +2024,8 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     runOnEdtAndWait(
         () -> {
           txtResultArea.setText(null);
+          textResults.clear();
+          lastQueryResult = null;
           gridResultArea.clear();
         });
   }
@@ -1965,7 +2036,11 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       return;
     }
 
-    runOnEdtAndWait(gridResultArea::clear);
+    runOnEdtAndWait(
+        () -> {
+          lastQueryResult = null;
+          gridResultArea.clear();
+        });
   }
 
   /** Clears only the text result area from the EDT. */
@@ -1974,13 +2049,18 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       return;
     }
 
-    runOnEdtAndWait(() -> txtResultArea.setText(""));
+    runOnEdtAndWait(
+        () -> {
+          txtResultArea.setText("");
+          textResults.clear();
+        });
   }
 
   /** Shows a one-cell result in the grid, safely from any thread. */
   private void showSingleValueResult(String head, String value) {
     runOnEdtAndWait(
         () -> {
+          lastQueryResult = null;
           String[] header = {head};
           String[] row = {value};
           gridResultArea.setHead(header);
@@ -1989,17 +2069,49 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
   }
 
   /** Applies a fully materialized result set to the grid on the EDT. */
-  private void applyFormattedResultSet(
-      String[] header, List<String[]> rows, boolean maxRowsReached) {
+  private void applyFormattedResultSet(SQLConsoleResults.FormattedResult result) {
     runOnEdtAndWait(
         () -> {
-          gridResultArea.setHead(header);
+          lastQueryResult = result;
+          gridResultArea.clear();
+          gridResultArea.setHead(result.header);
           if (withGUI) {
             sorter.setTableHeader(resultTable.getTableHeader());
-            jbuttonExecute.setForeground(maxRowsReached ? Color.RED : colorButton);
+            jbuttonExecute.setForeground(result.maxRowsReached ? Color.RED : colorButton);
           }
-          for (String[] row : rows) {
+          for (String[] row : result.rows(decimalPlaces)) {
             gridResultArea.addRow(row);
+          }
+          gridResultArea.fireTableChanged(null);
+        });
+  }
+
+  /** Refreshes query displays from their original values without rerunning SQL. */
+  private void setDecimalPlaces(int places) {
+    if (places < -1 || places > 20) {
+      throw new IllegalArgumentException("Decimal places must be All (-1) or between 0 and 20");
+    }
+    runOnEdtAndWait(
+        () -> {
+          decimalPlaces = places;
+          nodusProject.setLocalProperty(DECIMAL_PLACES_KEY, places);
+          if (lastQueryResult != null) {
+            applyFormattedResultSet(lastQueryResult);
+          }
+          int shift = 0;
+          for (TextResult entry : textResults) {
+            String text = SQLConsoleResults.asText(entry.result, places, entry.headers) + NL;
+            entry.start += shift;
+            try {
+              doc.remove(entry.start, entry.length);
+              StyleConstants.setForeground(style, Color.black);
+              StyleConstants.setBold(style, false);
+              doc.insertString(entry.start, text, style);
+            } catch (BadLocationException e) {
+              throw new IllegalStateException("Unable to refresh SQL result precision", e);
+            }
+            shift += text.length() - entry.length;
+            entry.length = text.length();
           }
         });
   }

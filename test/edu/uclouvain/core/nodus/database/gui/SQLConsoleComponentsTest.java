@@ -28,10 +28,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.DatabaseFixture;
+import edu.uclouvain.core.nodus.database.ImportProgress;
 import edu.uclouvain.core.nodus.swing.GridSwing;
+import edu.uclouvain.core.nodus.swing.TableSorter;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -40,9 +45,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
+import javax.swing.JTable;
+import javax.swing.JTextPane;
+import javax.swing.JToolBar;
 import javax.swing.SwingUtilities;
+import javax.swing.text.StyleConstants;
 import javax.swing.tree.DefaultMutableTreeNode;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.junit.jupiter.api.Test;
@@ -78,6 +89,241 @@ class SQLConsoleComponentsTest {
       assertTrue(result.rows.isEmpty());
       assertFalse(result.maxRowsReached);
     }
+  }
+
+  @Test
+  void numericDisplayUsesPlainDecimalsAndRoundsOnlyNumericColumnsWithoutLosingPrecision()
+      throws Exception {
+    for (boolean hsql : new boolean[] {false, true}) {
+      try (DatabaseFixture database = new DatabaseFixture(directory, hsql);
+          Statement statement = database.connection.createStatement()) {
+        statement.execute(
+            "VALUES (CAST(1.4938579321019191E7 AS DOUBLE),"
+                + " CAST(1.2345E-8 AS DOUBLE), CAST(9007199254740993 AS BIGINT),"
+                + " CAST(12345678901234567890.123456789 AS DECIMAL(29,9)),"
+                + " CAST(-2.3455 AS DECIMAL(5,4)), CAST(9.9995 AS DECIMAL(5,4)),"
+                + " '1.234567E7', '001.23450', CAST(NULL AS DOUBLE))");
+        SQLConsoleResults.FormattedResult result = SQLConsoleResults.read(statement, 1000);
+        String[] original = {
+          "14938579.321019191", "0.000000012345", "9007199254740993",
+          "12345678901234567890.123456789", "-2.3455", "9.9995",
+          "1.234567E7", "001.23450", "(null)"
+        };
+        assertArrayEquals(original, result.rows.get(0));
+        assertArrayEquals(
+            new String[] {
+              "14938579.321",
+              "0.000",
+              "9007199254740993",
+              "12345678901234567890.123",
+              "-2.346",
+              "10.000",
+              "1.234567E7",
+              "001.23450",
+              "(null)"
+            },
+            result.rows(3).get(0));
+        assertArrayEquals(
+            new String[] {
+              "14938579",
+              "0",
+              "9007199254740993",
+              "12345678901234567890",
+              "-2",
+              "10",
+              "1.234567E7",
+              "001.23450",
+              "(null)"
+            },
+            result.rows(0).get(0));
+        assertTrue(SQLConsoleResults.asText(result, 3, false).contains("14938579.321 "));
+        assertArrayEquals(original, result.rows(-1).get(0));
+        assertArrayEquals(original, result.rows.get(0));
+      }
+    }
+  }
+
+  @Test
+  void numericDisplayPreservesNonFiniteValues() throws Exception {
+    try (DatabaseFixture database = new DatabaseFixture(directory);
+        Statement statement = database.connection.createStatement()) {
+      statement.execute(
+          "SELECT CAST('NaN' AS DOUBLE), CAST('Infinity' AS DOUBLE), CAST('-Infinity' AS DOUBLE)");
+      SQLConsoleResults.FormattedResult result = SQLConsoleResults.read(statement, 1000);
+      assertArrayEquals(new String[] {"NaN", "Infinity", "-Infinity"}, result.rows(3).get(0));
+    }
+  }
+
+  @Test
+  void precisionControlRefreshesGridAndTextTranscriptAndImportControlFollowsItsLifecycle()
+      throws Exception {
+    try (DatabaseFixture database = new DatabaseFixture(directory);
+        Statement statement = database.connection.createStatement()) {
+      NodusProject project = consoleProject(database, new Properties());
+      SwingUtilities.invokeAndWait(
+          () -> {
+            SQLConsole console = new SQLConsole(project, false);
+            try {
+              // Use the real toolbar, models and document without a top-level desktop window.
+              JToolBar toolbar = (JToolBar) invoke(console, "createToolBar", new Class<?>[0]);
+              JComboBox<?> precision =
+                  (JComboBox<?>) toolbar.getComponent(toolbar.getComponentCount() - 1);
+              JButton cancel = (JButton) field(console, "jbuttonCancelImport", null, false);
+              GridSwing grid = (GridSwing) field(console, "gridResultArea", null, false);
+              TableSorter sorter = new TableSorter(grid);
+              JTextPane text = new JTextPane();
+              field(console, "sorter", sorter, true);
+              field(console, "resultTable", new JTable(sorter), true);
+              field(console, "txtResultArea", text, true);
+              field(console, "doc", text.getStyledDocument(), true);
+              field(console, "style", text.addStyle("result", null), true);
+              field(console, "withGUI", true, true);
+              console.typeOfResultFormat = 1;
+              assertEquals("3", precision.getSelectedItem());
+              assertFalse(cancel.isVisible());
+              precision.setSelectedIndex(0);
+
+              for (String value : new String[] {"14938579.321019191", "-2.3455"}) {
+                String sql = "SELECT CAST(" + value + " AS DECIMAL(23,9)) AS QTY";
+                invoke(
+                    console,
+                    "addToTxtResultArea",
+                    new Class<?>[] {String.class, boolean.class},
+                    sql + "\n",
+                    true);
+                statement.execute(sql);
+                invoke(
+                    console,
+                    "formatResultSet",
+                    new Class<?>[] {Statement.class, int.class},
+                    statement,
+                    1000);
+                invoke(console, "updateTextResult", new Class<?>[0]);
+              }
+              String full = text.getText();
+              precision.setSelectedItem("3");
+              assertEquals("-2.346", grid.getValueAt(0, 0));
+              assertTrue(text.getText().contains("14938579.321\n"));
+              assertTrue(text.getText().contains("-2.346\n"));
+              assertTrue(text.getText().contains("CAST(-2.3455 AS"));
+              assertTrue(
+                  StyleConstants.isBold(
+                      text.getStyledDocument().getCharacterElement(0).getAttributes()));
+              precision.setSelectedItem("0");
+              assertEquals("-2", grid.getValueAt(0, 0));
+              precision.setSelectedIndex(0);
+              assertEquals(full, text.getText());
+              assertEquals("-2.345500000", grid.getValueAt(0, 0));
+
+              ImportProgress progress = console.beginImport("IMPORTCSV", "testdata");
+              assertTrue(cancel.isVisible());
+              assertTrue(cancel.isEnabled());
+              assertTrue(console.cancelImport());
+              assertTrue(cancel.isVisible());
+              assertFalse(cancel.isEnabled());
+              console.endImport(progress);
+              assertFalse(cancel.isVisible());
+              progress = console.beginImport("IMPORTCSV", "testdata");
+              assertTrue(cancel.isVisible());
+              console.endImport(progress);
+              assertFalse(cancel.isVisible());
+
+              invoke(console, "clearGuiResults", new Class<?>[0]);
+              precision.setSelectedItem("3");
+              assertEquals("", text.getText());
+              assertEquals(0, grid.getRowCount());
+            } catch (Exception e) {
+              throw new AssertionError(e);
+            } finally {
+              try {
+                field(console, "withGUI", false, true);
+              } catch (Exception e) {
+                throw new AssertionError(e);
+              }
+              console.windowClosing(null);
+            }
+          });
+    }
+  }
+
+  @Test
+  void precisionDefaultsToThreeAndRestoresEachProjectsSavedSelection() throws Exception {
+    try (DatabaseFixture database = new DatabaseFixture(directory)) {
+      Properties local = new Properties();
+      NodusProject project = consoleProject(database, local);
+      SQLConsole first = new SQLConsole(project, false);
+      try {
+        JToolBar toolbar = (JToolBar) invoke(first, "createToolBar", new Class<?>[0]);
+        JComboBox<?> precision =
+            (JComboBox<?>) toolbar.getComponent(toolbar.getComponentCount() - 1);
+        assertEquals("3", precision.getSelectedItem());
+        assertEquals("3", local.getProperty("sql.decimalPlaces"));
+        for (int places : new int[] {0, 6, 20, -1, 3}) {
+          precision.setSelectedIndex(places + 1);
+          assertEquals(places, project.getLocalProperty("sql.decimalPlaces", -2));
+          // Recreate the project with the saved local properties, as after a project reopen.
+          Properties saved = new Properties();
+          saved.putAll(local);
+          SQLConsole reopened = new SQLConsole(consoleProject(database, saved), false);
+          try {
+            JToolBar restored = (JToolBar) invoke(reopened, "createToolBar", new Class<?>[0]);
+            JComboBox<?> selection =
+                (JComboBox<?>) restored.getComponent(restored.getComponentCount() - 1);
+            assertEquals(places + 1, selection.getSelectedIndex());
+          } finally {
+            reopened.windowClosing(null);
+          }
+        }
+        for (String invalid : new String[] {"-2", "21", "invalid"}) {
+          Properties saved = new Properties();
+          saved.setProperty("sql.decimalPlaces", invalid);
+          SQLConsole reopened = new SQLConsole(consoleProject(database, saved), false);
+          try {
+            JToolBar restored = (JToolBar) invoke(reopened, "createToolBar", new Class<?>[0]);
+            JComboBox<?> selection =
+                (JComboBox<?>) restored.getComponent(restored.getComponentCount() - 1);
+            assertEquals("3", selection.getSelectedItem());
+            assertEquals("3", saved.getProperty("sql.decimalPlaces"));
+          } finally {
+            reopened.windowClosing(null);
+          }
+        }
+      } finally {
+        first.windowClosing(null);
+      }
+    }
+  }
+
+  private static NodusProject consoleProject(DatabaseFixture database, Properties local)
+      throws Exception {
+    NodusProject project =
+        new NodusProject(null) {
+          @Override
+          public Connection getMainJDBCConnection() {
+            return database.connection;
+          }
+        };
+    Field field = NodusProject.class.getDeclaredField("localProperties");
+    field.setAccessible(true);
+    field.set(project, local);
+    return project;
+  }
+
+  private static Object field(SQLConsole console, String name, Object value, boolean write)
+      throws Exception {
+    Field field = SQLConsole.class.getDeclaredField(name);
+    field.setAccessible(true);
+    if (write) {
+      field.set(console, value);
+    }
+    return field.get(console);
+  }
+
+  private static Object invoke(SQLConsole console, String name, Class<?>[] types, Object... args)
+      throws Exception {
+    Method method = SQLConsole.class.getDeclaredMethod(name, types);
+    method.setAccessible(true);
+    return method.invoke(console, args);
   }
 
   @Test
@@ -243,6 +489,7 @@ class SQLConsoleComponentsTest {
               assertEquals("SELECT 42", ((JMenuItem) popup.getComponent(0)).getText());
               JMenuItem older = (JMenuItem) popup.getComponent(1);
               assertEquals(command.substring(0, 40) + "...", older.getText());
+              assertTrue(older.getToolTipText().contains(command));
 
               older.doClick();
               assertEquals(command, editor.getText());
@@ -262,5 +509,22 @@ class SQLConsoleComponentsTest {
             }
           });
     }
+  }
+
+  @Test
+  void historyTooltipEscapesSqlAndShowsEveryLineWhileRecallKeepsTheOriginal() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          String command = "SELECT '<table>&value'\nFROM a_table_with_a_long_name WHERE qty > 1";
+          SQLConsoleHistory history = new SQLConsoleHistory(null);
+          history.addToRecent(command);
+          List<String> recalled = new ArrayList<>();
+          JMenuItem item = (JMenuItem) history.createPopup(recalled::add).getComponent(0);
+          assertFalse(item.getText().contains("\n"));
+          assertTrue(item.getToolTipText().contains("'&lt;table&gt;&amp;value'<br>FROM"));
+          assertTrue(item.getToolTipText().contains("WHERE qty &gt; 1"));
+          item.doClick();
+          assertEquals(List.of(command), recalled);
+        });
   }
 }

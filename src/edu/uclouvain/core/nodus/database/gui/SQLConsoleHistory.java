@@ -57,8 +57,24 @@ final class SQLConsoleHistory {
   JPopupMenu createPopup(Consumer<String> recall) {
     JPopupMenu popup = new JPopupMenu();
     for (String command : recentQueries) {
-      String label = command.length() > 43 ? command.substring(0, 40) + "..." : command;
+      String label = command.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ');
+      if (label.length() > 43) {
+        label = label.substring(0, 40) + "...";
+      }
       JMenuItem item = new JMenuItem(label);
+      if (!label.equals(command)) {
+        // HTML wraps long statements to keep the complete tooltip within the screen.
+        item.setToolTipText(
+            "<html><body style='width: 500px'>"
+                + command
+                    .replace("&", "&amp;")
+                    .replace("<", "&lt;")
+                    .replace(">", "&gt;")
+                    .replace("\r\n", "\n")
+                    .replace('\r', '\n')
+                    .replace("\n", "<br>")
+                + "</body></html>");
+      }
       item.addActionListener(event -> recall.accept(command));
       popup.add(item);
     }
