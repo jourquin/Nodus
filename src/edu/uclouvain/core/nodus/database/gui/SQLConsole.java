@@ -582,8 +582,6 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     toolbar.addSeparator();
     toolbar.add(jbuttonStatistics);
     toolbar.addSeparator();
-    JLabel precisionLabel =
-        new JLabel(i18n.get(SQLConsole.class, "Decimal_places", "Decimal places:"));
     JComboBox<String> precision = new JComboBox<>();
     precision.addItem(i18n.get(SQLConsole.class, "All_decimal_places", "All"));
     for (int i = 0; i <= 20; i++) {
@@ -592,6 +590,8 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     precision.setSelectedIndex(decimalPlaces + 1);
     nodusProject.setLocalProperty(DECIMAL_PLACES_KEY, decimalPlaces);
     precision.setMaximumSize(precision.getPreferredSize());
+    JLabel precisionLabel =
+        new JLabel(i18n.get(SQLConsole.class, "Decimal_places", "Decimal places:"));
     precisionLabel.setLabelFor(precision);
     GUIUtils.setToolTip(
         precision,

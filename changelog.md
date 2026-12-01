@@ -604,4 +604,7 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Add "lost paths" statistics in console and generated SQL script
 - Add a .parquet reader plugin
 - Improved display of numbers in SQL console
+- Add an "InstallerNoTests" Ant target
+- Exclude the demo database from the installer jar
+
 

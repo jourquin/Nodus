@@ -138,7 +138,7 @@
 		<pack name="Demo" id="demo.package" required="no">
 			<description>Some Nodus demo projects.</description>
 			<fileset dir="demo" targetdir="${INSTALL_PATH}/demo"
-				excludes="*.odt" />
+				excludes="*.odt,@{installer.demo.excludes}" />
 			<executable
 				targetfile="$INSTALL_PATH/demo/MLogit/compile.sh" os="unix"
 				stage="never" />

@@ -261,7 +261,11 @@ public abstract class Assignment implements Runnable {
     }
   }
 
-  /** Loads the filtered demand and retains the denominator used by the lost-path report. */
+  /**
+   * Loads the filtered demand and retains the denominator used by the lost-path report.
+   *
+   * @return {@code true} if loading succeeded, or {@code false} if it failed or was canceled
+   */
   protected final boolean loadDemand() {
     ODReader reader = new ODReader(assignmentParameters);
     if (!reader.loadDemand(virtualNet)) {

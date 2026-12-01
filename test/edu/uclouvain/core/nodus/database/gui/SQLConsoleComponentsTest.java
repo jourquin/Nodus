@@ -166,9 +166,9 @@ class SQLConsoleComponentsTest {
             try {
               // Use the real toolbar, models and document without a top-level desktop window.
               JToolBar toolbar = (JToolBar) invoke(console, "createToolBar", new Class<?>[0]);
-              JComboBox<?> precision =
+              final JComboBox<?> precision =
                   (JComboBox<?>) toolbar.getComponent(toolbar.getComponentCount() - 1);
-              JButton cancel = (JButton) field(console, "jbuttonCancelImport", null, false);
+              final JButton cancel = (JButton) field(console, "jbuttonCancelImport", null, false);
               GridSwing grid = (GridSwing) field(console, "gridResultArea", null, false);
               TableSorter sorter = new TableSorter(grid);
               JTextPane text = new JTextPane();
@@ -200,7 +200,7 @@ class SQLConsoleComponentsTest {
                     1000);
                 invoke(console, "updateTextResult", new Class<?>[0]);
               }
-              String full = text.getText();
+              final String full = text.getText();
               precision.setSelectedItem("3");
               assertEquals("-2.346", grid.getValueAt(0, 0));
               assertTrue(text.getText().contains("14938579.321\n"));
@@ -215,7 +215,7 @@ class SQLConsoleComponentsTest {
               assertEquals(full, text.getText());
               assertEquals("-2.345500000", grid.getValueAt(0, 0));
 
-              ImportProgress progress = console.beginImport("IMPORTCSV", "testdata");
+              final ImportProgress progress = console.beginImport("IMPORTCSV", "testdata");
               assertTrue(cancel.isVisible());
               assertTrue(cancel.isEnabled());
               assertTrue(console.cancelImport());
@@ -223,9 +223,9 @@ class SQLConsoleComponentsTest {
               assertFalse(cancel.isEnabled());
               console.endImport(progress);
               assertFalse(cancel.isVisible());
-              progress = console.beginImport("IMPORTCSV", "testdata");
+              ImportProgress nextProgress = console.beginImport("IMPORTCSV", "testdata");
               assertTrue(cancel.isVisible());
-              console.endImport(progress);
+              console.endImport(nextProgress);
               assertFalse(cancel.isVisible());
 
               invoke(console, "clearGuiResults", new Class<?>[0]);
