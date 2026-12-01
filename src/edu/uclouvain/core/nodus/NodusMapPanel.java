@@ -21,7 +21,6 @@
 
 package edu.uclouvain.core.nodus;
 
-import com.bbn.openmap.BufferedMapBean;
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.HintsMapBeanRepaintPolicy;
 import com.bbn.openmap.InformationDelegator;
@@ -1319,7 +1318,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
 
       MapBean.suppressCopyright = true;
 
-      mapBean = new BufferedMapBean();
+      mapBean = new NodusMapBean();
       mapBean.setBorder(BorderFactory.createEtchedBorder(BevelBorder.LOWERED));
 
       Projection proj = new ProjectionFactory().getDefaultProjectionFromEnvironment();

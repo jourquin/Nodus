@@ -76,6 +76,16 @@ public class NodusC {
    */
   public static volatile boolean includeEstimationWorkflowDiagnostics = false;
 
+  static final double DEFAULT_MAP_WHEEL_ZOOM_THRESHOLD = 1.0;
+
+  /**
+   * Minimum accumulated wheel rotation for one zoom step on the main map, in wheel notches.
+   * The default is {@code 1.0}. Increase it to require more movement, or use {@code 0.0} to
+   * remove the minimum. Negative and non-finite values use the default. May be set in
+   * {@code nodus.groovy} or a project script and is read on each wheel event.
+   */
+  public static volatile double mapWheelZoomThreshold = DEFAULT_MAP_WHEEL_ZOOM_THRESHOLD;
+
   /*
    * *********************************************************************************************
    * Performance tuning parameters (used at development time only)

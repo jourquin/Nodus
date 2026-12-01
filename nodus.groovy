@@ -51,6 +51,9 @@ if (startNodus) {
 	nodusMapPanel.getMapBean().setScale((float) 1.4E7);
 	nodusMapPanel.getMapBean().setCenter(new LatLonPoint.Double(50.0, 4.0));
 	nodusMapPanel.getMapBean().validate();
+
+	// Uncomment to require more wheel movement before each zoom step. The default is 1.0.
+	// edu.uclouvain.core.nodus.NodusC.mapWheelZoomThreshold = 2.0
 	
 	// Set the assignment rutime audit
 	edu.uclouvain.core.nodus.NodusC.displayComputingTimes = false

@@ -54,6 +54,7 @@ class NodusRuntimeSettingsTest {
                   + "assert startNodus && !quitNodus\n"
                   + "NodusC.displayComputingTimes = true\n"
                   + "NodusC.displayAssignmentInformationDialogs = false\n"
+                  + "NodusC.mapWheelZoomThreshold = 2.5\n"
                   + "NodusC.exactMFAlgorithm = NodusC.ExactMFAlgorithm.IMPROVED_ASTAR\n"
                   + "NodusC.nodusUrl = 'https://application.example/'\n");
       final ScriptRunner runner = new ScriptRunner(startup.toString());
@@ -64,11 +65,13 @@ class NodusRuntimeSettingsTest {
       for (int project = 0; project < 3; project++) {
         NodusC.displayComputingTimes = false;
         NodusC.displayAssignmentInformationDialogs = true;
+        NodusC.mapWheelZoomThreshold = 0.0;
         NodusC.exactMFAlgorithm = NodusC.ExactMFAlgorithm.DESTINATION_ASTAR;
         NodusC.nodusUrl = "https://project.example/";
         NodusC.restoreApplicationSettings();
         assertTrue(NodusC.displayComputingTimes);
         assertFalse(NodusC.displayAssignmentInformationDialogs);
+        assertEquals(2.5, NodusC.mapWheelZoomThreshold);
         assertEquals(NodusC.ExactMFAlgorithm.IMPROVED_ASTAR, NodusC.exactMFAlgorithm);
         assertEquals("https://application.example/", NodusC.nodusUrl);
       }
@@ -91,6 +94,8 @@ class NodusRuntimeSettingsTest {
         final Object previous = entry.getValue();
         if (field.getType() == boolean.class) {
           field.setBoolean(null, !((Boolean) previous));
+        } else if (field.getType() == double.class) {
+          field.setDouble(null, ((Double) previous) + 1.0);
         } else if (field.getType() == String.class) {
           field.set(null, previous + "/project");
         } else if (field.getType().isEnum()) {

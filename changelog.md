@@ -606,5 +606,5 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Improved display of numbers in SQL console
 - Add an "InstallerNoTests" Ant target
 - Exclude the demo database from the installer jar
-
+- Add public mapWheelZoomThreshold variable in NodusC to limit sensitivity of some mouses
 
