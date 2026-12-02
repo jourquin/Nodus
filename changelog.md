@@ -610,3 +610,4 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Modal choice parameters can now be re-estimated without overwriting the destination costs file 
 - Hide irrelevant layers now works whenever a service is selected
 - Move the SQL console menu to the console
+- Fix a unit test

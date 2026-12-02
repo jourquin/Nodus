@@ -85,6 +85,11 @@ class ExtensionApiCompatibilityTest {
             "protected void edu.uclouvain.core.nodus.database.gui.SQLConsole.importProgressUpdated"
                 + "(java.lang.String,java.lang.String,"
                 + "edu.uclouvain.core.nodus.database.ImportProgress)"));
+    // The launcher adds an owned window option alongside the original constructors.
+    assertTrue(
+        current.remove(
+            "public static void edu.uclouvain.core.nodus.database.gui.SQLConsole.open"
+                + "(edu.uclouvain.core.nodus.NodusProject,java.awt.Frame)"));
     assertEquals(
         Files.readAllLines(Path.of("test", "fixtures", "sql-console-api", "api.txt")), current);
   }
