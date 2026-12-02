@@ -88,7 +88,8 @@ public final class ExportParquet {
             try (Statement statement = connection.createStatement();
                 ResultSet rows =
                     statement.executeQuery(
-                        "SELECT * FROM " + JDBCUtils.getQuotedCompliantIdentifier(tableName))) {
+                        "SELECT * FROM "
+                            + JDBCUtils.getQuotedTableIdentifier(connection, tableName))) {
               write(rows, output);
             }
           });

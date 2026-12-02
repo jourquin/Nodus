@@ -66,8 +66,9 @@
  * The source file supplies transport costs. The output receives the {@code @paramTable} pointer in
  * a separate copy when a destination is entered, or in the source file when the field is blank.
  * The parameter table and HTML report are named after the output file. Existing destination files
- * and parameter tables require confirmation before replacement. Older cost files with embedded
- * coefficients remain readable when they have no table pointer.
+ * and parameter tables require confirmation before replacement. The keep option preserves the
+ * destination's cost definitions and changes its table pointer only if needed. Older cost files
+ * with embedded coefficients remain readable when they have no table pointer.
  *
  * <p>{@link edu.uclouvain.core.nodus.compute.modalsplit.ModalChoiceEstimationDlg} owns the Swing
  * workflow and its background worker. Parameter estimation and assignment are separate operations;

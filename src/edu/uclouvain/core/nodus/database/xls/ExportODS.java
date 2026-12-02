@@ -50,7 +50,7 @@ final class ExportODS {
       Connection connection = project.getMainJDBCConnection();
       List<String> headers = new ArrayList<>();
       List<Boolean> numericColumns = new ArrayList<>();
-      try (ResultSet columns = JDBCUtils.getColumns(connection, table)) {
+      try (ResultSet columns = JDBCUtils.getExistingColumns(connection, table)) {
         while (columns.next()) {
           if (headers.size() >= SpreadsheetVersion.EXCEL2007.getMaxColumns()) {
             throw new IllegalArgumentException("ODS export exceeds the spreadsheet column limit");
@@ -80,7 +80,7 @@ final class ExportODS {
       files.write(
           target,
           output -> {
-            String sql = "SELECT * FROM " + JDBCUtils.getQuotedCompliantIdentifier(table);
+            String sql = "SELECT * FROM " + JDBCUtils.getQuotedTableIdentifier(connection, table);
             try (Statement statement = connection.createStatement();
                 ResultSet rows = statement.executeQuery(sql)) {
               if (rows.getMetaData().getColumnCount() != descriptions.length) {

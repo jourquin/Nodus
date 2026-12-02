@@ -22,6 +22,7 @@
 package edu.uclouvain.core.nodus.compute.modalsplit;
 
 import edu.uclouvain.core.nodus.compute.assign.AssignmentParameters;
+import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -83,27 +84,21 @@ public final class ModalParameterTable {
   /** Quotes a validated identifier using the active database's own quote character. */
   private static String quoted(Connection connection, String name) throws SQLException {
     validateName(name);
+    String existing = JDBCUtils.findTableName(connection, name);
+    return existing == null ? newTableIdentifier(connection, name)
+        : JDBCUtils.quoteIdentifier(connection, existing);
+  }
+
+  private static String newTableIdentifier(Connection connection, String name) throws SQLException {
     if (name.matches("[A-Za-z_][A-Za-z0-9_]*")) {
       return name;
     }
-    String quote = connection.getMetaData().getIdentifierQuoteString();
-    if (quote == null || quote.isBlank()) {
-      throw new SQLException("This database cannot quote parameter table name: " + name);
-    }
-    return quote + name.replace(quote, quote + quote) + quote;
+    return JDBCUtils.quoteIdentifier(connection, name);
   }
 
-  static boolean exists(Connection connection, String name) throws Exception {
+  static boolean exists(Connection connection, String name) throws SQLException {
     validateName(name);
-    try (ResultSet tables =
-        connection.getMetaData().getTables(null, null, "%", new String[] {"TABLE"})) {
-      while (tables.next()) {
-        if (name.equalsIgnoreCase(tables.getString("TABLE_NAME"))) {
-          return true;
-        }
-      }
-    }
-    return false;
+    return JDBCUtils.findTableName(connection, name) != null;
   }
 
   static Properties load(AssignmentParameters assignment, String method) {
@@ -179,12 +174,13 @@ public final class ModalParameterTable {
   }
 
   static void checkSchema(Connection connection, String name) throws Exception {
+    checkQuotedSchema(connection, quoted(connection, name));
+  }
+
+  private static void checkQuotedSchema(Connection connection, String table) throws SQLException {
     try (Statement statement = connection.createStatement();
-        ResultSet ignored =
-            statement.executeQuery(
-                "SELECT param_key, param_value, param_type FROM "
-                    + quoted(connection, name)
-                    + " WHERE 1=0")) {
+        ResultSet ignored = statement.executeQuery(
+            "SELECT param_key, param_value, param_type FROM " + table + " WHERE 1=0")) {
       // A selected existing table must have the same key/value layout as the export.
     }
   }
@@ -257,7 +253,8 @@ public final class ModalParameterTable {
       }
     }
     boolean autoCommit = connection.getAutoCommit();
-    boolean present = exists(connection, name);
+    String existing = JDBCUtils.findTableName(connection, validateName(name));
+    boolean present = existing != null;
     boolean transactionalDdl =
         connection.getMetaData().supportsDataDefinitionAndDataManipulationTransactions()
             && !connection.getMetaData().dataDefinitionCausesTransactionCommit();
@@ -266,12 +263,15 @@ public final class ModalParameterTable {
       throw new SQLException(
           "Create parameter table " + name + " using a separate auto-commit connection");
     }
+    final String table;
     if (present) {
-      checkSchema(connection, name);
+      table = JDBCUtils.quoteIdentifier(connection, existing);
+      checkQuotedSchema(connection, table);
+    } else {
+      table = newTableIdentifier(connection, name);
     }
 
     Savepoint savepoint = null;
-    String table = quoted(connection, name);
     try {
       if (autoCommit) {
         connection.setAutoCommit(false);

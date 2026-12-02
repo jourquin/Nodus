@@ -103,9 +103,6 @@ public class ServicesDlg extends EscapeDialog {
   /** Hides node and link layers that do not contain the selected service. */
   private JCheckBox hideIrrelevantLayersCheckBox = null;
 
-  /** True when the map is filtered to the selected service line. */
-  private boolean lineViewActive = false;
-
   /** . */
   private int[] constPeriod = {1, 12, 52, 365};
 
@@ -280,9 +277,9 @@ public class ServicesDlg extends EscapeDialog {
       getEditButton().setEnabled(false);
       getCopyButton().setEnabled(false);
     }
-    updateLineViewCheckBox();
-    boolean hasSelection = getServiceTable().getSelectedRow() != -1;
+    boolean hasSelection = getSelectedServiceName() != null;
     getLineViewCheckBox().setEnabled(hasSelection);
+    getHideIrrelevantLayersCheckBox().setEnabled(hasSelection);
   }
 
   /** Fill the ServicesTable. */
@@ -658,16 +655,9 @@ public class ServicesDlg extends EscapeDialog {
    */
   private JCheckBox getLineViewCheckBox() {
     if (lineViewCheckBox == null) {
-      lineViewCheckBox = new JCheckBox();
-      updateLineViewCheckBox();
+      lineViewCheckBox = new JCheckBox(i18n.get(ServicesDlg.class, "Line_view", "Line view"));
       lineViewCheckBox.setEnabled(false);
-      lineViewCheckBox.addActionListener(
-          new java.awt.event.ActionListener() {
-            @Override
-            public void actionPerformed(java.awt.event.ActionEvent e) {
-              setLineViewActive(lineViewCheckBox.isSelected());
-            }
-          });
+      lineViewCheckBox.addActionListener(e -> refreshServiceMapView());
     }
     return lineViewCheckBox;
   }
@@ -675,12 +665,11 @@ public class ServicesDlg extends EscapeDialog {
   /** Initializes the toggle that hides layers unrelated to the selected service. */
   private JCheckBox getHideIrrelevantLayersCheckBox() {
     if (hideIrrelevantLayersCheckBox == null) {
-      hideIrrelevantLayersCheckBox = new JCheckBox();
-      hideIrrelevantLayersCheckBox.setText(
-          i18n.get(
-              ServicesDlg.class, "Hide_irrelevant_layers", "Hide irrelevant layers"));
+      hideIrrelevantLayersCheckBox =
+          new JCheckBox(
+              i18n.get(ServicesDlg.class, "Hide_irrelevant_layers", "Hide irrelevant layers"));
       hideIrrelevantLayersCheckBox.setEnabled(false);
-      hideIrrelevantLayersCheckBox.addActionListener(e -> refreshLineViewForSelection());
+      hideIrrelevantLayersCheckBox.addActionListener(e -> refreshServiceMapView());
     }
     return hideIrrelevantLayersCheckBox;
   }
@@ -858,58 +847,13 @@ public class ServicesDlg extends EscapeDialog {
     }
   }
 
-  /** Updates the state of the line-view toggle check box. */
-  private void updateLineViewCheckBox() {
-    if (lineViewCheckBox == null) {
-      return;
-    }
-    lineViewCheckBox.setText(i18n.get(ServicesDlg.class, "Line_view", "Line view"));
-    lineViewCheckBox.setSelected(lineViewActive);
-    if (hideIrrelevantLayersCheckBox != null) {
-      hideIrrelevantLayersCheckBox.setText(
-          i18n.get(
-              ServicesDlg.class, "Hide_irrelevant_layers", "Hide irrelevant layers"));
-      hideIrrelevantLayersCheckBox.setEnabled(lineViewActive);
-    }
-  }
-
-  /** Returns whether unrelated node and link layers should be hidden in line view. */
-  private boolean isHideIrrelevantLayersSelected() {
-    return hideIrrelevantLayersCheckBox != null && hideIrrelevantLayersCheckBox.isSelected();
-  }
-
-  /** Enables or disables the filtered service line view. */
-  private void setLineViewActive(boolean active) {
-    if (active) {
-      String serviceName = getSelectedServiceName();
-      if (serviceName == null) {
-        lineViewActive = false;
-        serviceHandler.clearLineView();
-      } else {
-        lineViewActive = true;
-        serviceHandler.displayLineView(
-            serviceHandler.getService(serviceName), isHideIrrelevantLayersSelected());
-      }
-    } else {
-      lineViewActive = false;
-      serviceHandler.clearLineView();
-    }
-    updateLineViewCheckBox();
-    enableButtons();
-  }
-
-  /** Refreshes the filtered line view after the table selection changes. */
-  private void refreshLineViewForSelection() {
-    updateLineViewCheckBox();
-    if (lineViewActive) {
-      String serviceName = getSelectedServiceName();
-      if (serviceName == null) {
-        setLineViewActive(false);
-      } else {
-        serviceHandler.displayLineView(
-            serviceHandler.getService(serviceName), isHideIrrelevantLayersSelected());
-      }
-    }
+  /** Applies the selected map filters to the current service. */
+  private void refreshServiceMapView() {
+    String serviceName = getSelectedServiceName();
+    serviceHandler.displayServiceMapView(
+        serviceName == null ? null : serviceHandler.getService(serviceName),
+        getLineViewCheckBox().isSelected(),
+        getHideIrrelevantLayersCheckBox().isSelected());
   }
 
   /** Returns the selected service name, or null if no service is selected. */
@@ -924,13 +868,10 @@ public class ServicesDlg extends EscapeDialog {
 
   /** Restores the normal layer view. */
   private void showLayerView() {
-    if (lineViewActive) {
-      setLineViewActive(false);
-    } else {
-      serviceHandler.clearLineView();
-      updateLineViewCheckBox();
-      enableButtons();
-    }
+    getLineViewCheckBox().setSelected(false);
+    getHideIrrelevantLayersCheckBox().setSelected(false);
+    serviceHandler.clearLineView();
+    enableButtons();
   }
 
   /**
@@ -1676,30 +1617,16 @@ public class ServicesDlg extends EscapeDialog {
             }
           });
 
-      /* Intercept the value changed even */
       serviceTable
           .getSelectionModel()
           .addListSelectionListener(
-              new javax.swing.event.ListSelectionListener() {
-                @Override
-                public void valueChanged(javax.swing.event.ListSelectionEvent e) {
-                  if (getServiceTable().getSelectedRow() == -1) {
-                    return;
-                  }
-
-                  String serviceName =
-                      (String) getServiceTable().getValueAt(getServiceTable().getSelectedRow(), 1);
-                  if (serviceName == null) {
-                    return;
-                  }
-                  // Hide current service
-                  serviceHandler.paintService(false);
-
-                  // Load new service
+              e -> {
+                String serviceName = getSelectedServiceName();
+                if (serviceName != null) {
                   serviceHandler.displayService(serviceName);
-                  enableButtons();
-                  refreshLineViewForSelection();
                 }
+                enableButtons();
+                refreshServiceMapView();
               });
     }
     return serviceTable;

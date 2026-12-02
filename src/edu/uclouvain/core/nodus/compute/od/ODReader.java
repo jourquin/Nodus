@@ -230,7 +230,7 @@ public class ODReader {
 
   private NodusMapPanel nodusMapPanel;
 
-  private String odTableName;
+  private String quotedOdTable;
 
   private double totalQuantity = 0;
 
@@ -258,7 +258,7 @@ public class ODReader {
 
     jdbcConnection = nodusMapPanel.getNodusProject().getMainJDBCConnection();
 
-    odTableName = ap.getODMatrix();
+    final String odTableName = ap.getODMatrix();
 
     whereStmt = ap.getWhereStmt().trim();
 
@@ -266,16 +266,23 @@ public class ODReader {
 
     isTimeDependent = ap.isTimeDependent();
 
-    /* Does table exists? */
-    if (!JDBCUtils.tableExists(odTableName)) {
+    try {
+      String actual = JDBCUtils.findTableName(jdbcConnection, odTableName);
+      if (actual == null) {
+        JOptionPane.showMessageDialog(
+            null,
+            MessageFormat.format(
+                i18n.get(ODReader.class, "TableNotFound", "Table {0} not found"), odTableName),
+            NodusC.APPNAME,
+            JOptionPane.ERROR_MESSAGE);
+        isOk = false;
+        return;
+      }
+      quotedOdTable = JDBCUtils.quoteIdentifier(jdbcConnection, actual);
+    } catch (SQLException failure) {
       JOptionPane.showMessageDialog(
-          null,
-          MessageFormat.format(
-              i18n.get(ODReader.class, "TableNotFound", "Table {0} not found"), odTableName),
-          NodusC.APPNAME,
-          JOptionPane.ERROR_MESSAGE);
+          null, failure.getMessage(), NodusC.APPNAME, JOptionPane.ERROR_MESSAGE);
       isOk = false;
-
       return;
     }
 
@@ -283,11 +290,7 @@ public class ODReader {
 
     // Test the structure of the table
     try (Statement stmt = jdbcConnection.createStatement();
-        ResultSet rs =
-            stmt.executeQuery(
-                "SELECT * FROM "
-                    + JDBCUtils.getQuotedCompliantIdentifier(odTableName)
-                    + " WHERE 1 = 0")) {
+        ResultSet rs = stmt.executeQuery("SELECT * FROM " + quotedOdTable + " WHERE 1 = 0")) {
 
       // Get result set meta data
       ResultSetMetaData rsmd = rs.getMetaData();
@@ -350,7 +353,7 @@ public class ODReader {
     nodusMapPanel.setText(
         i18n.get(ODReader.class, "GettingRows", "Getting number of rows. Please wait..."));
 
-    String sql = "SELECT COUNT(*) FROM " + odTableName;
+    String sql = "SELECT COUNT(*) FROM " + quotedOdTable;
 
     if (whereStmt.length() > 0) {
       sql += " WHERE " + whereStmt;
@@ -435,7 +438,7 @@ public class ODReader {
       sqlStmt += ", " + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_CLASS);
     }
 
-    sqlStmt += " FROM " + JDBCUtils.getQuotedCompliantIdentifier(odTableName);
+    sqlStmt += " FROM " + quotedOdTable;
 
     // Add where statement if relevant
     if (whereStmt.length() > 0) {

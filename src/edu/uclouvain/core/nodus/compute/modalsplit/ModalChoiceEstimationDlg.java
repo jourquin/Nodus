@@ -68,10 +68,11 @@ import javax.swing.SwingWorker;
  * table named after the output cost file receives behavioral parameters and optional bounded
  * OD/group pivots. The output is either a copy with the {@code @paramTable} pointer or, if the
  * destination field is blank, an update to the source file. Diagnostics are saved as {@code
- * <output-stem>_params.html} in the project directory. Replacing an existing destination file or
- * table requires confirmation. An optional merged OD table sums the modal matrices by commodity
- * group, origin and destination for later selection in Assignment; replacing its contents also
- * offers cancel, overwrite or skip when the destination already exists. The isolated routing pass
+ * <output-stem>_params.html} in the project directory. A single confirmation covers the existing
+ * destination file and parameter table. An existing destination's cost definitions can be kept
+ * while updating its estimated parameters and, if needed, its table pointer. An optional merged OD
+ * table sums the modal matrices by commodity group, origin and destination for later selection in
+ * Assignment; replacing its contents offers cancel, overwrite or skip. The isolated routing pass
  * always performs one search per mode/means without cost markup. Legacy scenario, iteration and
  * markup preferences are ignored.
  *
@@ -388,6 +389,59 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     return LogitCostFile.target(source, output);
   }
 
+  private LogitCostFile.Target confirmOutputs(
+      LogitCostFile.Target target, String table, boolean tableExists) {
+    if (!target.requiresConfirmation()) {
+      if (tableExists
+          && JOptionPane.showConfirmDialog(
+                  this,
+                  text(
+                          "OverwriteTable",
+                          "The parameter table already exists. Replace its contents?")
+                      + "\n"
+                      + table,
+                  getTitle(),
+                  JOptionPane.YES_NO_OPTION,
+                  JOptionPane.WARNING_MESSAGE)
+              != JOptionPane.YES_OPTION) {
+        return null;
+      }
+      return target;
+    }
+    String message =
+        text("OverwriteCostFile", "The destination cost file already exists.")
+            + "\n"
+            + target.file.getFileName();
+    if (tableExists) {
+      message +=
+          "\n\n"
+              + text(
+                  "ReplaceParameterTableContents",
+                  "Continuing will replace the contents of this parameter table.")
+              + "\n"
+              + table;
+    }
+    String[] choices = {
+      text("Cancel", "Cancel"),
+      text("Overwrite", "Overwrite"),
+      text("KeepAndUpdateParams", "Keep and update params")
+    };
+    int choice =
+        JOptionPane.showOptionDialog(
+            this,
+            message,
+            getTitle(),
+            JOptionPane.DEFAULT_OPTION,
+            JOptionPane.WARNING_MESSAGE,
+            null,
+            choices,
+            choices[0]);
+    if (choice == 1) {
+      return target;
+    }
+    return choice == 2 ? target.keepingDestination() : null;
+  }
+
   /**
    * Commits the draft, persists valid preferences and starts one background estimation.
    *
@@ -405,7 +459,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     final boolean openReport = displayReport.isSelected();
     final String table;
     final String selectedCostFile;
-    final LogitCostFile.Target target;
+    final LogitCostFile.Target requestedTarget;
     final double maxAbs;
     final String mergedTable;
     try {
@@ -421,8 +475,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
       parameters.setModalSplitMethodName(selectedMethod());
       selectedCostFile = costFile.getSelectedItem().toString();
       parameters.setCostFunctions(selectedCostFile);
-      target = outputTarget(parameters.getCostFunctionsPath());
-      table = ModalParameterTable.nameForCostFile(target.file.getFileName().toString());
+      requestedTarget = outputTarget(parameters.getCostFunctionsPath());
+      table = ModalParameterTable.nameForCostFile(requestedTarget.file.getFileName().toString());
       mergedTable =
           ModalMatrixMerge.validateName(
               mergedMatrix.getText(), settings.getTables().values(), table);
@@ -436,19 +490,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     if (!mapPanel.getAssignmentMenuItem().isEnabled()) {
       return;
     }
-    if (target.requiresConfirmation()
-        && JOptionPane.showConfirmDialog(
-                this,
-                text("OverwriteCostFile", "The destination cost file already exists. Replace it?")
-                    + "\n"
-                    + target.file.getFileName(),
-                getTitle(),
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE)
-            != JOptionPane.YES_OPTION) {
-      return;
-    }
-    boolean tableExists;
+    final boolean tableExists;
     final boolean mergedExists;
     try {
       tableExists = ModalParameterTable.exists(project.getMainJDBCConnection(), table);
@@ -463,16 +505,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
           this, failure.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
       return;
     }
-    if (tableExists
-        && JOptionPane.showConfirmDialog(
-                this,
-                text("OverwriteTable", "The parameter table already exists. Replace its contents?")
-                    + "\n"
-                    + table,
-                getTitle(),
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE)
-            != JOptionPane.YES_OPTION) {
+    final LogitCostFile.Target target = confirmOutputs(requestedTarget, table, tableExists);
+    if (target == null) {
       return;
     }
     int mergeChoice = 1;

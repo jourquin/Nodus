@@ -37,7 +37,11 @@ import edu.uclouvain.core.nodus.database.dbf.ImportDBF;
 import edu.uclouvain.core.nodus.database.xls.ExportXLS;
 import edu.uclouvain.core.nodus.database.xls.ImportXLS;
 import java.io.File;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.text.MessageFormat;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Nodus data commands, overwrite checks, and safeguards for layer tables. */
 final class SQLConsoleOperations {
@@ -75,6 +79,8 @@ final class SQLConsoleOperations {
 
   private static final I18n i18n = Environment.getI18n();
   private static final String NL = System.lineSeparator();
+  private static final Pattern UNQUOTED_HYPHENATED_DROP =
+      Pattern.compile("(?i)DROP\\s+TABLE\\s+([a-z0-9_]+(?:-[a-z0-9_]+)+)");
   private final SQLConsole console;
   private final NodusProject nodusProject;
   private final NodusMapPanel nodusMapPanel;
@@ -85,6 +91,21 @@ final class SQLConsoleOperations {
     this.nodusProject = project;
     this.nodusMapPanel = project.getNodusMapPanel();
     this.withGUI = withGUI;
+  }
+
+  /** Suggests valid SQL after an unquoted DROP failed on an existing hyphenated table. */
+  static String quotedDropSuggestion(Connection connection, String sql) {
+    Matcher match = UNQUOTED_HYPHENATED_DROP.matcher(sql.strip());
+    if (!match.matches()) {
+      return null;
+    }
+    try {
+      String name = JDBCUtils.findTableName(connection, match.group(1));
+      return name == null ? null : "DROP TABLE " + JDBCUtils.quoteIdentifier(connection, name);
+    } catch (SQLException ignored) {
+      // The original SQL error is still available when metadata cannot supply a suggestion.
+      return null;
+    }
   }
 
   /**

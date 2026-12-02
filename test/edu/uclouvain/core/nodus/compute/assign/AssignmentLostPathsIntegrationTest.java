@@ -67,7 +67,13 @@ class AssignmentLostPathsIntegrationTest {
 
   private void verifyLostPaths(boolean hsql, int method, String modalChoice) throws Exception {
     try (AssignmentTestProject project = disconnectedProject(hsql)) {
+      final String table = hsql ? "mini-od" : "mini_od";
+      final String quotedTable = hsql ? "\"mini-od\"" : "\"MINI_OD\"";
       AssignmentParameters parameters = parameters(project, method);
+      if (hsql) {
+        project.execute("ALTER TABLE mini_od RENAME TO " + quotedTable);
+      }
+      parameters.setODMatrix(table);
       parameters.setModalSplitMethodName(modalChoice);
       Assignment assignment = assignment(parameters, method);
       int defaultsWarnings = "Proportional".equals(modalChoice) ? 0 : 1;
@@ -75,7 +81,7 @@ class AssignmentLostPathsIntegrationTest {
       assertEquals(300, project.number("SELECT SUM(qty) FROM mini_paths1_header"), 0.001);
       assertFalse(output.contains("No path:"), output);
       assertFalse(output.contains("delete from "));
-      assertEquals(4, project.number("SELECT COUNT(*) FROM mini_od"));
+      assertEquals(4, project.number("SELECT COUNT(*) FROM " + quotedTable));
       Path script = script(output);
       assertEquals(directory.toAbsolutePath(), script.getParent());
       String sql = Files.readString(script);
@@ -86,7 +92,7 @@ class AssignmentLostPathsIntegrationTest {
               "-- Assignment method: "
                   + assignment.getClass().getSuperclass().getSimpleName()
                   + "\n"));
-      assertTrue(sql.contains("-- OD table: mini_od\n"));
+      assertTrue(sql.contains("-- OD table: " + table + "\n"));
       assertTrue(sql.contains("-- OD filter: qty > 0\n"));
       assertTrue(sql.contains("-- Assignment started: "));
       assertTrue(sql.contains("-- Assignment status: completed\n"));
@@ -106,15 +112,15 @@ class AssignmentLostPathsIntegrationTest {
               .collect(Collectors.toList());
       assertEquals(
           List.of(
-              "delete from mini_od where grp=1 and org=1 and dst=4;",
-              "delete from mini_od where grp=2 and org=3 and dst=2;"),
+              "delete from " + quotedTable + " where grp=1 and org=1 and dst=4;",
+              "delete from " + quotedTable + " where grp=2 and org=3 and dst=2;"),
           statements);
       for (String statement : statements) {
         project.execute(statement);
       }
       assertEquals(
           List.of(List.of("1", "1", "2"), List.of("2", "3", "4")),
-          project.rows("SELECT grp,org,dst FROM mini_od ORDER BY grp"));
+          project.rows("SELECT grp,org,dst FROM " + quotedTable + " ORDER BY grp"));
     }
   }
 

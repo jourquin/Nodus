@@ -56,13 +56,16 @@ import edu.uclouvain.core.nodus.utils.NodusFileFilter;
 import edu.uclouvain.core.nodus.utils.SoundPlayer;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Container;
 import java.awt.Cursor;
+import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Insets;
 import java.awt.Toolkit;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.InputEvent;
@@ -84,6 +87,7 @@ import java.util.Vector;
 import java.util.concurrent.FutureTask;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -103,6 +107,7 @@ import javax.swing.JTree;
 import javax.swing.KeyStroke;
 import javax.swing.MenuElement;
 import javax.swing.MenuSelectionManager;
+import javax.swing.RootPaneContainer;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.text.BadLocationException;
@@ -219,7 +224,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
 
   private JSplitPane ewSplitPane;
 
-  private JFrame frame;
+  private Window window;
 
   private GridSwing gridResultArea;
 
@@ -331,20 +336,30 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
    *     execute an SQL batch.
    */
   public SQLConsole(NodusProject nodusProject, boolean withGUI) {
+    this(nodusProject, withGUI, null);
+  }
+
+  /**
+   * Opens the console from Nodus, optionally using the main frame as its owner.
+   *
+   * @param nodusProject The Nodus project.
+   * @param owner The main frame, or null to open a standalone frame.
+   */
+  public static void open(NodusProject nodusProject, Frame owner) {
+    new SQLConsole(nodusProject, true, owner);
+  }
+
+  private SQLConsole(NodusProject nodusProject, boolean withGUI, Frame owner) {
 
     this.withGUI = withGUI;
 
     if (withGUI) {
       // Only create a console if none exists
-      Frame[] frames = Frame.getFrames();
-
-      for (Frame element : frames) {
-        if (element instanceof JFrame) {
-          JFrame f = (JFrame) element;
-          if (f.getName().equals(this.getClass().getName()) && f.isVisible()) {
-            f.requestFocus();
-            return;
-          }
+      String windowName = getClass().getName();
+      for (Window existing : Window.getWindows()) {
+        if (windowName.equals(existing.getName()) && existing.isVisible()) {
+          existing.requestFocus();
+          return;
         }
       }
     }
@@ -372,7 +387,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
                 nodusMapPanel.getNodusProperties().getProperty(NodusC.PROP_MAX_SQL_ROWS, "1000"));
 
     if (withGUI) {
-      initialize();
+      initialize(owner);
     } else {
       // Batch execution needs an editor and a result model, but no desktop window.
       sqlCommandsArea = new RSyntaxTextArea();
@@ -463,13 +478,13 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
               command);
     } catch (IllegalArgumentException ex) {
       JOptionPane.showMessageDialog(
-          frame,
+          window,
           i18n.get(
               SQLConsole.class,
               "Cannot_insert_history",
               "Cannot insert the command. "
                   + "Close any unfinished SQL quotes or block comments first."),
-          frame.getTitle(),
+          getWindowTitle(),
           JOptionPane.WARNING_MESSAGE);
       return;
     }
@@ -1030,6 +1045,18 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
         s += sqlCommand + "\n";
         s += " / Error Code: " + e.getErrorCode();
         s += " / State: " + e.getSQLState();
+        String dropSuggestion =
+            SQLConsoleOperations.quotedDropSuggestion(jdbcConnection, sqlCommand);
+        if (dropSuggestion != null) {
+          s += NL
+              + i18n.get(
+                  SQLConsole.class,
+                  "Quote_hyphenated_table_name",
+                  "Quote the hyphenated table name in SQL.")
+              + NL
+              + dropSuggestion
+              + ";";
+        }
 
         if (withGUI) {
           showSingleValueResult("SQL Error", s);
@@ -1201,12 +1228,12 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
   }
 
   /**
-   * Returns the Frame of this SQL console.
+   * Returns the standalone frame of this SQL console.
    *
-   * @return Frame.
+   * @return The frame, or null if the console was created without a standalone frame.
    */
   public JFrame getFrame() {
-    return frame;
+    return window instanceof JFrame ? (JFrame) window : null;
   }
 
   /**
@@ -1253,7 +1280,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       i18n.get(SQLConsole.class, "Cancel", "Cancel")
     };
     return JOptionPane.showOptionDialog(
-        frame,
+        window,
         message,
         i18n.get(SQLConsole.class, "Confirm_overwrite", "Confirm overwrite"),
         JOptionPane.YES_NO_OPTION,
@@ -1264,7 +1291,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
   }
 
   /** Initializes main GUI. */
-  private void initGUI() {
+  private void initGUI(Container contentPane) {
     JPanel commandPanel = new JPanel();
 
     nsSplitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, commandPanel, resultPanel);
@@ -1326,30 +1353,58 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     ewSplitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, treeScrollPane, nsSplitPane);
     ewSplitPane.setContinuousLayout(true);
 
-    frame.getContentPane().add(ewSplitPane, BorderLayout.CENTER);
-    frame.doLayout();
-    frame.pack();
-    oldCursor = frame.getCursor();
+    contentPane.add(ewSplitPane, BorderLayout.CENTER);
   }
 
   /** Creates the GUI. */
-  // @SuppressWarnings("deprecation")
-  void initialize() {
-
-    frame = new JFrame(NodusC.APPNAME);
-    frame.setTitle(i18n.get(SQLConsole.class, "SQL_Console", "SQL Console"));
-    frame.setName(this.getClass().getName());
-    frame.getContentPane().add(createToolBar(), "North");
-    frame.setIconImage(
+  private void initialize(Frame owner) {
+    final String title = i18n.get(SQLConsole.class, "SQL_Console", "SQL Console");
+    window = owner == null ? new JFrame(title) : new JDialog(owner, title, false);
+    window.setName(getClass().getName());
+    window.setIconImage(
         Toolkit.getDefaultToolkit().createImage(NodusMapPanel.class.getResource("nodus.png")));
+    window.addWindowListener(this);
 
-    frame.addWindowListener(this);
+    final Container contentPane = ((RootPaneContainer) window).getContentPane();
+    contentPane.add(
+        createWindowHeader(
+            Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx(),
+            owner == null ? KeyEvent.VK_Q : KeyEvent.VK_W),
+        BorderLayout.NORTH);
+    initGUI(contentPane);
+    window.pack();
+    oldCursor = window.getCursor();
 
+    history = new SQLConsoleHistory(nodusProject);
+    Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+    Dimension size = new Dimension((int) (screen.width * 0.66), (int) (screen.height * 0.66));
+    if (screen.width >= 640) {
+      window.setSize(size);
+      window.setLocation((screen.width - size.width) / 2, (screen.height - size.height) / 2);
+    } else {
+      window.setLocation(0, 0);
+      window.setSize(screen);
+    }
+
+    history.loadHistory();
+    GUIUtils.installToolTips(this, window);
+    window.setVisible(true);
+    sqlCommandsArea.requestFocus();
+  }
+
+  /** Places the menu in the console itself, above the command toolbar. */
+  private JPanel createWindowHeader(int shortcutMask, int closeKey) {
+    JPanel header = new JPanel(new BorderLayout());
+    header.add(createMenuBar(shortcutMask, closeKey), BorderLayout.NORTH);
+    header.add(createToolBar(), BorderLayout.CENTER);
+    return header;
+  }
+
+  /** Builds the File and View menus with shortcuts scoped to the console window. */
+  private JMenuBar createMenuBar(int shortcutMask, int closeKey) {
     JMenuItem menuOpenScript =
         new JMenuItem(i18n.get(SQLConsole.class, "Open_script", "Open script"));
-    menuOpenScript.setAccelerator(
-        KeyStroke.getKeyStroke(
-            KeyEvent.VK_O, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
+    menuOpenScript.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_O, shortcutMask));
     menuOpenScript.addActionListener(
         new java.awt.event.ActionListener() {
           @Override
@@ -1360,9 +1415,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
 
     JMenuItem menuSaveScript =
         new JMenuItem(i18n.get(SQLConsole.class, "Save_script", "Save script"));
-    menuSaveScript.setAccelerator(
-        KeyStroke.getKeyStroke(
-            KeyEvent.VK_S, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
+    menuSaveScript.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S, shortcutMask));
     menuSaveScript.addActionListener(
         new java.awt.event.ActionListener() {
           @Override
@@ -1402,9 +1455,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
         });
 
     JMenuItem menuExit = new JMenuItem(i18n.get(SQLConsole.class, "Exit", "Exit"));
-    menuExit.setAccelerator(
-        KeyStroke.getKeyStroke(
-            KeyEvent.VK_Q, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()));
+    menuExit.setAccelerator(KeyStroke.getKeyStroke(closeKey, shortcutMask));
     menuExit.addActionListener(
         new java.awt.event.ActionListener() {
           @Override
@@ -1473,38 +1524,26 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     JMenuItem menuCommandHistory =
         new JMenuItem(i18n.get(SQLConsole.class, "Command_history", "Command history…"));
     menuCommandHistory.setAccelerator(
-        KeyStroke.getKeyStroke(
-            KeyEvent.VK_H,
-            Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx() | InputEvent.SHIFT_DOWN_MASK));
+        KeyStroke.getKeyStroke(KeyEvent.VK_H, shortcutMask | InputEvent.SHIFT_DOWN_MASK));
     menuCommandHistory.addActionListener(event -> showRecentCommands());
     menuView.add(menuCommandHistory);
     bar.add(menuView);
 
-    frame.setJMenuBar(bar);
-    initGUI();
+    return bar;
+  }
 
-    history = new SQLConsoleHistory(nodusProject);
+  /** Returns the current title of the console's window. */
+  private String getWindowTitle() {
+    return window instanceof Dialog ? ((Dialog) window).getTitle() : ((Frame) window).getTitle();
+  }
 
-    Dimension d = Toolkit.getDefaultToolkit().getScreenSize();
-
-    Dimension size = new Dimension((int) (d.width * 0.66), (int) (d.height * 0.66));
-    frame.setSize(size);
-
-    // Full size on screen with less than 640 width
-    if (d.width >= 640) {
-      frame.setLocation((d.width - size.width) / 2, (d.height - size.height) / 2);
+  /** Updates the title to reflect the script currently open in the console. */
+  private void setWindowTitle(String title) {
+    if (window instanceof Dialog) {
+      ((Dialog) window).setTitle(title);
     } else {
-      frame.setLocation(0, 0);
-      frame.setSize(d);
+      ((Frame) window).setTitle(title);
     }
-
-    history.loadHistory();
-    GUIUtils.installToolTips(this, frame);
-
-    if (withGUI) {
-      frame.setVisible(true);
-    }
-    sqlCommandsArea.requestFocus();
   }
 
   /**
@@ -1585,7 +1624,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       f.setCurrentDirectory(new File(defDirectory));
     }
 
-    int option = f.showOpenDialog(frame);
+    int option = f.showOpenDialog(window);
     if (option == JFileChooser.APPROVE_OPTION) {
       File file = f.getSelectedFile();
       if (file != null) {
@@ -1599,7 +1638,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     scriptFileName = file.getAbsolutePath();
     if (withGUI) {
       String name = nodusMapPanel.getDisplayFullPath() ? scriptFileName : file.getName();
-      frame.setTitle(i18n.get(SQLConsole.class, "SQL_Console", "SQL Console") + " [" + name + "]");
+      setWindowTitle(i18n.get(SQLConsole.class, "SQL_Console", "SQL Console") + " [" + name + "]");
     }
     sqlCommandsArea.setText(SQLConsoleScript.readFile(scriptFileName));
     sqlCommandsArea.setCaretPosition(0);
@@ -1613,7 +1652,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
   private void menuPurge_actionPerformed(ActionEvent e) {
     int answer =
         JOptionPane.showConfirmDialog(
-            frame,
+            window,
             i18n.get(
                 SQLConsole.class,
                 "Do_you_really_want_to_drop_all_the_project_related_tables",
@@ -1714,7 +1753,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       f.setCurrentDirectory(new File(defDirectory));
     }
 
-    int option = f.showSaveDialog(frame);
+    int option = f.showSaveDialog(window);
 
     if (option == JFileChooser.APPROVE_OPTION) {
       File file = f.getSelectedFile();
@@ -1800,7 +1839,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
   public void resetScript() {
     scriptFileName = null;
     if (withGUI) {
-      frame.setTitle(i18n.get(SQLConsole.class, "SQL_Console", "SQL Console"));
+      setWindowTitle(i18n.get(SQLConsole.class, "SQL_Console", "SQL Console"));
     }
   }
 
@@ -1833,7 +1872,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       f.setCurrentDirectory(new File(defDirectory));
     }
 
-    int option = f.showSaveDialog(frame);
+    int option = f.showSaveDialog(window);
 
     String oldSrcriptFileName = scriptFileName;
     if (option == JFileChooser.APPROVE_OPTION) {
@@ -1853,7 +1892,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
         if (file.exists()) {
           answer =
               JOptionPane.showConfirmDialog(
-                  frame,
+                  window,
                   i18n.get(SQLConsole.class, "Overwrite", "Overwrite?"),
                   i18n.get(SQLConsole.class, "File_exists", "File exists"),
                   JOptionPane.YES_NO_OPTION);
@@ -1867,7 +1906,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
           if (nodusMapPanel.getDisplayFullPath()) {
             name = scriptFileName;
           }
-          frame.setTitle(
+          setWindowTitle(
               i18n.get(SQLConsole.class, "SQL_Console", "SQL Console") + " [" + name + "]");
 
         } else {
@@ -1890,12 +1929,12 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
 
     if (busy) {
       jbuttonExecute.setEnabled(false);
-      frame.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+      window.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
       sqlCommandsArea.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
       nodusMapPanel.setBusy(true);
     } else {
       jbuttonExecute.setEnabled(true);
-      frame.setCursor(oldCursor);
+      window.setCursor(oldCursor);
       sqlCommandsArea.setCursor(oldCursor);
       nodusMapPanel.setBusy(false);
     }
@@ -1970,8 +2009,8 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     if (withGUI) {
       history.saveHistory();
     }
-    if (frame != null) {
-      frame.dispose();
+    if (window != null) {
+      window.dispose();
     }
   }
 

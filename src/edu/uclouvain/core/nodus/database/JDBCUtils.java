@@ -316,7 +316,25 @@ public class JDBCUtils {
    */
   public static ResultSet getColumns(Connection connection, String tableName) throws SQLException {
     DatabaseMetaData metadata = connection.getMetaData();
-    String name = normalizedIdentifier(metadata, tableName);
+    return columnsForName(connection, metadata, normalizedIdentifier(metadata, tableName));
+  }
+
+  /**
+   * Reads columns of a table or view, preferring its exact name over the database's folded name.
+   *
+   * @param connection caller-owned connection
+   * @param tableName unquoted table or view name
+   * @return column metadata owned by the caller
+   * @throws SQLException if metadata cannot be read
+   */
+  public static ResultSet getExistingColumns(Connection connection, String tableName)
+      throws SQLException {
+    DatabaseMetaData metadata = connection.getMetaData();
+    return columnsForName(connection, metadata, tableName(connection, tableName, null, false));
+  }
+
+  private static ResultSet columnsForName(
+      Connection connection, DatabaseMetaData metadata, String name) throws SQLException {
     String currentSchema = connection.getSchema();
     String schemaPattern = literalMetadataPattern(metadata, currentSchema);
     String tablePattern = literalMetadataPattern(metadata, name);
@@ -755,22 +773,50 @@ public class JDBCUtils {
    */
   public static Map<String, Integer> getNumWidths(
       String tableName, Map<String, Integer> decimalDigits) throws SQLException {
-    Map<String, Integer> widths = new LinkedHashMap<>();
     if (decimalDigits.isEmpty()) {
-      return widths;
+      return new LinkedHashMap<>();
     }
     if (jdbcConnection == null) {
       throw new SQLException("No JDBC connection for numeric column widths");
     }
 
-    StringJoiner sql =
-        new StringJoiner(", ", "SELECT ", " FROM " + getQuotedCompliantIdentifier(tableName));
+    return getNumWidths(jdbcConnection, tableName, decimalDigits, false);
+  }
+
+  /**
+   * Calculates numeric DBF field widths using exact column names from JDBC metadata.
+   *
+   * @param connection caller-owned connection
+   * @param tableName unquoted table or view name
+   * @param decimalDigits exact column names and their decimal scales
+   * @return formatted widths by column name
+   * @throws SQLException if the query fails
+   */
+  public static Map<String, Integer> getNumWidths(
+      Connection connection, String tableName, Map<String, Integer> decimalDigits)
+      throws SQLException {
+    return getNumWidths(connection, tableName, decimalDigits, true);
+  }
+
+  private static Map<String, Integer> getNumWidths(
+      Connection connection, String tableName, Map<String, Integer> decimalDigits,
+      boolean exactColumns) throws SQLException {
+    Map<String, Integer> widths = new LinkedHashMap<>();
+    if (decimalDigits.isEmpty()) {
+      return widths;
+    }
+    String quotedTable = exactColumns
+        ? getQuotedTableIdentifier(connection, tableName)
+        : getQuotedCompliantIdentifier(tableName);
+    StringJoiner sql = new StringJoiner(", ", "SELECT ", " FROM " + quotedTable);
     for (String fieldName : decimalDigits.keySet()) {
-      String quotedName = getQuotedCompliantIdentifier(fieldName);
+      String quotedName = exactColumns
+          ? quoteIdentifier(connection, fieldName)
+          : getQuotedCompliantIdentifier(fieldName);
       sql.add("MAX(" + quotedName + "), MIN(" + quotedName + ")");
     }
 
-    try (Statement stmt = jdbcConnection.createStatement();
+    try (Statement stmt = connection.createStatement();
         ResultSet rs = stmt.executeQuery(sql.toString())) {
       if (!rs.next()) {
         throw new SQLException("No aggregate row for numeric column widths");
@@ -1100,14 +1146,80 @@ public class JDBCUtils {
       return false;
     }
     DatabaseMetaData metadata = connection.getMetaData();
-    String name = normalizedIdentifier(metadata, tableName);
+    return hasExactTable(connection, metadata, normalizedIdentifier(metadata, tableName),
+        new String[] {"TABLE"});
+  }
+
+  /**
+   * Finds a table by its exact name, falling back to the database's unquoted-name convention.
+   * Searches only the current catalog and schema.
+   *
+   * @param connection caller-owned connection
+   * @param name unquoted table name
+   * @return the stored name, or null if no table matches
+   * @throws SQLException if metadata cannot be read
+   */
+  public static String findTableName(Connection connection, String name) throws SQLException {
+    if (name == null || name.isEmpty()) {
+      return null;
+    }
+    return tableName(connection, name, new String[] {"TABLE"}, true);
+  }
+
+  /**
+   * Quotes a table or view name, preserving the spelling of an existing quoted identifier.
+   * A missing name is quoted using the database's unquoted-name convention.
+   *
+   * @param connection caller-owned connection
+   * @param name unquoted table or view name
+   * @return a quoted SQL identifier
+   * @throws SQLException if metadata cannot be read or quoting is unsupported
+   */
+  public static String getQuotedTableIdentifier(Connection connection, String name)
+      throws SQLException {
+    return quoteIdentifier(connection, tableName(connection, name, null, false));
+  }
+
+  /**
+   * Quotes an exact identifier without changing its case.
+   *
+   * @param connection caller-owned connection
+   * @param name exact, unquoted identifier
+   * @return a quoted SQL identifier
+   * @throws SQLException if metadata cannot be read or quoting is unsupported
+   */
+  public static String quoteIdentifier(Connection connection, String name) throws SQLException {
+    String quote = connection.getMetaData().getIdentifierQuoteString();
+    if (quote == null || quote.isBlank()) {
+      throw new SQLException("The database cannot quote identifier: " + name);
+    }
+    return quote + name.replace(quote, quote + quote) + quote;
+  }
+
+  private static String tableName(
+      Connection connection, String name, String[] types, boolean requireExisting)
+      throws SQLException {
+    if (name == null || name.isEmpty()) {
+      throw new SQLException("A table name is required");
+    }
+    DatabaseMetaData metadata = connection.getMetaData();
+    String folded = normalizedIdentifier(metadata, name);
+    if (!name.equals(folded) && hasExactTable(connection, metadata, name, types)) {
+      return name;
+    }
+    return !requireExisting || hasExactTable(connection, metadata, folded, types) ? folded : null;
+  }
+
+  private static boolean hasExactTable(
+      Connection connection, DatabaseMetaData metadata, String name, String[] types)
+      throws SQLException {
     String currentSchema = connection.getSchema();
     try (ResultSet rows =
         metadata.getTables(
             connection.getCatalog(),
             literalMetadataPattern(metadata, currentSchema),
             literalMetadataPattern(metadata, name),
-            new String[] {"TABLE"})) {
+            types)) {
       while (rows.next()) {
         if (name.equals(rows.getString("TABLE_NAME"))
             && (currentSchema == null || currentSchema.equals(rows.getString("TABLE_SCHEM")))) {

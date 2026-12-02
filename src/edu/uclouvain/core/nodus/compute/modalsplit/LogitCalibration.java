@@ -922,8 +922,7 @@ public final class LogitCalibration implements AutoCloseable {
     java.nio.file.Path htmlFile = reportFile;
     byte[] previousHtml = Files.exists(htmlFile) ? Files.readAllBytes(htmlFile) : null;
     String[] installedHtml = {null};
-    byte[][] installedCost = {null};
-    Properties[] saved = {null};
+    LogitCostFile.SavedParameterLink[] saved = {null};
     long saveStarted = System.nanoTime();
     ModalParameterTable.save(
         parameterConnection,
@@ -945,13 +944,13 @@ public final class LogitCalibration implements AutoCloseable {
           installedHtml[0] = ModalEstimationReport.document(htmlGroups, report.toString());
           writeReport(htmlFile, installedHtml[0]);
           saved[0] = LogitCostFile.saveParameterTable(target, table);
-          installedCost[0] = Files.readAllBytes(target.file);
         },
         () -> {
           IOException recoveryFailure = null;
           try {
-            if (installedCost[0] != null
-                && Arrays.equals(installedCost[0], Files.readAllBytes(target.file))) {
+            if (saved[0] != null
+                && saved[0].replacement != null
+                && sameFileContents(target.file, saved[0].replacement)) {
               restoreFile(target.file, target.previous);
             }
           } catch (IOException failure) {
@@ -973,7 +972,7 @@ public final class LogitCalibration implements AutoCloseable {
             throw recoveryFailure;
           }
         });
-    return saved[0];
+    return saved[0].properties;
   }
 
   private static boolean sameFileContents(java.nio.file.Path file, byte[] expected)
@@ -1021,7 +1020,7 @@ public final class LogitCalibration implements AutoCloseable {
    */
   private AssignmentParameters preliminaryParameters(Properties sourceCosts) {
     AssignmentParameters copy = new AssignmentParameters(parameters.getNodusProject());
-    // Routing and the saved output use the same source snapshot, never the old output file.
+    // Route costs always come from the selected source snapshot.
     copy.setCostFunctions(sourceCosts);
     // -1 selects base definitions and generic node rules, independent of assignment scenarios.
     copy.setScenario(-1);
@@ -1048,13 +1047,13 @@ public final class LogitCalibration implements AutoCloseable {
    */
   private void readTable(String name, int column) throws Exception {
     checkCancelled("Reading observed OD matrix " + name);
-    String table = JDBCUtils.getQuotedCompliantIdentifier(name);
+    String table = JDBCUtils.getQuotedTableIdentifier(connection, name);
     Map<String, String> fields = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     try (Statement statement = connection.createStatement();
         ResultSet result = statement.executeQuery("SELECT * FROM " + table + " WHERE 1=0")) {
       for (int field = 1; field <= result.getMetaData().getColumnCount(); field++) {
         String actual = result.getMetaData().getColumnName(field);
-        fields.put(actual, JDBCUtils.getQuotedCompliantIdentifier(actual));
+        fields.put(actual, JDBCUtils.quoteIdentifier(connection, actual));
       }
     }
     String[] names = {

@@ -23,6 +23,7 @@ package edu.uclouvain.core.nodus.database.gui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
@@ -31,6 +32,8 @@ import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.DatabaseFixture;
 import edu.uclouvain.core.nodus.database.ExportFileFaults;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -61,6 +64,27 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 @Timeout(30)
 class SQLConsoleScriptIntegrationTest {
   @TempDir Path directory;
+
+  @Test
+  void hsqldbDropErrorSuggestsTheExactQuotedTableName() throws Exception {
+    try (DatabaseFixture f = new DatabaseFixture(directory, true);
+        Console console = new Console(f.project)) {
+      f.execute("CREATE TABLE \"MNL-pivot_params\" (id INTEGER)");
+      ByteArrayOutputStream diagnostics = new ByteArrayOutputStream();
+      final PrintStream previousErr = System.err;
+      try (PrintStream captured = new PrintStream(diagnostics)) {
+        System.setErr(captured);
+        assertFalse(console.direct("drop table MNL-pivot_params"));
+      } finally {
+        System.setErr(previousErr);
+      }
+      String suggestion = "DROP TABLE \"MNL-pivot_params\";";
+      assertTrue(diagnostics.toString().contains(suggestion));
+      assertEquals("MNL-pivot_params", JDBCUtils.findTableName(f.connection, "MNL-pivot_params"));
+      assertTrue(ExportFileFaults.quiet(() -> console.direct(suggestion)));
+      assertNull(JDBCUtils.findTableName(f.connection, "MNL-pivot_params"));
+    }
+  }
 
   @Test
   void nativeH2DollarStringsKeepQuotesCommentsAndSemicolonsAsData() throws Exception {

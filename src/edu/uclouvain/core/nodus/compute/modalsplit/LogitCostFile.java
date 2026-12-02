@@ -69,12 +69,19 @@ final class LogitCostFile {
     final Path file;
     final byte[] original;
     final byte[] previous;
+    private final boolean keepDestination;
 
     private Target(Path source, Path file, byte[] original, byte[] previous) {
+      this(source, file, original, previous, false);
+    }
+
+    private Target(
+        Path source, Path file, byte[] original, byte[] previous, boolean keepDestination) {
       this.source = source.toAbsolutePath().normalize();
       this.file = file.toAbsolutePath().normalize();
       this.original = original;
       this.previous = previous;
+      this.keepDestination = keepDestination;
     }
 
     /** Returns true only when saving over a different existing file needs user confirmation. */
@@ -87,6 +94,14 @@ final class LogitCostFile {
       return !source.equals(file);
     }
 
+    /** Keeps the confirmed destination as the basis for its parameter link. */
+    Target keepingDestination() {
+      if (!requiresConfirmation()) {
+        throw new IllegalStateException("Keeping costs requires a separate existing destination");
+      }
+      return new Target(source, file, original, previous, true);
+    }
+
     /** Refuses changed, removed or newly created destinations after selection/confirmation. */
     void checkUnchanged() throws IOException {
       if (!Arrays.equals(original, Files.readAllBytes(source))) {
@@ -96,7 +111,9 @@ final class LogitCostFile {
       boolean unchanged =
           previous == null
               ? Files.notExists(file, LinkOption.NOFOLLOW_LINKS)
-              : Files.isRegularFile(file) && Arrays.equals(previous, Files.readAllBytes(file));
+              : (!isCopy() || !Files.isSymbolicLink(file))
+                  && Files.isRegularFile(file)
+                  && Arrays.equals(previous, Files.readAllBytes(file));
       if (!unchanged) {
         throw new IOException(
             "Output cost file changed since selection; estimates were not saved: " + file);
@@ -313,11 +330,30 @@ final class LogitCostFile {
         || key.matches("mnl\\.reference\\.\\d+");
   }
 
-  /** Writes a single table pointer, carrying source content forward in a separate copy. */
-  static Properties saveParameterTable(Target target, String table) throws IOException {
+  /** The saved properties and, when written, the exact file contents used for rollback. */
+  static final class SavedParameterLink {
+    final Properties properties;
+    final byte[] replacement;
+
+    private SavedParameterLink(Properties properties, byte[] replacement) {
+      this.properties = properties;
+      this.replacement = replacement;
+    }
+  }
+
+  /** Links the parameter table in the chosen cost file and preserves a matching destination. */
+  static SavedParameterLink saveParameterTable(Target target, String table) throws IOException {
     ModalParameterTable.validateName(table);
     target.checkUnchanged();
-    String source = new String(target.original, StandardCharsets.ISO_8859_1);
+    if (target.keepDestination) {
+      Properties existing = new Properties();
+      existing.load(new ByteArrayInputStream(target.previous));
+      if (table.equals(existing.getProperty(ModalParameterTable.POINTER))) {
+        return new SavedParameterLink(existing, null);
+      }
+    }
+    byte[] costs = target.keepDestination ? target.previous : target.original;
+    String source = new String(costs, StandardCharsets.ISO_8859_1);
     StringBuilder preserved = new StringBuilder();
     StringBuilder logical = new StringBuilder();
     boolean copy = target.isCopy();
@@ -372,6 +408,8 @@ final class LogitCostFile {
     }
     preserved.append(ModalParameterTable.POINTER).append('=').append(table).append(newline);
     byte[] replacement = preserved.toString().getBytes(StandardCharsets.ISO_8859_1);
+    Properties result = new Properties();
+    result.load(new ByteArrayInputStream(replacement));
     Path temporary = Files.createTempFile(target.file.getParent(), ".nodus-params-", ".tmp");
     try {
       Files.write(temporary, replacement);
@@ -382,9 +420,6 @@ final class LogitCostFile {
         // Filesystems without POSIX permissions retain their defaults.
       }
       target.checkUnchanged();
-      if (copy && Files.isSymbolicLink(target.file)) {
-        throw new IOException("Output cost file is a symbolic link: " + target.file);
-      }
       if (Thread.currentThread().isInterrupted()) {
         throw new java.util.concurrent.CancellationException("Modal estimation canceled");
       }
@@ -400,9 +435,7 @@ final class LogitCostFile {
     } finally {
       Files.deleteIfExists(temporary);
     }
-    Properties result = new Properties();
-    result.load(new ByteArrayInputStream(replacement));
-    return result;
+    return new SavedParameterLink(result, replacement);
   }
 
   private static void preserveParameterLine(StringBuilder output, String block, boolean copy)

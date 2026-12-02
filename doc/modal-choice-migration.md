@@ -51,8 +51,8 @@ Estimation is a separate operation under **Project > Modal choice estimation**.
 Select a mode row and use **OD table for selected mode** below the grid to choose its observed
 matrix. Then select the source file for route costs. Enter a file name in **Destination cost
 functions (optional)** to save a calibrated copy in the project folder. Nodus adds `.costs` if
-omitted and asks before replacing an existing destination file. Leaving the field blank updates
-the source file.
+omitted. For an existing destination, **Keep and update params** preserves its cost definitions and
+updates its `@paramTable` link if needed. Leaving the field blank updates the source file.
 
 The output file receives a single `@paramTable=<table>` property. For example, `NodusEstimated.costs`
 uses the `NodusEstimated_params` table and produces `NodusEstimated_params.html` in the project folder.

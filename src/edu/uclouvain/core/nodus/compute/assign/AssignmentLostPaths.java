@@ -7,13 +7,16 @@ package edu.uclouvain.core.nodus.compute.assign;
 
 import com.bbn.openmap.Environment;
 import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.od.ODCell;
+import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.sql.SQLException;
 import java.text.NumberFormat;
 import java.time.ZonedDateTime;
 import java.util.Collections;
@@ -25,13 +28,14 @@ import java.util.stream.Collectors;
 
 /** One assignment's distinct unreachable OD pairs and their optional cleanup script. */
 final class AssignmentLostPaths {
-  private final Set<String> statements = new TreeSet<>();
+  private final Set<String> cleanupConditions = new TreeSet<>();
   private final Set<Long> affectedPairs = new HashSet<>();
   // Each loaded row is a separate cell, even when all its field values are identical.
   private final Set<ODCell> affectedRecords = Collections.newSetFromMap(new IdentityHashMap<>());
   private final Set<Integer> modes = new TreeSet<>();
   private final Path directory;
   private final String filePrefix;
+  private final NodusProject nodusProject;
   private final String table;
   private final StringBuilder header = new StringBuilder();
   private long loadedRecords = -1;
@@ -40,9 +44,9 @@ final class AssignmentLostPaths {
   private double unassignedQuantity;
 
   AssignmentLostPaths(AssignmentParameters parameters, String method) {
-    String project = parameters.getNodusProject().getLocalProperty(NodusC.PROP_PROJECT_DOTNAME);
-    directory =
-        Paths.get(parameters.getNodusProject().getLocalProperty(NodusC.PROP_PROJECT_DOTPATH));
+    nodusProject = parameters.getNodusProject();
+    String project = nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME);
+    directory = Paths.get(nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTPATH));
     filePrefix =
         (project + "_scenario" + parameters.getScenario() + "_" + method + "_lost_paths_")
             .replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
@@ -103,11 +107,8 @@ final class AssignmentLostPaths {
   }
 
   private void recordPair(int group, int origin, int destination) {
-    String statement =
-        "delete from "
-            + table
-            + " where "
-            + NodusC.DBF_GROUP
+    String condition =
+        NodusC.DBF_GROUP
             + "="
             + group
             + " and "
@@ -119,7 +120,7 @@ final class AssignmentLostPaths {
             + "="
             + destination
             + ";";
-    if (statements.add(statement)) {
+    if (cleanupConditions.add(condition)) {
       affectedPairs.add(((long) origin << 32) | Integer.toUnsignedLong(destination));
     }
   }
@@ -134,7 +135,7 @@ final class AssignmentLostPaths {
 
   /** Describes the same counts and quantities in the console and in SQL comments. */
   synchronized String statistics(boolean completed) {
-    if (loadedRecords < 0 && statements.isEmpty()) {
+    if (loadedRecords < 0 && cleanupConditions.isEmpty()) {
       return "";
     }
     StringBuilder text = new StringBuilder();
@@ -151,7 +152,7 @@ final class AssignmentLostPaths {
           .append('\n');
     }
     append(text, label("Pairs", "Affected directed OD pairs"), affectedPairs.size());
-    append(text, label("Keys", "OD/group cleanup keys"), statements.size());
+    append(text, label("Keys", "OD/group cleanup keys"), cleanupConditions.size());
     NumberFormat quantity = NumberFormat.getNumberInstance();
     quantity.setMinimumFractionDigits(1);
     quantity.setMaximumFractionDigits(6);
@@ -198,8 +199,15 @@ final class AssignmentLostPaths {
 
   /** Saves only runs with lost paths, preserving scripts from earlier assignment attempts. */
   synchronized Path save(boolean completed, String statistics) throws IOException {
-    if (statements.isEmpty()) {
+    if (cleanupConditions.isEmpty()) {
       return null;
+    }
+    final String quotedTable;
+    try {
+      quotedTable = JDBCUtils.getQuotedTableIdentifier(nodusProject.getMainJDBCConnection(), table);
+    } catch (SQLException failure) {
+      throw new IOException(
+          "Cannot resolve the OD table for the cleanup script: " + table, failure);
     }
     Path script = Files.createTempFile(directory, filePrefix, ".sql").toAbsolutePath();
     boolean saved = false;
@@ -214,8 +222,8 @@ final class AssignmentLostPaths {
           writer.newLine();
         }
         writer.newLine();
-        for (String statement : statements) {
-          writer.write(statement);
+        for (String condition : cleanupConditions) {
+          writer.write("delete from " + quotedTable + " where " + condition);
           writer.newLine();
         }
       }

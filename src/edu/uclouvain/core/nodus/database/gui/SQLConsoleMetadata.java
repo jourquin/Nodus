@@ -82,7 +82,7 @@ final class SQLConsoleMetadata {
           makeDetachedNode(remark, tableNode);
         }
 
-        try (ResultSet col = JDBCUtils.getColumns(jdbcConnection, name)) {
+        try (ResultSet col = JDBCUtils.getExistingColumns(jdbcConnection, name)) {
           while (col.next()) {
             String c = col.getString(4);
             DefaultMutableTreeNode columnNode = makeDetachedNode(c, tableNode);

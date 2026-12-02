@@ -27,13 +27,16 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.bbn.openmap.dataAccess.shape.EsriGraphicList;
 import com.bbn.openmap.dataAccess.shape.EsriPoint;
 import com.bbn.openmap.dataAccess.shape.EsriPolyline;
+import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.omGraphics.OMPoly;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.testing.NetworkTestProject;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
@@ -65,6 +68,53 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 @ResourceLock("JDBCUtils")
 class ServiceHandlerPersistenceTest {
   @TempDir Path directory;
+
+  @Test
+  void layerHidingAndLineViewCanBeToggledIndependently() throws Exception {
+    try (NetworkTestProject project = project()) {
+      final ServiceHandler handler = project.getServiceHandler();
+      final TransportService service = new TransportService(1);
+      service.addChunk(project.links.getEsriGraphicList().getOMGraphicAt(0));
+      final OMGraphic otherLink =
+          new EsriPolyline(
+              new double[] {1, 0, 1, 10},
+              OMGraphic.DECIMAL_DEGREES,
+              OMGraphic.LINETYPE_STRAIGHT);
+      project.links.getEsriGraphicList().add(otherLink);
+      otherLink.setVisible(true);
+      final NodusEsriLayer otherLayer =
+          new NodusEsriLayer() {
+            @Override
+            public EsriGraphicList getEsriGraphicList() {
+              return null;
+            }
+          };
+      otherLayer.setVisible(true);
+      Field linkLayers = ServiceHandler.class.getDeclaredField("linkLayer");
+      linkLayers.setAccessible(true);
+      linkLayers.set(handler, new NodusEsriLayer[] {project.links, otherLayer});
+
+      handler.displayServiceMapView(service, false, true);
+      assertFalse(otherLayer.isVisible());
+      assertTrue(otherLink.isVisible());
+
+      handler.displayServiceMapView(service, true, true);
+      assertFalse(otherLayer.isVisible());
+      assertFalse(otherLink.isVisible());
+
+      handler.displayServiceMapView(service, false, true);
+      assertFalse(otherLayer.isVisible());
+      assertTrue(otherLink.isVisible());
+
+      handler.displayLineView(service, false);
+      assertTrue(otherLayer.isVisible());
+      assertFalse(otherLink.isVisible());
+
+      handler.displayServiceMapView(null, true, true);
+      assertTrue(otherLayer.isVisible());
+      assertTrue(otherLink.isVisible());
+    }
+  }
 
   @TestFactory
   Stream<DynamicTest> importsServiceTablesAfterProjectOpened() {

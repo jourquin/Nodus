@@ -29,12 +29,14 @@ import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.database.LayerFileSave;
 import edu.uclouvain.core.nodus.database.ProjectFilesTools;
+import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -43,6 +45,8 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 
 /**
@@ -51,6 +55,8 @@ import java.util.function.Function;
  * @author Bart Jourquin
  */
 public class ExportDBF implements ShapeConstants {
+  private static final int MAX_FIELD_NAME_BYTES = 10;
+  private static final int MAX_TEXT_FIELD_BYTES = DBFDataType.CHARACTER.getMaxSize();
 
   /** Default constructor. */
   public ExportDBF() {}
@@ -59,18 +65,18 @@ public class ExportDBF implements ShapeConstants {
    * Creates a .dbf table. The name of the file will be the name of the exported table. It will be
    * located in the Nodus project directory.
    *
-   * @param nodusProject The Nodus project.
+   * @param connection the project connection
    * @param tableName The name of the table to export.
    * @param file staged destination DBF
    * @param charset output charset
    * @return A DBFWriter, or {@code null} on error.
    */
   private static DBFWriter createTable(
-      NodusProject nodusProject, String tableName, Path file, Charset charset) {
+      Connection connection, String tableName, Path file, Charset charset) {
     DBFField[] field;
     int fieldNum = 0;
 
-    try (ResultSet col = JDBCUtils.getColumns(tableName)) {
+    try (ResultSet col = JDBCUtils.getExistingColumns(connection, tableName)) {
       List<String> names = new ArrayList<>();
       List<String> types = new ArrayList<>();
       List<Integer> sizes = new ArrayList<>();
@@ -87,7 +93,7 @@ public class ExportDBF implements ShapeConstants {
         decimalDigits.add(decimalDigit);
 
         if (typeName.contains("CHAR")) {
-          sizes.add(col.getInt("COLUMN_SIZE"));
+          sizes.add(Math.min(col.getInt("COLUMN_SIZE"), MAX_TEXT_FIELD_BYTES));
         } else if (typeName.contains("DATE")) {
           sizes.add(8);
         } else {
@@ -101,7 +107,14 @@ public class ExportDBF implements ShapeConstants {
         return null;
       }
 
-      Map<String, Integer> numericWidths = JDBCUtils.getNumWidths(tableName, numericColumns);
+      Map<String, Integer> numericWidths =
+          JDBCUtils.getNumWidths(connection, tableName, numericColumns);
+      Set<String> usedNames = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+      for (String name : names) {
+        if (DBFUtils.encodeText(name, charset).length <= MAX_FIELD_NAME_BYTES) {
+          usedNames.add(name);
+        }
+      }
       field = new DBFField[names.size()];
 
       // Transform into dbf fields.
@@ -121,7 +134,8 @@ public class ExportDBF implements ShapeConstants {
         }
 
         int width = columnType == 'N' ? numericWidths.get(names.get(i)) : sizes.get(i);
-        field[i] = new DBFField(names.get(i), columnType, width, decimalDigit);
+        String fieldName = dbfColumnName(names.get(i), usedNames, charset);
+        field[i] = new DBFField(fieldName, columnType, width, decimalDigit);
       }
 
       return new DBFWriter(file.toString(), field, charset);
@@ -164,6 +178,26 @@ public class ExportDBF implements ShapeConstants {
       System.out.println(e.toString());
       return null;
     }
+  }
+
+  /** Shortens long SQL column names and avoids collisions with existing DBF names. */
+  private static String dbfColumnName(String name, Set<String> usedNames, Charset charset) {
+    String candidate = namePrefix(name, MAX_FIELD_NAME_BYTES, charset);
+    if (candidate.equals(name)) {
+      return name;
+    }
+    for (int index = 1; !usedNames.add(candidate); index++) {
+      String suffix = "_" + index;
+      candidate = namePrefix(name, MAX_FIELD_NAME_BYTES - suffix.length(), charset) + suffix;
+    }
+    return candidate;
+  }
+
+  private static String namePrefix(String name, int bytes, Charset charset) {
+    while (DBFUtils.encodeText(name, charset).length > bytes) {
+      name = name.substring(0, name.offsetByCodePoints(name.length(), -1));
+    }
+    return name;
   }
 
   /**
@@ -237,9 +271,14 @@ public class ExportDBF implements ShapeConstants {
    * @return boolean
    */
   private static boolean exportDbf(NodusProject nodusProject, String tableName) {
-
-    String sqlStmt = "SELECT * FROM " + JDBCUtils.getQuotedCompliantIdentifier(tableName);
-    return exportQuery(nodusProject, tableName, sqlStmt);
+    try {
+      String sqlStmt = "SELECT * FROM "
+          + JDBCUtils.getQuotedTableIdentifier(nodusProject.getMainJDBCConnection(), tableName);
+      return exportQuery(nodusProject, tableName, sqlStmt);
+    } catch (SQLException failure) {
+      System.err.println(failure.toString());
+      return false;
+    }
   }
 
   /**
@@ -287,7 +326,6 @@ public class ExportDBF implements ShapeConstants {
 
     System.out.println("exportGenericEsriDbf ...");
 
-    String table = JDBCUtils.getQuotedCompliantIdentifier(tableName);
     String tmp = JDBCUtils.getQuotedCompliantIdentifier("tmp");
     String path = nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTPATH);
 
@@ -296,6 +334,8 @@ public class ExportDBF implements ShapeConstants {
     }
 
     try {
+      String table =
+          JDBCUtils.getQuotedTableIdentifier(nodusProject.getMainJDBCConnection(), tableName);
       String num = JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_NUM);
       String recno = JDBCUtils.getQuotedCompliantIdentifier("recno");
       String sqlStmt =
@@ -311,7 +351,9 @@ public class ExportDBF implements ShapeConstants {
               + recno;
 
       return exportQuery(nodusProject, tableName, sqlStmt);
-
+    } catch (SQLException failure) {
+      System.err.println(failure.toString());
+      return false;
     } finally {
       JDBCUtils.dropTable("tmp");
     }
@@ -419,7 +461,8 @@ public class ExportDBF implements ShapeConstants {
           file,
           charset,
           staged -> {
-            DBFWriter writer = createTable(project, tableName, staged, charset);
+            DBFWriter writer =
+                createTable(project.getMainJDBCConnection(), tableName, staged, charset);
             return writer != null && fillTable(project, writer, sql);
           });
     } catch (Exception failure) {
@@ -480,6 +523,14 @@ public class ExportDBF implements ShapeConstants {
         Object[] o = new Object[nbColumns];
         for (int i = 0; i < nbColumns; i++) {
           o[i] = rs.getObject(i + 1);
+          if (o[i] instanceof String
+              && rsmd.getPrecision(i + 1) > MAX_TEXT_FIELD_BYTES
+              && DBFUtils.encodeText((String) o[i], dbf.getEffectiveCharset()).length
+                  > MAX_TEXT_FIELD_BYTES) {
+            throw new IOException(
+                "Column " + rsmd.getColumnName(i + 1) + " exceeds the DBF text limit of "
+                    + MAX_TEXT_FIELD_BYTES + " bytes. Export to CSV to retain the full value.");
+          }
         }
 
         dbf.addRecord(o);

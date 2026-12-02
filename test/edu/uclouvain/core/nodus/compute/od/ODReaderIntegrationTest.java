@@ -48,6 +48,20 @@ class ODReaderIntegrationTest {
   @TempDir Path directory;
 
   @Test
+  void loadsQuotedHyphenatedDemandTable() throws Exception {
+    try (AssignmentTestProject project = new AssignmentTestProject(directory)) {
+      project.execute(
+          "CREATE TABLE \"merged-od\" (grp INTEGER,org INTEGER,dst INTEGER,qty DOUBLE)");
+      project.execute("INSERT INTO \"merged-od\" VALUES (1,1,4,25)");
+      AssignmentParameters parameters = project.parameters(1);
+      parameters.setODMatrix("merged-od");
+      try (LoadedDemand loaded = new LoadedDemand(parameters)) {
+        assertEquals(Map.of("1:1:4:0:-1", 25.0), loaded.quantities());
+      }
+    }
+  }
+
+  @Test
   void duplicateRowsAggregateWithoutMixingGroupsDestinationsOrClasses() throws Exception {
     try (AssignmentTestProject project = new AssignmentTestProject(directory)) {
       project.execute("DELETE FROM mini_od");

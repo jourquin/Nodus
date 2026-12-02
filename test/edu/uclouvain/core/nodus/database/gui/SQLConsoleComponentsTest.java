@@ -24,6 +24,7 @@ package edu.uclouvain.core.nodus.database.gui;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.uclouvain.core.nodus.NodusProject;
@@ -31,6 +32,9 @@ import edu.uclouvain.core.nodus.database.DatabaseFixture;
 import edu.uclouvain.core.nodus.database.ImportProgress;
 import edu.uclouvain.core.nodus.swing.GridSwing;
 import edu.uclouvain.core.nodus.swing.TableSorter;
+import java.awt.BorderLayout;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -47,11 +51,14 @@ import java.util.List;
 import java.util.Properties;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
+import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JTable;
 import javax.swing.JTextPane;
 import javax.swing.JToolBar;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.text.StyleConstants;
 import javax.swing.tree.DefaultMutableTreeNode;
@@ -64,6 +71,46 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 @ResourceLock("JDBCUtils")
 class SQLConsoleComponentsTest {
   @TempDir Path directory;
+
+  @Test
+  void fileAndViewMenusAreEmbeddedAboveTheConsoleToolbar() throws Exception {
+    try (DatabaseFixture database = new DatabaseFixture(directory)) {
+      NodusProject project = consoleProject(database, new Properties());
+      SwingUtilities.invokeAndWait(
+          () -> {
+            SQLConsole console = new SQLConsole(project, false);
+            try {
+              final int shortcutMask = InputEvent.META_DOWN_MASK;
+              JPanel header =
+                  (JPanel)
+                      invoke(
+                          console,
+                          "createWindowHeader",
+                          new Class<?>[] {int.class, int.class},
+                          shortcutMask,
+                          KeyEvent.VK_W);
+              BorderLayout layout = (BorderLayout) header.getLayout();
+              JMenuBar menu =
+                  assertInstanceOf(JMenuBar.class, layout.getLayoutComponent(BorderLayout.NORTH));
+              assertInstanceOf(JToolBar.class, layout.getLayoutComponent(BorderLayout.CENTER));
+              assertEquals(2, menu.getMenuCount());
+              assertEquals(
+                  KeyStroke.getKeyStroke(KeyEvent.VK_O, shortcutMask),
+                  menu.getMenu(0).getItem(0).getAccelerator());
+              assertEquals(
+                  KeyStroke.getKeyStroke(KeyEvent.VK_W, shortcutMask),
+                  menu.getMenu(0).getItem(5).getAccelerator());
+
+              menu.getMenu(1).getItem(2).doClick(0);
+              assertEquals(1, console.typeOfResultFormat);
+            } catch (Exception failure) {
+              throw new AssertionError(failure);
+            } finally {
+              console.windowClosing(null);
+            }
+          });
+    }
+  }
 
   @Test
   void resultFormattingKeepsLabelsNullValuesHeadersAndClosesTheResultSet() throws Exception {

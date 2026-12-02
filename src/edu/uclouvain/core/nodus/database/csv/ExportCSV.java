@@ -135,7 +135,7 @@ public class ExportCSV {
             try (Statement stmt = con.createStatement();
                 ResultSet rs =
                     stmt.executeQuery(
-                        "SELECT * FROM " + JDBCUtils.getQuotedCompliantIdentifier(tableName))) {
+                        "SELECT * FROM " + JDBCUtils.getQuotedTableIdentifier(con, tableName))) {
 
               ResultSetMetaData rsmd = rs.getMetaData();
               int nbColumns = rsmd.getColumnCount();

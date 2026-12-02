@@ -41,6 +41,10 @@ encoding are reported instead of being replaced silently. Character-field widths
 are measured in bytes. The existing truncation policy remains, but truncation cuts
 at whole Unicode code points rather than splitting a surrogate pair.
 
+When exporting a SQL table, column names longer than 10 bytes are shortened and receive a
+suffix if needed to keep them unique. SQL text columns can declare larger widths than DBF
+supports. Their values must fit within 254 encoded bytes. CSV export can retain larger values.
+
 The Windows launcher still defaults to UTF-8 for other application text. DBF text
 handling no longer requires that JVM default to match the particular DBF file.
 

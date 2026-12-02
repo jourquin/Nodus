@@ -187,7 +187,8 @@ class LogitCostFileTest {
       Path output = directory.resolve("calibrated.costs");
       Properties saved =
           LogitCostFile.saveParameterTable(
-              LogitCostFile.target(source, output), "calibrated_params");
+                  LogitCostFile.target(source, output), "calibrated_params")
+              .properties;
       assertEquals("calibrated_params", saved.getProperty("@paramTable"));
       assertEquals("LENGTH * UNITCOST", saved.getProperty("mv.1,1"));
       assertEquals(master, Files.readString(source, StandardCharsets.ISO_8859_1));

@@ -104,10 +104,10 @@ public class ServiceHandler {
   /** Visibility state of link graphics hidden by the line-view mode. */
   private Map<OMGraphic, Boolean> lineViewGraphicVisibility = new HashMap<>();
 
-  /** Layers touched by the line-view mode. */
+  /** Layers touched by the service map filters. */
   private Set<NodusEsriLayer> lineViewLayers = new HashSet<>();
 
-  /** Original visibility of layers hidden by the line-view mode. */
+  /** Original visibility of layers affected by the irrelevant-layer filter. */
   private Map<NodusEsriLayer, Boolean> lineViewLayerVisibility = new HashMap<>();
 
   /** Services ordered by name and indexed by numeric ID. */
@@ -2782,7 +2782,7 @@ public class ServiceHandler {
     paintService(true);
   }
 
-  /** Restores the normal layer view after the filtered service line view was used. */
+  /** Restores the map visibility from before the service map filters were applied. */
   public void clearLineView() {
     if (lineViewGraphicVisibility == null || lineViewLayerVisibility == null) {
       return;
@@ -2830,12 +2830,38 @@ public class ServiceHandler {
    *     part of the service.
    */
   public void displayLineView(TransportService service, boolean hideIrrelevantLayers) {
+    displayServiceMapView(service, true, hideIrrelevantLayers);
+  }
+
+  /**
+   * Applies the two service map filters independently.
+   *
+   * @param service The selected service, or null to restore the normal view.
+   * @param lineView True to hide non-service links on layers touched by the service.
+   * @param hideIrrelevantLayers True to hide entire layers unrelated to the service.
+   */
+  public void displayServiceMapView(
+      TransportService service, boolean lineView, boolean hideIrrelevantLayers) {
     clearLineView();
-    if (service == null || service.getNbLinks() == 0 || linkLayer == null) {
+    if ((!lineView && !hideIrrelevantLayers)
+        || service == null
+        || service.getNbLinks() == 0
+        || linkLayer == null) {
       return;
     }
 
     Set<OMGraphic> serviceLinks = new HashSet<>(service.getLinks());
+    if (lineView) {
+      hideNonServiceLinks(serviceLinks);
+    }
+    if (hideIrrelevantLayers) {
+      hideIrrelevantLineViewLayers(serviceLinks);
+    }
+    repaintLineViewLayers();
+  }
+
+  /** Hides non-service links on layers touched by the service. */
+  private void hideNonServiceLinks(Set<OMGraphic> serviceLinks) {
     for (NodusEsriLayer element : linkLayer) {
       if (element == null || !lineViewLayerContainsServiceLink(element, serviceLinks)) {
         continue;
@@ -2852,10 +2878,6 @@ public class ServiceHandler {
         }
       }
     }
-    if (hideIrrelevantLayers) {
-      hideIrrelevantLineViewLayers(serviceLinks);
-    }
-    repaintLineViewLayers();
   }
 
   /** Hides link layers without a service link and node layers without a service-link endpoint. */

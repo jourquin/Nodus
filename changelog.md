@@ -607,4 +607,6 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Add an "InstallerNoTests" Ant target
 - Exclude the demo database from the installer jar
 - Add public mapWheelZoomThreshold variable in NodusC to limit sensitivity of some mouses
-
+- Modal choice parameters can now be re-estimated without overwriting the destination costs file 
+- Hide irrelevant layers now works whenever a service is selected
+- Move the SQL console menu to the console

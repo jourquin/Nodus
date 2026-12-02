@@ -60,6 +60,54 @@ class SQLConsoleExportTest {
   @TempDir Path directory;
 
   @TestFactory
+  List<DynamicTest> exportsTheExactHyphenatedTableInHsqldb() {
+    List<DynamicTest> tests = new ArrayList<>();
+    for (Format format : Format.values()) {
+      tests.add(
+          dynamicTest(format + "/hyphenated name", () -> verifyHyphenatedExport(format)));
+    }
+    return tests;
+  }
+
+  private void verifyHyphenatedExport(Format format) throws Exception {
+    Path folder = Files.createTempDirectory(directory, "hyphenated-export-");
+    try (DatabaseFixture db = new DatabaseFixture(folder, true);
+        RecordingConsole console = new RecordingConsole(db.project)) {
+      db.execute("CREATE TABLE \"mnl-pivot_params\" (num INTEGER)");
+      db.execute("INSERT INTO \"mnl-pivot_params\" VALUES (42)");
+      db.execute("CREATE TABLE \"MNL-PIVOT_PARAMS\" (num INTEGER)");
+      db.execute("INSERT INTO \"MNL-PIVOT_PARAMS\" VALUES (99)");
+      assertTrue(console.direct(format.name() + " mnl-pivot_params"));
+      format.assertExport(folder.resolve("mnl-pivot_params" + format.extension));
+    }
+  }
+
+  @Test
+  void dbfExportsParameterColumnsAndRejectsOversizeValuesWithoutReplacingTheFile()
+      throws Exception {
+    try (DatabaseFixture db = new DatabaseFixture(directory, true);
+        RecordingConsole console = new RecordingConsole(db.project)) {
+      db.execute("CREATE TABLE \"mnl-pivot_params\" (param_key VARCHAR(191),"
+          + " param_value VARCHAR(4096), param_type VARCHAR(32), param_valu VARCHAR(32))");
+      db.execute(
+          "INSERT INTO \"mnl-pivot_params\" VALUES ('@nodus.method','MNL','setting','extra')");
+      Path output = directory.resolve("mnl-pivot_params.dbf");
+      assertTrue(console.direct("EXPORTDBF 'mnl-pivot_params'"));
+      try (DBFReader reader = new DBFReader(output.toString())) {
+        assertEquals("PARAM_VA_1", reader.getField(1).getName());
+        assertEquals("PARAM_VALU", reader.getField(3).getName());
+        assertArrayEquals(new Object[] {"@nodus.method", "MNL", "setting", "extra"},
+            reader.nextRecord());
+      }
+      final byte[] before = Files.readAllBytes(output);
+      db.execute("UPDATE \"mnl-pivot_params\" SET param_value='" + "x".repeat(255) + "'");
+      console.answer = JOptionPane.YES_OPTION;
+      assertFalse(console.direct("EXPORTDBF \"mnl-pivot_params\""));
+      assertArrayEquals(before, Files.readAllBytes(output));
+    }
+  }
+
+  @TestFactory
   List<DynamicTest> quotedWhitespaceNamesWorkForEveryExport() {
     List<DynamicTest> tests = new ArrayList<>();
     for (Format format : Format.values()) {

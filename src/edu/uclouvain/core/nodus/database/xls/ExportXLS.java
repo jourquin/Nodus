@@ -117,7 +117,7 @@ public class ExportXLS {
               int nbColumns = 0;
               Vector<Boolean> numerical = new Vector<>();
               Row row = sheet.createRow(0);
-              try (ResultSet col = JDBCUtils.getColumns(tableName)) {
+              try (ResultSet col = JDBCUtils.getExistingColumns(con, tableName)) {
                 while (col.next()) {
                   if (nbColumns >= version.getMaxColumns()) {
                     throw new IllegalArgumentException(
@@ -153,7 +153,8 @@ public class ExportXLS {
               }
 
               // Loop over the rows to export data from table
-              String sqlStmt = "select * from " + JDBCUtils.getQuotedCompliantIdentifier(tableName);
+              String sqlStmt =
+                  "SELECT * FROM " + JDBCUtils.getQuotedTableIdentifier(con, tableName);
 
               try (Statement stmt = con.createStatement();
                   ResultSet rs = stmt.executeQuery(sqlStmt)) {

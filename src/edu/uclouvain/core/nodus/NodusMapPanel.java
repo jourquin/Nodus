@@ -2183,7 +2183,11 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
           new Runnable() {
             @Override
             public void run() {
-              new SQLConsole(nodusProject);
+              Frame owner =
+                  useMacDesktopIntegration() && Boolean.getBoolean("apple.laf.useScreenMenuBar")
+                      ? getMainFrame()
+                      : null;
+              SQLConsole.open(nodusProject, owner);
             }
           });
     }

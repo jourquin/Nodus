@@ -87,7 +87,7 @@ final class SQLConsoleScript {
       return argument;
     }
     char quote = argument.charAt(0);
-    if (quote != '"' && quote != '`') {
+    if (!isArgumentQuote(quote)) {
       // Preserve the historical form in which the whole remainder is an unquoted basename.
       return argument;
     }
@@ -122,7 +122,7 @@ final class SQLConsoleScript {
     }
     int optionStart = -1;
     String table;
-    if (argument.charAt(0) == '"' || argument.charAt(0) == '`') {
+    if (isArgumentQuote(argument.charAt(0))) {
       CsvToken name = csvToken(argument, 0);
       table = name.value;
       optionStart = name.end;
@@ -215,9 +215,13 @@ final class SQLConsoleScript {
     return text.equalsIgnoreCase("ENCODING") || text.equalsIgnoreCase("DELIMITER");
   }
 
+  private static boolean isArgumentQuote(char value) {
+    return value == '"' || value == '`' || value == '\'';
+  }
+
   private static CsvToken csvToken(String text, int start) {
     char quote = text.charAt(start);
-    if (quote != '"' && quote != '`' && quote != '\'') {
+    if (!isArgumentQuote(quote)) {
       int end = start;
       while (end < text.length() && !Character.isWhitespace(text.charAt(end))) {
         end++;

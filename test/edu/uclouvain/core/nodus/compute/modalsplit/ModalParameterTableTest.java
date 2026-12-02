@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
@@ -34,6 +35,7 @@ import edu.uclouvain.core.nodus.compute.assign.AssignmentTestProject;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -43,7 +45,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
@@ -96,6 +101,30 @@ class ModalParameterTableTest {
         assertFalse(Files.exists(directory.resolve("master_params.html")));
         assertEquals(
             "MNL", ModalParameterTable.methodForCostFile(project.getMainJDBCConnection(), output));
+      }
+    }
+  }
+
+  @Test
+  void hyphenatedTableCanBeReplacedInHsqldbUsingItsStoredSpelling() throws Exception {
+    try (Connection connection = DriverManager.getConnection("jdbc:hsqldb:mem:" + UUID.randomUUID(),
+        "sa", "")) {
+      final String table = ModalParameterTable.nameForCostFile("mnl-pivot.costs");
+      Properties initial = new Properties();
+      initial.setProperty(ModalParameterTable.METHOD, "MNL");
+      ModalParameterTable.save(connection, "MNL-PIVOT_PARAMS", initial);
+      assertTrue(ModalParameterTable.exists(connection, table));
+      Properties replacement = new Properties();
+      replacement.setProperty(ModalParameterTable.METHOD, "MNP");
+      ModalParameterTable.save(connection, table, replacement);
+
+      Path costs = Files.writeString(directory.resolve("mnl-pivot.costs"), "@paramTable=" + table);
+      assertEquals("MNP", ModalParameterTable.methodForCostFile(connection, costs));
+      try (Statement statement = connection.createStatement();
+          ResultSet rows = statement.executeQuery("SELECT param_value FROM \"MNL-PIVOT_PARAMS\"")) {
+        assertTrue(rows.next());
+        assertEquals("MNP", rows.getString(1));
+        assertFalse(rows.next());
       }
     }
   }
@@ -498,20 +527,86 @@ class ModalParameterTableTest {
     }
   }
 
-  @Test
-  void cancellationAfterFileInstallationRestoresFilesAndParameterRows() throws Exception {
+  @TestFactory
+  Stream<DynamicTest> keepingDestinationUpdatesParametersAndOnlyRewritesAnOutdatedLink() {
+    return Stream.of("calibrated_params", "old_params", "")
+        .map(link -> dynamicTest(link.isEmpty() ? "missing link" : link, () -> verifyKeep(link)));
+  }
+
+  private void verifyKeep(String oldLink) throws Exception {
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID(), "sa", "")) {
+      Path folder = Files.createTempDirectory(directory, "keep-");
+      final Path source = folder.resolve("master.costs");
+      final Path output = folder.resolve("calibrated.costs");
+      final Path report = folder.resolve("calibrated_params.html");
+      final String table = ModalParameterTable.nameForCostFile(output.getFileName().toString());
+      final String sourceCosts = "mv.1,1=BASECOST\n";
+      final String customCosts =
+          "# Edited destination\r\nmv.1,1=LENGTH * \\\r\n    UNITCOST\r\nUNITCOST=3\r\n"
+              + "mv.1,1.2=9\r\nlog(cost).1.0=-2\r\n";
+      Files.writeString(source, sourceCosts);
+      Files.writeString(output, customCosts + (oldLink.isEmpty() ? "" : "@paramTable=" + oldLink));
+      Files.setLastModifiedTime(output, FileTime.fromMillis(123_456_000));
+      final FileTime previousTime = Files.getLastModifiedTime(output);
+      final LogitCostFile.Target target = LogitCostFile.target(source, output).keepingDestination();
+      Properties old = new Properties();
+      old.setProperty(ModalParameterTable.METHOD, "MNL");
+      ModalParameterTable.save(connection, table, old);
+      ModalParameterTable.save(connection, "old_params", old);
+      Properties replacement = new Properties();
+      replacement.setProperty(ModalParameterTable.METHOD, "MNP");
+      replacement.setProperty("probit.log(cost).1.0", "-3");
+
+      LogitCalibration.saveTableOutputs(
+          connection, table, replacement, target, report, new StringBuilder(), () -> true);
+
+      assertEquals(sourceCosts, Files.readString(source));
+      if (table.equals(oldLink)) {
+        assertEquals(customCosts + "@paramTable=" + table, Files.readString(output));
+        assertEquals(previousTime, Files.getLastModifiedTime(output));
+      } else {
+        assertEquals(customCosts + "@paramTable=" + table + "\r\n", Files.readString(output));
+      }
+      assertEquals("MNP", ModalParameterTable.methodForCostFile(connection, output));
+      try (Statement statement = connection.createStatement();
+          ResultSet unchanged = statement.executeQuery("SELECT param_value FROM old_params")) {
+        assertTrue(unchanged.next());
+        assertEquals("MNL", unchanged.getString(1));
+      }
+      assertTrue(Files.isRegularFile(report));
+    }
+  }
+
+  @TestFactory
+  Stream<DynamicTest> cancellationAfterFileInstallationRestoresFilesAndParameterRows() {
+    return Stream.of(
+        dynamicTest("update source", () -> verifyCancellationAfterSave(false)),
+        dynamicTest("keep destination", () -> verifyCancellationAfterSave(true)));
+  }
+
+  private void verifyCancellationAfterSave(boolean keepDestination) throws Exception {
     try (Connection connection =
         DriverManager.getConnection("jdbc:h2:mem:" + UUID.randomUUID(), "sa", "")) {
       Properties old = new Properties();
       old.setProperty(ModalParameterTable.METHOD, "MNL");
       ModalParameterTable.save(connection, "modal_params", old);
-      Path costFile = directory.resolve("model.costs");
-      Path reportFile = directory.resolve("model_params.html");
-      String originalCost = "mv.1,1=BASECOST\n@paramTable=modal_params\n";
+      Path folder = Files.createTempDirectory(directory, "cancel-");
+      Path costFile = folder.resolve("model.costs");
+      Path reportFile = folder.resolve("model_params.html");
+      String pointer = keepDestination ? "old_params" : "modal_params";
+      String originalCost = "mv.1,1=BASECOST\n@paramTable=" + pointer + "\n";
       String originalReport = "previous estimation\n";
       Files.writeString(costFile, originalCost);
       Files.writeString(reportFile, originalReport);
-      LogitCostFile.Target target = LogitCostFile.target(costFile, costFile);
+      final LogitCostFile.Target target;
+      if (keepDestination) {
+        Path source = folder.resolve("master.costs");
+        Files.writeString(source, "mv.1,1=LENGTH\n");
+        target = LogitCostFile.target(source, costFile).keepingDestination();
+      } else {
+        target = LogitCostFile.target(costFile, costFile);
+      }
       Properties replacement = new Properties();
       replacement.setProperty(ModalParameterTable.METHOD, "MNP");
       int[] checks = {0};
@@ -599,7 +694,8 @@ class ModalParameterTableTest {
         "# transport cost\nmv.1,1 = BASECOST\nlog(cost).1.0 = -2\n"
             + "probit.log(cost).1.0 = -3\nproportional.costFactor.1.0 = 1\n");
     Properties saved =
-        LogitCostFile.saveParameterTable(LogitCostFile.target(file, file), "modal_params");
+        LogitCostFile.saveParameterTable(LogitCostFile.target(file, file), "modal_params")
+            .properties;
     String text = Files.readString(file);
     assertTrue(text.contains("# transport cost\n"));
     assertEquals("BASECOST", saved.getProperty("mv.1,1"));

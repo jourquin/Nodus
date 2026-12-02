@@ -55,7 +55,7 @@ public class TableExport {
    */
   public static boolean hasSourceColumns(Connection connection, String tableName)
       throws SQLException {
-    try (ResultSet columns = JDBCUtils.getColumns(connection, tableName)) {
+    try (ResultSet columns = JDBCUtils.getExistingColumns(connection, tableName)) {
       return columns.next();
     }
   }

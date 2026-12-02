@@ -35,11 +35,14 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.text.MessageFormat;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.SpinnerListModel;
@@ -158,9 +161,6 @@ public class StatDlg extends EscapeDialog {
   /** . */
   private JCheckBox vehKmPerModeMeansCheckBox = new JCheckBox();
 
-  /** . */
-  private String virtualNetTableName;
-
   /**
    * Creates the dialog.
    *
@@ -204,8 +204,26 @@ public class StatDlg extends EscapeDialog {
   /** Generates the queries for the selected statistics. */
   private void generateQueries() {
 
-    // Fetch scenario
-    virtualNetTableName = (String) scenarioComboBox.getSelectedItem();
+    final String quotedVirtualNetTable;
+    final String quotedOdTable;
+    final String odTableName;
+    try {
+      Connection connection = nodusProject.getMainJDBCConnection();
+      quotedVirtualNetTable = JDBCUtils.getQuotedTableIdentifier(
+          connection, (String) scenarioComboBox.getSelectedItem());
+      if (nbODCheckBox.isSelected()) {
+        String defaultTable = nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME) + " _od";
+        odTableName = nodusProject.getLocalProperty(NodusC.PROP_OD_TABLE, defaultTable);
+        quotedOdTable = JDBCUtils.getQuotedTableIdentifier(connection, odTableName);
+      } else {
+        odTableName = null;
+        quotedOdTable = null;
+      }
+    } catch (SQLException failure) {
+      JOptionPane.showMessageDialog(
+          this, failure.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
+      return;
+    }
 
     // Fetch group
     int group = -1;
@@ -233,15 +251,10 @@ public class StatDlg extends EscapeDialog {
      */
     String batchSqlStmt = "";
     if (nbODCheckBox.isSelected()) {
-      String defTable = nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME) + " _od";
-      String odTableName = nodusProject.getLocalProperty(NodusC.PROP_OD_TABLE, defTable);
-
-      odTableName = JDBCUtils.getCompliantIdentifier(odTableName);
-
       header =
           "#" + i18n.get(StatDlg.class, "O_D_entries_in", "O-D entries in") + " " + odTableName;
 
-      sqlStmt = "SELECT COUNT(*) FROM " + odTableName;
+      sqlStmt = "SELECT COUNT(*) FROM " + quotedOdTable;
       if (group != -1) {
         header += " " + i18n.get(StatDlg.class, "for_group", "for group") + " " + group;
         sqlStmt +=
@@ -274,7 +287,7 @@ public class StatDlg extends EscapeDialog {
               + "*"
               + JDBCUtils.getQuotedCompliantIdentifier(qty)
               + "),1) FROM "
-              + virtualNetTableName;
+              + quotedVirtualNetTable;
 
       batchSqlStmt += header + ";\n" + sqlStmt + ";\n";
     }
@@ -309,7 +322,7 @@ public class StatDlg extends EscapeDialog {
               + "),0) AS "
               + unit
               + " FROM "
-              + virtualNetTableName
+              + quotedVirtualNetTable
               + " WHERE "
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LENGTH)
               + " > 0 GROUP BY "
@@ -354,7 +367,7 @@ public class StatDlg extends EscapeDialog {
               + "),0) AS "
               + unit
               + " FROM "
-              + virtualNetTableName
+              + quotedVirtualNetTable
               + " WHERE "
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LENGTH)
               + " > 0 GROUP BY "
@@ -402,7 +415,7 @@ public class StatDlg extends EscapeDialog {
               + "),0) AS "
               + unit
               + " FROM "
-              + virtualNetTableName
+              + quotedVirtualNetTable
               + " WHERE "
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LENGTH)
               + " > 0 GROUP BY "
@@ -447,7 +460,7 @@ public class StatDlg extends EscapeDialog {
               + "),0) AS "
               + unit
               + " FROM "
-              + virtualNetTableName
+              + quotedVirtualNetTable
               + " WHERE "
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LENGTH)
               + " > 0 GROUP BY "
@@ -487,7 +500,7 @@ public class StatDlg extends EscapeDialog {
               + ", ROUND(SUM("
               + JDBCUtils.getQuotedCompliantIdentifier(qty)
               + "),0) FROM "
-              + virtualNetTableName
+              + quotedVirtualNetTable
               + " WHERE "
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_MODE1)
               + " = 0 AND "
@@ -528,7 +541,7 @@ public class StatDlg extends EscapeDialog {
               + ", ROUND(SUM("
               + JDBCUtils.getQuotedCompliantIdentifier(qty)
               + "),0) FROM "
-              + virtualNetTableName
+              + quotedVirtualNetTable
               + " WHERE "
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_MODE1)
               + " = 0 AND "
@@ -570,7 +583,7 @@ public class StatDlg extends EscapeDialog {
               + ", ROUND(SUM("
               + JDBCUtils.getQuotedCompliantIdentifier(qty)
               + "),0) FROM "
-              + virtualNetTableName
+              + quotedVirtualNetTable
               + " WHERE "
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_MODE2)
               + " = 0 AND "
@@ -613,7 +626,7 @@ public class StatDlg extends EscapeDialog {
               + ", ROUND(SUM("
               + JDBCUtils.getQuotedCompliantIdentifier(qty)
               + "),0) FROM "
-              + virtualNetTableName
+              + quotedVirtualNetTable
               + " WHERE "
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_MODE2)
               + " = 0 AND "
@@ -1097,7 +1110,7 @@ public class StatDlg extends EscapeDialog {
     int currentScenario = nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0);
 
     for (int i = 0; i < NodusC.MAXSCENARIOS; i++) {
-      virtualNetTableName =
+      String virtualNetTableName =
           nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME) + NodusC.SUFFIX_VNET;
       virtualNetTableName =
           nodusProject.getLocalProperty(NodusC.PROP_VNET_TABLE, virtualNetTableName) + i;
