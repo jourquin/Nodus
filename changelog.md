@@ -10,7 +10,7 @@ Version 8.0 was released on March 4, 2021. This version is compatible with proje
 an new (simpler and improved) API for user defined modal-choice models. More than 50 improvements are introduced, which are listed 
 at the v8.0 tag of this document. 
 
-DOI of latest release : <a href="https://zenodo.org/badge/latestdoi/111554354"><img src="https://zenodo.org/badge/111554354.svg" alt="DOI"></a>
+Project DOI <a href="https://doi.org/10.5281/zenodo.3634540"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.3634540.svg" alt="DOI 10.5281/zenodo.3634540"></a>
 
 ## v7.1 - Build20181114
 - Initial v7.1 release.
@@ -611,3 +611,6 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Hide irrelevant layers now works whenever a service is selected
 - Move the SQL console menu to the console
 - Fix a unit test
+
+## v9.1 - BuildXXXXXXXX
+- Fix broken DOI link
