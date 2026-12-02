@@ -600,7 +600,7 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Preview and confirm table renames when table names change in Project preferences
 - Fix script reruns after dynamic method lookup in the native Groovy console
 
-## v9.1 - BuildXXXXXXXX
+## v9.1 - Build20261202
 - Add "lost paths" statistics in console and generated SQL script
 - Add a .parquet reader plugin
 - Improved display of numbers in SQL console
