@@ -142,7 +142,10 @@ class AssignmentLostPathsIntegrationTest {
       Path first = script(capture(() -> project.runCancelled(cancelled, 2)));
       String original = Files.readString(first);
       assertTrue(original.contains("-- Assignment status: failed/cancelled\n"));
-      assertTrue(original.contains("-- Partial results from a failed or cancelled assignment.\n"));
+      assertTrue(
+          original.lines()
+              .anyMatch("-- Partial results from a failed or cancelled assignment."::equals),
+          original);
       Path second = script(capture(() -> project.run(assignment(parameters, 0), 2)));
       assertFalse(first.equals(second));
       assertEquals(original, Files.readString(first));
@@ -263,8 +266,8 @@ class AssignmentLostPathsIntegrationTest {
   }
 
   private static void assertStatistics(String output, String sql, String statistic) {
-    assertTrue(output.contains(statistic + "\n"), output);
-    assertTrue(sql.contains("-- " + statistic + "\n"), sql);
+    assertTrue(output.lines().anyMatch(statistic::equals), output);
+    assertTrue(sql.lines().anyMatch(("-- " + statistic)::equals), sql);
   }
 
   private static String quantity(double value) {

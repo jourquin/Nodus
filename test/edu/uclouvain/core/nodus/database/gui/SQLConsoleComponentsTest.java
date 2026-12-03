@@ -250,9 +250,10 @@ class SQLConsoleComponentsTest {
               final String full = text.getText();
               precision.setSelectedItem("3");
               assertEquals("-2.346", grid.getValueAt(0, 0));
-              assertTrue(text.getText().contains("14938579.321\n"));
-              assertTrue(text.getText().contains("-2.346\n"));
-              assertTrue(text.getText().contains("CAST(-2.3455 AS"));
+              final String rounded = text.getText();
+              assertTrue(rounded.lines().anyMatch("14938579.321"::equals), rounded);
+              assertTrue(rounded.lines().anyMatch("-2.346"::equals), rounded);
+              assertTrue(rounded.contains("CAST(-2.3455 AS"));
               assertTrue(
                   StyleConstants.isBold(
                       text.getStyledDocument().getCharacterElement(0).getAttributes()));
