@@ -21,13 +21,16 @@
 
 package edu.uclouvain.core.nodus.compute.assign.workers;
 
+import static edu.uclouvain.core.nodus.compute.assign.TimeHorizonTestSupport.assertHorizonSummary;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import com.bbn.openmap.Environment;
 import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.compute.assign.Assignment;
 import edu.uclouvain.core.nodus.compute.assign.AssignmentParameters;
 import edu.uclouvain.core.nodus.compute.assign.AssignmentTestProject;
 import edu.uclouvain.core.nodus.compute.od.ODCell;
@@ -42,6 +45,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DynamicTest;
@@ -232,8 +236,8 @@ class TimeDependentAssignmentWorkerTest {
                     System.setOut(original);
                   }
                   final String output = diagnostics.toString(StandardCharsets.UTF_8);
-                  assertTrue(output.contains("1 OD demands have unfinished routes"), output);
-                  assertTrue(output.contains("departure 0 minutes; next link arrival 2"), output);
+                  assertHorizonSummary(output, 1, 0, 0, 2, 0, 0, 1, 100);
+                  assertHorizonArrival(output, 1, 3, 0, 2);
                   fixture.assertFlows(11, 0, 100);
                   fixture.assertFlows(12, 0, 0);
                   fixture.assertOperationTotal(VirtualLink.TYPE_UNLOAD, 0);
@@ -342,15 +346,8 @@ class TimeDependentAssignmentWorkerTest {
                     fixture.demand(1, 11, 5, (byte) 0);
                     fixture.demand(1, 13, 6, (byte) 0);
                     String output = capture(() -> fixture.runAll(compact, dynamic));
-                    assertTrue(output.contains("3 OD demands depart outside"), output);
-                    assertTrue(output.contains("quantity 31"), output);
-                    assertTrue(output.contains("1 OD demands have unfinished routes"), output);
-                    assertTrue(output.contains("quantity 100"), output);
-                    assertTrue(
-                        output
-                            .replace(',', '.')
-                            .contains("departure 4 minutes; next link arrival 5.5"),
-                        output);
+                    assertHorizonSummary(output, 1, 0, 0, 5, 3, 31, 1, 100);
+                    assertHorizonArrival(output, 1, 2, 4, 5.5);
                     assertEquals(4, output.lines().count(), output);
                     fixture.assertFlows(11, 0, 0, 0);
                     fixture.assertOperationTotal(VirtualLink.TYPE_LOAD, 100);
@@ -361,6 +358,24 @@ class TimeDependentAssignmentWorkerTest {
       }
     }
     return tests;
+  }
+
+  private static void assertHorizonArrival(
+      String output, int origin, int destination, double departureMinutes, double arrivalMinutes) {
+    String pattern =
+        Environment.getI18n().get(
+            Assignment.class,
+            "Time_horizon_arrival",
+            "{0}-{1}: departure {2,number,0.###} minutes; next link arrival "
+                + "{3,number,0.###} minutes reaches or exceeds the assignment end.");
+    String example =
+        MessageFormat.format(
+            pattern,
+            Integer.toString(origin),
+            Integer.toString(destination),
+            departureMinutes,
+            arrivalMinutes);
+    assertTrue(output.lines().anyMatch(example::equals), output);
   }
 
   private static String capture(Runnable action) {

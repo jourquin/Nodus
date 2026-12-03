@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import com.bbn.openmap.Environment;
 import com.bbn.openmap.omGraphics.OMPoint;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusC.ExactMFAlgorithm;
@@ -191,7 +192,11 @@ class ExactMultiFlowFirstRouteIntegrationTest {
                           };
                       String output = capture(() -> project.run(assignment, 2));
                       assertFalse(output.contains("No path:"), output);
-                      assertTrue(output.contains("OD/group cleanup keys: 6\n"), output);
+                      String cleanupKeys =
+                          Environment.getI18n()
+                                  .get(AssignmentLostPaths.class, "Keys", "OD/group cleanup keys")
+                              + ": 6";
+                      assertTrue(output.lines().anyMatch(cleanupKeys::equals), output);
                       assertFalse(output.contains("delete from "));
                       Path script =
                           Path.of(

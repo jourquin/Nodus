@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.bbn.openmap.Environment;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.compute.modalsplit.LogitCalibration;
 import edu.uclouvain.core.nodus.compute.modalsplit.LogitCalibrationSettings;
@@ -36,6 +37,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.MessageFormat;
 import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.AfterEach;
@@ -902,8 +904,19 @@ class LogitCalibrationIntegrationTest {
               assertThrows(
                   IllegalArgumentException.class,
                   () -> calibration.estimateToTable(false, "previous_params", false));
-          assertTrue(failure.getMessage().contains("zero or positive"));
-          assertTrue(failure.getMessage().contains("No estimated coefficients have been saved"));
+          String pattern =
+              Environment.getI18n().get(
+                  LogitCalibration.class,
+                  "NonNegativeCostCoefficients",
+                  "{0} estimation failed for commodity group {1}: cost coefficients are zero or"
+                      + " positive for modes {2}. All cost coefficients must be negative.\n"
+                      + "No estimated coefficients have been saved.");
+          String message = failure.getMessage();
+          // Either group can finish its fit first.
+          assertTrue(
+              message.equals(MessageFormat.format(pattern, "MNP", 0, "[1, 2]"))
+                  || message.equals(MessageFormat.format(pattern, "MNP", 1, "[1, 2]")),
+              message);
         }
         assertArrayEquals(before, Files.readAllBytes(parameters.getCostFunctionsPath()));
         assertEquals("previous report", Files.readString(report));

@@ -12,7 +12,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import com.bbn.openmap.Environment;
 import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.compute.assign.workers.AssignmentWorker;
 import edu.uclouvain.core.nodus.compute.modalsplit.ModalSplitMethod;
 import edu.uclouvain.core.nodus.compute.modalsplit.PathsForMode;
 import edu.uclouvain.core.nodus.compute.modalsplit.Proportional;
@@ -20,6 +22,7 @@ import edu.uclouvain.core.nodus.compute.od.ODCell;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.MessageFormat;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -97,14 +100,15 @@ class AssignmentLostPathsIntegrationTest {
       assertTrue(sql.contains("-- Assignment started: "));
       assertTrue(sql.contains("-- Assignment status: completed\n"));
       assertTrue(sql.contains("-- Threads: 4\n"));
-      assertStatistics(output, sql, "Mode: 1");
-      assertStatistics(output, sql, "Affected directed OD pairs: 2");
-      assertStatistics(output, sql, "OD/group cleanup keys: 2");
-      assertStatistics(output, sql, "Loaded OD records: 4");
-      assertStatistics(output, sql, "Loaded quantity (OD units): " + quantity(360));
-      assertStatistics(output, sql, "Unassigned OD records: 2");
-      assertStatistics(output, sql, "Unassigned quantity (OD units): " + quantity(60));
-      assertStatistics(output, sql, "Share of loaded quantity: " + percent(60.0 / 360));
+      assertStatistics(output, sql, "Mode", "Mode", 1);
+      assertStatistics(output, sql, "Pairs", "Affected directed OD pairs", 2);
+      assertStatistics(output, sql, "Keys", "OD/group cleanup keys", 2);
+      assertStatistics(output, sql, "Loaded_records", "Loaded OD records", 4);
+      assertStatistics(output, sql, "Loaded_quantity", "Loaded quantity (OD units)", quantity(360));
+      assertStatistics(output, sql, "Unassigned_records", "Unassigned OD records", 2);
+      assertStatistics(
+          output, sql, "Unassigned_quantity", "Unassigned quantity (OD units)", quantity(60));
+      assertStatistics(output, sql, "Share", "Share of loaded quantity", percent(60.0 / 360));
       List<String> statements =
           sql.lines()
               .filter(line -> !line.startsWith("--"))
@@ -142,10 +146,8 @@ class AssignmentLostPathsIntegrationTest {
       Path first = script(capture(() -> project.runCancelled(cancelled, 2)));
       String original = Files.readString(first);
       assertTrue(original.contains("-- Assignment status: failed/cancelled\n"));
-      assertTrue(
-          original.lines()
-              .anyMatch("-- Partial results from a failed or cancelled assignment."::equals),
-          original);
+      String partial = label("Partial", "Partial results from a failed or cancelled assignment.");
+      assertTrue(original.lines().anyMatch(("-- " + partial)::equals), original);
       Path second = script(capture(() -> project.run(assignment(parameters, 0), 2)));
       assertFalse(first.equals(second));
       assertEquals(original, Files.readString(first));
@@ -163,7 +165,9 @@ class AssignmentLostPathsIntegrationTest {
       String output = capture(() -> project.run(assignment(parameters, 0), 2, 1));
       assertFalse(output.contains("No path:"), output);
       assertFalse(output.contains("Lost-path SQL script:"));
-      assertTrue(output.contains("Unassigned quantity (OD units): " + quantity(60) + "\n"));
+      String unassigned =
+          statistic("Unassigned_quantity", "Unassigned quantity (OD units)", quantity(60));
+      assertTrue(output.lines().anyMatch(unassigned::equals), output);
       assertEquals("Keep this file", Files.readString(blocked));
       assertEquals(300, project.number("SELECT SUM(qty) FROM mini_paths1_header"));
       assertEquals(4, project.number("SELECT COUNT(*) FROM mini_od"));
@@ -177,14 +181,16 @@ class AssignmentLostPathsIntegrationTest {
       parameters.setLogLostPaths(false);
       String disabled = capture(() -> project.run(assignment(parameters, 0), 2));
       assertFalse(disabled.contains("No path:"));
-      assertFalse(disabled.contains("Lost-path statistics"));
+      assertFalse(disabled.contains(label("Title", "Lost-path statistics")), disabled);
       project.execute("DELETE FROM mini_od WHERE (org=1 AND dst=4) OR (org=3 AND dst=2)");
       parameters.setLogLostPaths(true);
       String output = capture(() -> project.run(assignment(parameters, 0), 2));
       assertFalse(output.contains("No path:"));
       assertFalse(output.contains("Lost-path SQL script:"));
-      assertTrue(output.contains("Affected directed OD pairs: 0\n"));
-      assertTrue(output.contains("Share of loaded quantity: " + percent(0) + "\n"));
+      String pairs = statistic("Pairs", "Affected directed OD pairs", 0);
+      String share = statistic("Share", "Share of loaded quantity", percent(0));
+      assertTrue(output.lines().anyMatch(pairs::equals), output);
+      assertTrue(output.lines().anyMatch(share::equals), output);
       try (var files = Files.list(directory)) {
         assertFalse(files.anyMatch(file -> file.toString().endsWith(".sql")));
       }
@@ -218,12 +224,13 @@ class AssignmentLostPathsIntegrationTest {
         String output = capture(() -> project.run(assignment(parameters, method), 2));
         assertEquals(0, project.number("SELECT COUNT(*) FROM mini_paths1_header"));
         String sql = Files.readString(script(output));
-        assertStatistics(output, sql, "Affected directed OD pairs: 2");
-        assertStatistics(output, sql, "OD/group cleanup keys: 2");
-        assertStatistics(output, sql, "Loaded OD records: 3");
-        assertStatistics(output, sql, "Unassigned OD records: 3");
-        assertStatistics(output, sql, "Unassigned quantity (OD units): " + quantity(65));
-        assertStatistics(output, sql, "Share of loaded quantity: " + percent(1));
+        assertStatistics(output, sql, "Pairs", "Affected directed OD pairs", 2);
+        assertStatistics(output, sql, "Keys", "OD/group cleanup keys", 2);
+        assertStatistics(output, sql, "Loaded_records", "Loaded OD records", 3);
+        assertStatistics(output, sql, "Unassigned_records", "Unassigned OD records", 3);
+        assertStatistics(
+            output, sql, "Unassigned_quantity", "Unassigned quantity (OD units)", quantity(65));
+        assertStatistics(output, sql, "Share", "Share of loaded quantity", percent(1));
       }
     }
   }
@@ -237,13 +244,14 @@ class AssignmentLostPathsIntegrationTest {
       parameters.setWhereStmt("qty < 5000");
       String output = capture(() -> project.run(assignment(parameters, Assignment.INCREMENTAL), 2));
       String sql = Files.readString(script(output));
-      assertStatistics(output, sql, "Affected directed OD pairs: 2");
-      assertStatistics(output, sql, "OD/group cleanup keys: 3");
-      assertStatistics(output, sql, "Loaded OD records: 5");
-      assertStatistics(output, sql, "Loaded quantity (OD units): " + quantity(365));
-      assertStatistics(output, sql, "Unassigned OD records: 3");
-      assertStatistics(output, sql, "Unassigned quantity (OD units): " + quantity(65));
-      assertStatistics(output, sql, "Share of loaded quantity: " + percent(65.0 / 365));
+      assertStatistics(output, sql, "Pairs", "Affected directed OD pairs", 2);
+      assertStatistics(output, sql, "Keys", "OD/group cleanup keys", 3);
+      assertStatistics(output, sql, "Loaded_records", "Loaded OD records", 5);
+      assertStatistics(output, sql, "Loaded_quantity", "Loaded quantity (OD units)", quantity(365));
+      assertStatistics(output, sql, "Unassigned_records", "Unassigned OD records", 3);
+      assertStatistics(
+          output, sql, "Unassigned_quantity", "Unassigned quantity (OD units)", quantity(65));
+      assertStatistics(output, sql, "Share", "Share of loaded quantity", percent(65.0 / 365));
     }
   }
 
@@ -260,14 +268,24 @@ class AssignmentLostPathsIntegrationTest {
       String output =
           capture(() -> project.run(assignment(parameters, Assignment.ALL_OR_NOTHING), 2));
       String sql = Files.readString(script(output));
-      assertStatistics(output, sql, "Modes (combined): 1, 2");
-      assertStatistics(output, sql, "Share of loaded quantity: " + percent(60.0 / 360));
+      assertStatistics(output, sql, "Modes", "Modes (combined)", "1, 2");
+      assertStatistics(output, sql, "Share", "Share of loaded quantity", percent(60.0 / 360));
     }
   }
 
-  private static void assertStatistics(String output, String sql, String statistic) {
-    assertTrue(output.lines().anyMatch(statistic::equals), output);
-    assertTrue(sql.lines().anyMatch(("-- " + statistic)::equals), sql);
+  private static void assertStatistics(
+      String output, String sql, String key, String fallback, Object value) {
+    String expected = statistic(key, fallback, value);
+    assertTrue(output.lines().anyMatch(expected::equals), output);
+    assertTrue(sql.lines().anyMatch(("-- " + expected)::equals), sql);
+  }
+
+  private static String statistic(String key, String fallback, Object value) {
+    return label(key, fallback) + ": " + value;
+  }
+
+  private static String label(String key, String fallback) {
+    return Environment.getI18n().get(AssignmentLostPaths.class, key, fallback);
   }
 
   private static String quantity(double value) {
@@ -304,8 +322,17 @@ class AssignmentLostPathsIntegrationTest {
           };
       project.panel.prepareRun(2);
       AssertionFailedError failure = assertThrows(AssertionFailedError.class, assignment::run);
+      String pattern =
+          Environment.getI18n().get(
+              AssignmentWorker.class,
+              "Modal_split_failed",
+              "Modal choice method {0} failed for group {1}, OD {2} to {3}.");
+      String message = failure.getMessage();
+      // Either worker can be the first to report a failure on its feasible route.
       assertTrue(
-          failure.getMessage().contains("Modal choice method Proportional failed for group"));
+          message.contains(MessageFormat.format(pattern, "Proportional", "1", "1", "2"))
+              || message.contains(MessageFormat.format(pattern, "Proportional", "2", "3", "4")),
+          message);
       assertFalse(JDBCUtils.tableExists("mini_paths1_header"));
     }
   }

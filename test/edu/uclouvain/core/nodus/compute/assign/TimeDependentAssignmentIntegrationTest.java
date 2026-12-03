@@ -21,6 +21,7 @@
 
 package edu.uclouvain.core.nodus.compute.assign;
 
+import static edu.uclouvain.core.nodus.compute.assign.TimeHorizonTestSupport.assertHorizonSummary;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -204,8 +205,7 @@ class TimeDependentAssignmentIntegrationTest {
                           .getCostFunctions()
                           .setProperty(NodusC.VARNAME_ENDTIME, "15");
                       String output = ComputingTimesTestSupport.capture(() -> project.run(run, 1));
-                      assertTrue(output.contains("2 OD demands depart outside"), output);
-                      assertTrue(output.contains("1 OD demands have unfinished routes"), output);
+                      assertHorizonSummary(output, 1, 0, 10, 15, 2, 18, 1, 40);
                       assertEquals(
                           3, project.number("SELECT COUNT(DISTINCT time) FROM mini_vnet1"));
                       assertEquals(14, project.number("SELECT MAX(time) FROM mini_vnet1"));
