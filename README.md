@@ -1,4 +1,4 @@
-# Nodus 9.1 <a href="https://zenodo.org/badge/latestdoi/111554354"><img src="https://zenodo.org/badge/111554354.svg" alt="DOI"></a>
+# Nodus 9.1 <a href="https://doi.org/10.5281/zenodo.3634540"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.3634540.svg" alt="DOI 10.5281/zenodo.3634540"></a>
 
 
 Nodus is transportation network modeling software designed specifically for multimodal and
@@ -167,4 +167,4 @@ Their use is governed by the [Trademark Policy](https://github.com/jourquin/Nodu
 ## How to cite Nodus
 
 Jourquin, Bart. (2026) Nodus, the Transportation Network Modeling Software Designed for Multimodal and Intermodal
-Freight Transport. <https://nodus.uclouvain.be>. [DOI 10.5281/zenodo.21336779](https://doi.org/10.5281/zenodo.21336779).
+Freight Transport. <https://nodus.uclouvain.be>. [DOI 10.5281/zenodo.3634540](https://doi.org/10.5281/zenodo.3634540).
