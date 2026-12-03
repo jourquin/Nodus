@@ -4,8 +4,9 @@
 set -eu
 cd -P -- "$(dirname -- "$0")"
 install_dir=$PWD
-mime_file="$install_dir/uclouvain-nodus.xml"
-desktop_file="$install_dir/uclouvain-nodus.desktop"
+# Some xdg-utils versions split absolute arguments containing spaces.
+mime_file=uclouvain-nodus.xml
+desktop_file=uclouvain-nodus.desktop
 mime_type=application/x-nodus-project
 
 if ! command -v xdg-mime >/dev/null || ! command -v xdg-desktop-menu >/dev/null; then
@@ -13,8 +14,16 @@ if ! command -v xdg-mime >/dev/null || ! command -v xdg-desktop-menu >/dev/null;
     exit 0
 fi
 
+refresh_desktop_database() {
+    # GNOME uses this cache to discover handlers. xdg-desktop-menu may leave it stale.
+    if command -v update-desktop-database >/dev/null; then
+        update-desktop-database "${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    fi
+}
+
 if [ "${1:-}" = --uninstall ]; then
     xdg-desktop-menu uninstall --mode user "$desktop_file"
+    refresh_desktop_database
     xdg-mime uninstall --mode user "$mime_file"
     exit
 fi
@@ -34,7 +43,9 @@ Categories=Education;Science;
 EOF
 
 xdg-mime install --mode user "$mime_file"
+default_app=$(xdg-mime query default "$mime_type")
 xdg-desktop-menu install --mode user "$desktop_file"
-if [ -z "$(xdg-mime query default "$mime_type")" ]; then
-    xdg-mime default uclouvain-nodus.desktop "$mime_type"
+refresh_desktop_database
+if [ -z "$default_app" ]; then
+    xdg-mime default "$desktop_file" "$mime_type"
 fi
