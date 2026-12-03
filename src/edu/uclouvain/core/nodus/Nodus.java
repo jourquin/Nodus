@@ -59,6 +59,7 @@ import org.fife.ui.rsyntaxtextarea.TokenMakerFactory;
 
 /*
  * TODO Force label reload 
+ * TODO Diplay VN for detailed paths
  */
 
 /**
