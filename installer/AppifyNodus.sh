@@ -20,50 +20,102 @@
 # along with this program.  If not, see http://www.gnu.org/licenses/.
 #-------------------------------------------------------------------------------
 
-# This script is based on "appify". It is copied in the install dir (parsed by IzPack)
-# and executed after installation. It is then deleted by the installer.
-# At the end, Nodus.app is created, with an icon.  
+# The applet receives Finder's document events and calls the usual Java launcher.
+set -eu
+cd -P -- "$(dirname -- "$0")"
+install_dir=$PWD
+build_dir=$(mktemp -d "$install_dir/.appify.XXXXXX")
+trap 'rm -rf "$build_dir"' EXIT
+app="$build_dir/Nodus9.app"
 
-NODUS9_HOME="$INSTALL_PATH"
+cat > "$build_dir/Launcher.applescript" <<'APPLESCRIPT'
+use framework "Foundation"
 
-SCRIPT="nodus9.sh"
-APPNAME="Nodus9"
-ICON="nodus.icns"
+on run
+    launchNodus({})
+end run
 
-cd "$NODUS9_HOME"
+on open projectFiles
+    repeat with projectFile in projectFiles
+        launchNodus({POSIX path of projectFile})
+    end repeat
+end open
 
-DIR="$APPNAME.app/Contents"
- 
-if [ -a "$APPNAME.app" ]; then
-	rm -rf "$APPNAME.app"
-fi
- 
-mkdir -p $DIR/{MacOS,Resources}
+on launchNodus(projectArguments)
+    set appBundle to current application's NSBundle's mainBundle()
+    set installDirectory to appBundle's bundleURL()'s URLByDeletingLastPathComponent()
+    set launcher to installDirectory's URLByAppendingPathComponent:"nodus9.sh"
+    current application's NSTask's launchedTaskWithLaunchPath:(launcher's |path|()) arguments:projectArguments
+end launchNodus
+APPLESCRIPT
 
-cd "$NODUS9_HOME/$DIR/Resources"
-ln -s "../../../$ICON" $APPNAME.icns
+/usr/bin/osacompile -o "$app" "$build_dir/Launcher.applescript"
+cp nodus.icns "$app/Contents/Resources/nodus.icns"
+chmod +x nodus9.sh
 
-cd "$NODUS9_HOME/$DIR/MacOS"
-ln -s "../../../$SCRIPT" $APPNAME
-chmod +x "$NODUS9_HOME/$SCRIPT"
- 
-
-cat <<EOF > "$NODUS9_HOME"/$DIR/Info.plist
+cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 	<key>CFBundleExecutable</key>
-	<string>$APPNAME</string>
-	<key>CFBundleGetInfoString</key>
-	<string>$APPNAME</string>
+	<string>droplet</string>
+	<key>CFBundleIdentifier</key>
+	<string>be.uclouvain.nodus9</string>
 	<key>CFBundleIconFile</key>
-	<string>$APPNAME</string>
+	<string>nodus.icns</string>
 	<key>CFBundleName</key>
-	<string>$APPNAME</string>
+	<string>Nodus9</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>OSAAppletShowStartupScreen</key>
+	<false/>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Nodus Project</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array><string>be.uclouvain.nodus.project</string></array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>be.uclouvain.nodus.project</string>
+			<key>UTTypeDescription</key>
+			<string>Nodus Project</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array><string>nodus</string></array>
+				<key>public.mime-type</key>
+				<array><string>application/x-nodus-project</string></array>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>
-EOF
+PLIST
+
+# The generated executable was signed before we supplied the document metadata.
+/usr/bin/codesign --force --sign - "$app"
+rm -rf "$install_dir/Nodus9.app"
+mv "$app" "$install_dir/Nodus9.app"
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+if ! "$lsregister" -f "$install_dir/Nodus9.app"; then
+    echo "Nodus9.app was created. Select it in Finder's Open With menu to associate .nodus files." >&2
+fi
 

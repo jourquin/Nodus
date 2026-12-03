@@ -614,3 +614,4 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 
 ## v9.1 - BuildXXXXXXXX
 - Fix broken DOI link
+- Allow to launch Nodus with a double click on a project file (on MacOS, Linux and Windows)

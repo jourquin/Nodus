@@ -64,6 +64,11 @@ Once installed, launch Nodus using:
 - `Nodus9.app` or `nodus9.sh` on macOS
 - The `Nodus 9` shortcut or `nodus9.bat` on Windows
 
+You can also double-click a `.nodus` project file. If your desktop asks which app to use,
+select **Nodus 9** and set it as the default for `.nodus` files. On Linux, this requires
+`xdg-utils` at installation time. If you install it later, run `RegisterNodusLinux.sh` from
+the Nodus installation directory.
+
 The software provides an integrated graphical user interface. Complete reference and user guides
 are not available, but the API is fully documented with Javadoc.
 A basic user guide and a documented sample Nodus project are available in the
@@ -146,8 +151,18 @@ See the [changelog](changelog.md) for a detailed build history.
 
 ## Uninstalling
 
-The software does not modify the system registry on any supported operating system
-(macOS, Linux or Windows). To uninstall it, delete the installation directory.
+To uninstall Nodus, delete the installation directory. You can unregister its desktop
+file association before deleting it.
+
+- On Linux, run `./RegisterNodusLinux.sh --uninstall` from the installation directory.
+- On Windows, run the following in Command Prompt to remove Nodus's per-user registration.
+
+  ```bat
+  reg delete "HKCU\Software\Classes\.nodus\OpenWithProgids" /v UCLouvain.Nodus.Project /f
+  reg delete "HKCU\Software\Classes\UCLouvain.Nodus.Project" /f
+  reg delete "HKCU\Software\RegisteredApplications" /v "Nodus 9" /f
+  reg delete "HKCU\Software\Nodus9\Capabilities" /f
+  ```
 
 You can also delete the small `.nodus9.properties` file in your home directory.
 The empty `.nodus9.properties.lock` file used to coordinate simultaneous starts can also be deleted

@@ -98,14 +98,27 @@
 			<!-- Create Mac app -->
 			<file src="installer/AppifyNodus.sh" os="mac"
 				targetdir="$INSTALL_PATH" />
-			<parsable targetfile="$INSTALL_PATH/AppifyNodus.sh" os="mac"
-				type="plain" />
 			<executable targetfile="$INSTALL_PATH/AppifyNodus.sh"
 				os="mac" stage="postinstall" />
 
 			<!-- Create Windows shortcut -->
 			<executable targetfile="$INSTALL_PATH/MakeLnk.bat"
 				os="windows" stage="postinstall" keep="false">
+			</executable>
+
+			<!-- Register .nodus documents for the current desktop user -->
+			<executable targetfile="$INSTALL_PATH/nodus9.jar" os="windows"
+				type="jar" class="edu.uclouvain.core.nodus.utils.WindowsProjectFileAssociation"
+				stage="postinstall" keep="true" failure="warn" />
+			<file src="installer/RegisterNodusLinux.sh" targetdir="$INSTALL_PATH">
+				<os name="Linux" />
+			</file>
+			<file src="installer/uclouvain-nodus.xml" targetdir="$INSTALL_PATH">
+				<os name="Linux" />
+			</file>
+			<executable targetfile="$INSTALL_PATH/RegisterNodusLinux.sh"
+				stage="postinstall" keep="true" failure="warn">
+				<os name="Linux" />
 			</executable>
 
 			<fileset dir="lib" targetdir="${INSTALL_PATH}/lib" />
