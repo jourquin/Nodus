@@ -161,9 +161,7 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
   /** . */
   private boolean hasSTP = false;
 
-  /**
-   * Formating of edge label.
-   */
+  /** Formating of edge label. */
   private Function<String, String> edgeLabel =
       new Function<String, String>() {
         @Override
@@ -204,7 +202,7 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
             default:
               break;
           }
-          return "<html><font color=\"" + color + "\">" + value;
+          return Double.isNaN(value) ? "" : "<html><font color=\"" + color + "\">" + value;
         }
       };
 
@@ -283,7 +281,7 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
                   + "<br>"
                   + ""
                   + "Unit cost&nbsp;: "
-                  + jvl.getUnitCost()
+                  + (Double.isNaN(jvl.getUnitCost()) ? "—" : jvl.getUnitCost())
                   + "<br>"
                   + "</html>";
           return label;

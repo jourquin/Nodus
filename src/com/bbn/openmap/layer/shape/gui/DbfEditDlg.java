@@ -33,6 +33,7 @@ import com.bbn.openmap.proj.Length;
 import com.bbn.openmap.util.I18n;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
+import edu.uclouvain.core.nodus.compute.results.DetailedPathSelection;
 import edu.uclouvain.core.nodus.compute.rules.gui.NodeRulesDlg;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
@@ -1547,9 +1548,33 @@ public class DbfEditDlg extends EscapeDialog implements ShapeConstants {
   }
 
   private void virtualNetworkButton_actionPerformed(ActionEvent e) {
-    setAlwaysOnTop(false);
+    DetailedPathSelection path =
+        DetailedPathSelection.displayedOn(nodusEsriLayer.getNodusMapPanel());
+    if (path != null) {
+      String[] options = {
+        i18n.get(DbfEditDlg.class, "Displayed_path", "Displayed path"),
+        i18n.get(DbfEditDlg.class, "Global_results", "Global results")
+      };
+      int scope =
+          JOptionPane.showOptionDialog(
+              this,
+              i18n.get(
+                  DbfEditDlg.class, "Virtual_network_scope", "Which results do you want to view?"),
+              virtualNetworkButton.getText(),
+              JOptionPane.DEFAULT_OPTION,
+              JOptionPane.QUESTION_MESSAGE,
+              null,
+              options,
+              options[0]);
+      if (scope == JOptionPane.CLOSED_OPTION) {
+        return;
+      }
+      if (scope == 1) {
+        path = null;
+      }
+    }
 
-    VirtualNetworkViewerDlg virtDlg = new VirtualNetworkViewerDlg(nodusEsriLayer, objectNum);
-    virtDlg.setVisible(true);
+    setAlwaysOnTop(false);
+    VirtualNetworkViewerDlg.showResults(this, nodusEsriLayer, objectNum, path);
   }
 }

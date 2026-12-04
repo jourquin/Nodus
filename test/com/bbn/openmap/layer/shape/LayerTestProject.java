@@ -33,6 +33,7 @@ import com.bbn.openmap.dataAccess.shape.EsriPolylineList;
 import com.bbn.openmap.dataAccess.shape.output.ShpOutputStream;
 import com.bbn.openmap.dataAccess.shape.output.ShxOutputStream;
 import com.bbn.openmap.layer.location.NodusLocationHandler;
+import com.bbn.openmap.layer.location.NodusLocationLayer;
 import com.bbn.openmap.omGraphics.NodusOMGraphic;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import edu.uclouvain.core.nodus.NodusC;
@@ -63,11 +64,20 @@ final class LayerTestProject extends NodusProject implements AutoCloseable {
   final TestLayer layer = new TestLayer();
   final NodusOMGraphic style = new NodusOMGraphic();
   int labelRefreshes;
+  NodusLocationLayer labelsLayer;
 
   LayerTestProject(Path directory, boolean links) throws Exception {
+    this(directory, links, false);
+  }
+
+  LayerTestProject(Path directory, boolean links, boolean hsql) throws Exception {
     super(null);
-    connection = DriverManager.getConnection("jdbc:h2:mem:layer_" + UUID.randomUUID(), "sa", "");
+    String url = (hsql ? "jdbc:hsqldb:mem:" : "jdbc:h2:mem:") + "layer_" + UUID.randomUUID();
+    connection = DriverManager.getConnection(url, "sa", "");
     assertTrue(JDBCUtils.setConnection(connection));
+    properties.setProperty(NodusC.PROP_JDBC_URL, url);
+    properties.setProperty(NodusC.PROP_JDBC_USERNAME, "sa");
+    properties.setProperty(NodusC.PROP_JDBC_PASSWORD, "");
     properties.setProperty(NodusC.PROP_PROJECT_DOTPATH, directory + File.separator);
     properties.setProperty("features" + NodusC.PROP_NAME, "features");
     style.setLinePaint(Color.BLUE);
@@ -197,6 +207,11 @@ final class LayerTestProject extends NodusProject implements AutoCloseable {
   @Override
   public NodusMapPanel getNodusMapPanel() {
     return panel;
+  }
+
+  @Override
+  public NodusLocationLayer getLocationLayer() {
+    return labelsLayer;
   }
 
   @Override

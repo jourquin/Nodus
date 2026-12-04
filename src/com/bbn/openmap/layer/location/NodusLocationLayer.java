@@ -21,10 +21,27 @@
 
 package com.bbn.openmap.layer.location;
 
+import com.bbn.openmap.layer.location.NodusLocationHandler.LabelQuery;
+import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.NodusProject;
+import edu.uclouvain.core.nodus.swing.GUIUtils;
+import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.GraphicsEnvironment;
 import java.awt.event.MouseEvent;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import javax.swing.Box;
+import javax.swing.JButton;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 
 /**
  * The NodusLocationLayer is a LocationLayer that handles the labels for the different
@@ -35,6 +52,9 @@ import javax.swing.Box;
 public class NodusLocationLayer extends LocationLayer {
 
   static final long serialVersionUID = 7393919340553905118L;
+
+  private SwingWorker<Map<NodusLocationHandler, Map<Integer, String>>, Void> labelReload;
+  private boolean reloadRequested;
 
   /** Default constructor. */
   public NodusLocationLayer() {
@@ -76,8 +96,106 @@ public class NodusLocationLayer extends LocationLayer {
 
   @Override
   public void dispose() {
+    reloadRequested = false;
+    if (labelReload != null) {
+      labelReload.cancel(true);
+    }
     setLocationHandlers(new LocationHandler[0]);
     super.dispose();
+  }
+
+  /** Refreshes the configured labels from committed project data. */
+  public void reloadLabelsFromDatabase() {
+    if (!SwingUtilities.isEventDispatchThread()) {
+      SwingUtilities.invokeLater(this::reloadLabelsFromDatabase);
+      return;
+    }
+    if (labelReload != null) {
+      reloadRequested = true;
+      return;
+    }
+    Map<NodusLocationHandler, LabelQuery> queries = new LinkedHashMap<>();
+    for (LocationHandler handler : getLocationHandlers()) {
+      if (handler instanceof NodusLocationHandler) {
+        NodusLocationHandler nodusHandler = (NodusLocationHandler) handler;
+        LabelQuery query = nodusHandler.labelQuery();
+        if (query != null) {
+          queries.put(nodusHandler, query);
+        }
+      }
+    }
+    if (queries.isEmpty()) {
+      return;
+    }
+    NodusLocationHandler first = queries.keySet().iterator().next();
+    NodusProject project = first.getEsriLayer().getNodusMapPanel().getNodusProject();
+    String url = project.getLocalProperty(NodusC.PROP_JDBC_URL);
+    String user = project.getLocalProperty(NodusC.PROP_JDBC_USERNAME);
+    String password = project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD);
+    labelReload =
+        new SwingWorker<Map<NodusLocationHandler, Map<Integer, String>>, Void>() {
+          private SQLException queryFailure;
+
+          @Override
+          protected Map<NodusLocationHandler, Map<Integer, String>> doInBackground()
+              throws Exception {
+            Map<NodusLocationHandler, Map<Integer, String>> labels = new LinkedHashMap<>();
+            // Read committed data in a separate session, including edits from external clients.
+            try (Connection connection = DriverManager.getConnection(url, user, password)) {
+              for (Map.Entry<NodusLocationHandler, LabelQuery> entry : queries.entrySet()) {
+                if (isCancelled()) {
+                  break;
+                }
+                try {
+                  labels.put(entry.getKey(), entry.getValue().read(connection));
+                } catch (SQLException failure) {
+                  if (queryFailure == null) {
+                    queryFailure = failure;
+                  } else {
+                    queryFailure.addSuppressed(failure);
+                  }
+                }
+              }
+            }
+            return labels;
+          }
+
+          @Override
+          protected void done() {
+            labelReload = null;
+            try {
+              if (!isCancelled()) {
+                get().forEach((handler, names) -> handler.applyLabels(queries.get(handler), names));
+                doPrepare();
+                if (queryFailure != null) {
+                  reportReloadError(queryFailure);
+                }
+              }
+            } catch (InterruptedException failure) {
+              Thread.currentThread().interrupt();
+            } catch (ExecutionException failure) {
+              reportReloadError(failure.getCause());
+            } finally {
+              if (reloadRequested) {
+                reloadRequested = false;
+                reloadLabelsFromDatabase();
+              }
+            }
+          }
+        };
+    labelReload.execute();
+  }
+
+  private void reportReloadError(Throwable error) {
+    if (GraphicsEnvironment.isHeadless()) {
+      error.printStackTrace();
+    } else {
+      JOptionPane.showMessageDialog(
+          this,
+          error.getMessage(),
+          i18n.get(NodusLocationLayer.class, "Reload_labels", "Reload labels"),
+          JOptionPane.ERROR_MESSAGE);
+    }
   }
 
   /**
@@ -87,7 +205,22 @@ public class NodusLocationLayer extends LocationLayer {
    */
   @Override
   public Component getGUI() {
+    boolean newPalette = box == null;
     Box c = (Box) super.getGUI();
+    if (newPalette) {
+      JButton reload =
+          new JButton(i18n.get(NodusLocationLayer.class, "Reload_labels", "Reload labels"));
+      GUIUtils.setToolTip(
+          reload,
+          NodusLocationLayer.class,
+          "reloadButton",
+          "Refresh label values and filters from the project database.");
+      reload.addActionListener(event -> reloadLabelsFromDatabase());
+      JPanel footer = new JPanel(new BorderLayout());
+      footer.add(reload, BorderLayout.LINE_START);
+      footer.setMaximumSize(new Dimension(Integer.MAX_VALUE, footer.getPreferredSize().height));
+      c.add(footer);
+    }
     c.setPreferredSize(new Dimension(250, 500));
     return c;
   }

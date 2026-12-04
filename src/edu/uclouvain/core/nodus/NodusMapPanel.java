@@ -78,6 +78,7 @@ import com.bbn.openmap.util.PropUtils;
 import edu.uclouvain.core.nodus.compute.assign.gui.AssignmentDlg;
 import edu.uclouvain.core.nodus.compute.modalsplit.ModalChoiceEstimationDlg;
 import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
+import edu.uclouvain.core.nodus.compute.results.DetailedPathSelection;
 import edu.uclouvain.core.nodus.compute.results.gui.ResultsDlg;
 import edu.uclouvain.core.nodus.compute.scenario.gui.ScenariosDlg;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
@@ -2315,6 +2316,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
 
   /** Restores the application map after normal closure or a failed project opening. */
   void restoreClosedProjectMap(float initialScale, LatLonPoint initialCenter) {
+    DetailedPathSelection.clear(this);
     if (getMapBean() == null || getNodusLayersPanel() == null) {
       return;
     }
@@ -2682,6 +2684,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
 
     // Reset the displayed results
     if (forceReset || currentScenario != lastScenario) {
+      DetailedPathSelection.clear(this);
       resetResults(nodusProject.getNodeLayers());
       resetResults(nodusProject.getLinkLayers());
     }

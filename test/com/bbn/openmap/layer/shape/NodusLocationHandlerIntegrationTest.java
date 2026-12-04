@@ -24,20 +24,34 @@ package com.bbn.openmap.layer.shape;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
+import com.bbn.openmap.layer.DeclutterMatrix;
 import com.bbn.openmap.layer.location.BasicLocation;
+import com.bbn.openmap.layer.location.LocationHandler;
 import com.bbn.openmap.layer.location.NodusLocationHandler;
 import com.bbn.openmap.layer.location.NodusLocationLayer;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.omGraphics.OMGraphicList;
 import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
+import edu.uclouvain.core.nodus.database.gui.SQLConsole;
+import java.awt.Container;
 import java.awt.Font;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.Box;
+import javax.swing.JButton;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -110,6 +124,75 @@ class NodusLocationHandlerIntegrationTest {
   }
 
   @Test
+  void reloadButtonReadsExternalChangesEvenInAnOlderProjectTransaction() throws Exception {
+    try (LayerTestProject project = new LayerTestProject(directory, true);
+        Labels labels = new Labels(project)) {
+      project.connection.setAutoCommit(false);
+      project.connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+      labels.handler.setLocationFieldName("SPEED");
+      labels.handler.setWhereStmt("SPEED >= 50");
+      labels.handler.reloadData();
+      assertEquals(List.of("50", "50", "50"), labels.names());
+
+      try (Connection external =
+              DriverManager.getConnection(project.connection.getMetaData().getURL(), "sa", "");
+          Statement statement = external.createStatement()) {
+        statement.executeUpdate("UPDATE features SET SPEED=65 WHERE NUM=10");
+        statement.executeUpdate("UPDATE features SET SPEED=40 WHERE NUM=20");
+      }
+
+      SwingUtilities.invokeAndWait(
+          () -> {
+            labels.owner.setDeclutterMatrix(new DeclutterMatrix());
+            Box palette = (Box) labels.owner.getGUI();
+            Container footer = (Container) palette.getComponent(palette.getComponentCount() - 1);
+            assertSame(palette, labels.owner.getGUI());
+            ((JButton) footer.getComponent(0)).doClick(0);
+          });
+      assertTrue(labels.prepared.await(5, TimeUnit.SECONDS));
+      assertEquals(List.of("50", "65"), labels.names());
+      assertNull(object(project, 20).getLocation());
+      assertEquals(
+          50,
+          ((Number) project.layer.getModel().getValueAt(project.layer.getNumIndex(10), 8))
+              .intValue());
+      assertEquals(List.of(List.of("50")), project.rows("SELECT SPEED FROM features WHERE NUM=10"));
+    }
+  }
+
+  @TestFactory
+  List<DynamicTest> sqlConsoleRefreshesAfterCommittedUpdates() {
+    List<DynamicTest> tests = new ArrayList<>();
+    for (boolean hsql : new boolean[] {false, true}) {
+      tests.add(
+          dynamicTest(
+              hsql ? "HSQLDB" : "H2",
+              () -> {
+                try (LayerTestProject project = new LayerTestProject(directory, false, hsql);
+                    Labels labels = new Labels(project)) {
+                  project.connection.setAutoCommit(false);
+                  labels.handler.reloadData();
+                  SQLConsole console = new SQLConsole(project, false);
+                  assertTrue(console.runBatch(new String[] {"SELECT LABEL FROM features"}));
+                  SwingUtilities.invokeAndWait(() -> assertEquals(0, labels.reloads.get()));
+
+                  // A later failure must not suppress the refresh for the committed write.
+                  assertFalse(
+                      console.runBatch(
+                          new String[] {
+                            "UPDATE features SET LABEL='changed' WHERE NUM=10",
+                            "UPDATE missing_table SET LABEL='ignored'"
+                          }));
+                  assertTrue(labels.prepared.await(5, TimeUnit.SECONDS));
+                  assertEquals(1, labels.reloads.get());
+                  assertEquals(List.of("original 30", "changed", "original 20"), labels.names());
+                }
+              }));
+    }
+    return tests;
+  }
+
+  @Test
   void caseChangesInsideSqlLiteralsMustRefreshTheLabelSelection() throws Exception {
     try (LayerTestProject project = new LayerTestProject(directory, false);
         Labels labels = new Labels(project)) {
@@ -172,8 +255,8 @@ class NodusLocationHandlerIntegrationTest {
       labels.handler.reloadData();
       assertTrue(labels.names().isEmpty());
       labels.handler.setLocationFieldName("LABEL");
-      project.layer.getModel().setValueAt(null, 0, 3);
-      project.layer.getModel().setValueAt("", 1, 3);
+      project.execute("UPDATE features SET LABEL=NULL WHERE NUM=30");
+      project.execute("UPDATE features SET LABEL='' WHERE NUM=10");
       labels.handler.reloadData();
       assertEquals(List.of("original 20"), labels.names());
     }
@@ -211,12 +294,22 @@ class NodusLocationHandlerIntegrationTest {
   }
 
   private static final class Labels implements AutoCloseable {
+    final CountDownLatch prepared = new CountDownLatch(1);
+    final AtomicInteger reloads = new AtomicInteger();
     final NodusLocationLayer owner =
         new NodusLocationLayer() {
           private static final long serialVersionUID = 1L;
 
           @Override
-          public void doPrepare() {}
+          public void doPrepare() {
+            prepared.countDown();
+          }
+
+          @Override
+          public void reloadLabelsFromDatabase() {
+            reloads.incrementAndGet();
+            super.reloadLabelsFromDatabase();
+          }
         };
     final NodusLocationHandler handler;
 
@@ -225,6 +318,8 @@ class NodusLocationHandlerIntegrationTest {
       handler.setLayer(owner);
       handler.setProperties("", project.properties);
       handler.setLocationFieldName("LABEL");
+      owner.setLocationHandlers(new LocationHandler[] {handler});
+      project.labelsLayer = owner;
       project.layer.setLocationHandler(handler);
       project.layer.realLabels = true;
     }

@@ -32,6 +32,7 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
+import edu.uclouvain.core.nodus.compute.results.DetailedPathSelection;
 import edu.uclouvain.core.nodus.compute.results.LinkResults;
 import edu.uclouvain.core.nodus.compute.results.NodeResults;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
@@ -451,75 +452,9 @@ public class ResultsDlg extends EscapeDialog {
    * @return String
    */
   private String getPathQueryString() {
-    // Returns the latest
-    if (!pathQueryString.equals("")) {
-      return pathQueryString;
-    }
-
-    // Build a new one
-    String defValue = nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME);
-    String detailTableName =
-        nodusProject.getLocalProperty(NodusC.PROP_PATH_TABLE_PREFIX, defValue)
-            + currentScenario
-            + NodusC.SUFFIX_DETAIL;
-    String headerTableName =
-        nodusProject.getLocalProperty(NodusC.PROP_PATH_TABLE_PREFIX, defValue)
-            + currentScenario
-            + NodusC.SUFFIX_HEADER;
-
-    detailTableName = JDBCUtils.getCompliantIdentifier(detailTableName);
-    headerTableName = JDBCUtils.getCompliantIdentifier(headerTableName);
-
-    /* Does the header file have "time" values ? */
-    String timeWhereClause = "";
-    if (JDBCUtils.hasSeveralValues(headerTableName, NodusC.DBF_TIME)) {
-      timeWhereClause =
-          " AND " + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_TIME) + " = ???";
-    }
-
-    /*
-     * Example :
-     * SELECT ABS(DEMO_PATH6_DETAIL.LINK),QTY, GRP, MODE, MEANS
-     * FROM DEMO_PATH6_HEADER
-     * INNER JOIN DEMO_PATH6_DETAIL ON DEMO_PATH6_HEADER.PATHIDX = DEMO_PATH6_DETAIL.PATHIDX
-     * WHERE "GRP" = 0 AND "ORG" = 1020201 AND "DST" = 1020303
-     */
-
-    return "SELECT ABS("
-        + detailTableName
-        + "."
-        + JDBCUtils.getCompliantIdentifier(NodusC.DBF_LINK)
-        + ") AS "
-        + NodusC.DBF_LINK
-        + ", "
-        + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_QUANTITY)
-        + ", "
-        + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_GROUP)
-        + ", "
-        + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_MODE)
-        + ", "
-        + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_MEANS)
-        + " FROM "
-        + headerTableName
-        + " INNER JOIN "
-        + detailTableName
-        + " ON "
-        + headerTableName
-        + "."
-        + JDBCUtils.getCompliantIdentifier(NodusC.DBF_PATH_INDEX)
-        + " = "
-        + detailTableName
-        + "."
-        + JDBCUtils.getCompliantIdentifier(NodusC.DBF_PATH_INDEX)
-        + " WHERE "
-        + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_GROUP)
-        + " = ??"
-        + " AND "
-        + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_ORIGIN)
-        + " = ??? AND "
-        + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_DESTINATION)
-        + " = ???"
-        + timeWhereClause;
+    return pathQueryString.isEmpty()
+        ? DetailedPathSelection.defaultQuery(nodusProject, currentScenario)
+        : pathQueryString;
   }
 
   /** Initializes the GUI components of the dialog box. */
@@ -941,6 +876,7 @@ public class ResultsDlg extends EscapeDialog {
     if (nodeRadioButton.isSelected()) {
       layers = nodusProject.getNodeLayers();
     } else {
+      DetailedPathSelection.clear(nodusMapPanel);
       layers = nodusProject.getLinkLayers();
     }
 

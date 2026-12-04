@@ -42,6 +42,7 @@ import static edu.uclouvain.core.nodus.database.gui.SQLConsoleOperations.IMPORTX
 import static edu.uclouvain.core.nodus.database.gui.SQLConsoleOperations.IMPORTXLSXH;
 
 import com.bbn.openmap.Environment;
+import com.bbn.openmap.layer.location.NodusLocationLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.util.I18n;
 import edu.uclouvain.core.nodus.NodusC;
@@ -275,6 +276,10 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
 
   private NodusProject nodusProject;
 
+  private NodusLocationLayer locationLayer;
+
+  private boolean labelsNeedRefresh;
+
   private SQLConsoleOperations operations;
 
   private JSplitPane nsSplitPane;
@@ -365,6 +370,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     }
 
     this.nodusProject = nodusProject;
+    locationLayer = nodusProject.getLocationLayer();
     nodusMapPanel = nodusProject.getNodusMapPanel();
     operations = new SQLConsoleOperations(this, nodusProject, withGUI);
 
@@ -661,6 +667,22 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
    * @return True on success
    */
   boolean execute(boolean batch) {
+    labelsNeedRefresh = false;
+    try {
+      return executeCommands(batch);
+    } finally {
+      if (labelsNeedRefresh && locationLayer != null) {
+        SwingUtilities.invokeLater(
+            () -> {
+              if (locationLayer == nodusProject.getLocationLayer()) {
+                locationLayer.reloadLabelsFromDatabase();
+              }
+            });
+      }
+    }
+  }
+
+  private boolean executeCommands(boolean batch) {
     setBusy(true);
 
     // Validate the complete batch before executing even its first command.
@@ -1037,6 +1059,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
         if (!jdbcConnection.getAutoCommit()) {
           jdbcConnection.commit();
         }
+        labelsNeedRefresh |= mayChangeLabels(sync, r);
 
       } catch (SQLException e) {
 
@@ -1073,6 +1096,19 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       return false;
     }
     return true;
+  }
+
+  private static boolean mayChangeLabels(String command, int updateCount) {
+    if (updateCount > 0
+        || SQLConsoleScript.startsWithCommand(command, "TRUNCATE")
+        || SQLConsoleScript.startsWithCommand(command, "CALL")) {
+      return true;
+    }
+    // Some writes return rows instead of an update count, e.g. UPDATE ... RETURNING.
+    return updateCount == -1
+        && List.of("UPDATE", "INSERT", "DELETE", "MERGE", "REPLACE", "WITH")
+            .stream()
+            .anyMatch(keyword -> SQLConsoleScript.startsWithCommand(command, keyword));
   }
 
   /**

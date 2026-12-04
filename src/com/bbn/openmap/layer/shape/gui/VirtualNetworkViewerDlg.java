@@ -31,11 +31,14 @@ import com.bbn.openmap.util.I18n;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
+import edu.uclouvain.core.nodus.compute.results.DetailedPathSelection;
+import edu.uclouvain.core.nodus.compute.results.DetailedPathVirtualNetwork;
 import edu.uclouvain.core.nodus.compute.virtual.VirtualLink;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import edu.uclouvain.core.nodus.swing.GridSwing;
 import edu.uclouvain.core.nodus.swing.TableSorter;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -43,14 +46,17 @@ import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -126,6 +132,8 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
   /** . */
   private String tableName;
 
+  private final List<JungVirtualLink> pathLinks;
+
   /**
    * Initializes the dialog box, that will draw the virtual links generated from the node or link
    * object of a given layer and which id is passed as parameter.
@@ -134,17 +142,50 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
    * @param id The ID of the node or link
    */
   public VirtualNetworkViewerDlg(NodusEsriLayer nodusEsriLayer, int id) {
+    this(nodusEsriLayer, id, null);
+  }
+
+  private VirtualNetworkViewerDlg(
+      NodusEsriLayer nodusEsriLayer, int id, List<JungVirtualLink> pathLinks) {
     super((JDialog) null, "", true);
 
     objectId = id;
     this.nodusEsriLayer = nodusEsriLayer;
     nodusProject = nodusEsriLayer.getNodusMapPanel().getNodusProject();
+    this.pathLinks = pathLinks;
 
     initialize();
     getRootPane().setDefaultButton(closeButton);
     closeButton.requestFocus();
 
     setLocationRelativeTo(null);
+  }
+
+  static void showResults(
+      Component parent, NodusEsriLayer layer, int id, DetailedPathSelection path) {
+    List<JungVirtualLink> links = null;
+    if (path != null) {
+      try {
+        links =
+            DetailedPathVirtualNetwork.read(
+                layer.getNodusMapPanel().getNodusProject(),
+                path,
+                layer.getType() == SHAPE_TYPE_POINT,
+                id);
+      } catch (IOException | SQLException failure) {
+        JOptionPane.showMessageDialog(
+            parent,
+            failure.getMessage(),
+            i18n.get(VirtualNetworkViewerDlg.class, "Displayed_path", "Displayed path"),
+            JOptionPane.ERROR_MESSAGE);
+        return;
+      }
+    }
+    VirtualNetworkViewerDlg dialog = new VirtualNetworkViewerDlg(layer, id, links);
+    if (path != null) {
+      dialog.setLocationRelativeTo(parent);
+    }
+    dialog.setVisible(true);
   }
 
   /**
@@ -164,6 +205,17 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
    * @hidden
    */
   public void drawButton_actionPerformed(ActionEvent e) {
+    if (pathLinks != null) {
+      HashMap<String, JungVirtualNode> nodes = new HashMap<>();
+      for (JungVirtualLink link : pathLinks) {
+        JungVirtualNode begin = link.getOriginJungVirtualNode();
+        JungVirtualNode end = link.getDestinationJungVirtualNode();
+        nodes.putIfAbsent(begin.toString(), begin);
+        nodes.putIfAbsent(end.toString(), end);
+      }
+      showGraph(new ArrayList<>(nodes.values()), pathLinks);
+      return;
+    }
 
     try {
       Connection jdbcConnection = nodusProject.getMainJDBCConnection();
@@ -347,20 +399,7 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
           linksHashMap.put(jvl.toString(), jvl);
         }
 
-        // Now display graph
-        if (!nodesHashMap.isEmpty()) {
-          List<JungVirtualNode> nodeList = new ArrayList<JungVirtualNode>(nodesHashMap.values());
-          List<JungVirtualLink> linkList = new ArrayList<JungVirtualLink>(linksHashMap.values());
-          VirtualNetworkGraphViewerDlg dialog =
-              new VirtualNetworkGraphViewerDlg(this, nodeList, linkList, isNode);
-          dialog.setVisible(true);
-        } else {
-          JOptionPane.showMessageDialog(
-              null,
-              i18n.get(VirtualNetworkViewerDlg.class, "Nothing_to_display", "Nothing to display"),
-              NodusC.APPNAME,
-              JOptionPane.INFORMATION_MESSAGE);
-        }
+        showGraph(new ArrayList<>(nodesHashMap.values()), new ArrayList<>(linksHashMap.values()));
       }
 
     } catch (Exception ex) {
@@ -371,6 +410,20 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
           i18n.get(VirtualNetworkViewerDlg.class, "SQL_error", "SQL error"),
           JOptionPane.ERROR_MESSAGE);
     }
+  }
+
+  private void showGraph(List<JungVirtualNode> nodes, List<JungVirtualLink> links) {
+    if (links.isEmpty()) {
+      JOptionPane.showMessageDialog(
+          this,
+          i18n.get(VirtualNetworkViewerDlg.class, "Nothing_to_display", "Nothing to display"),
+          NodusC.APPNAME,
+          JOptionPane.INFORMATION_MESSAGE);
+      return;
+    }
+    VirtualNetworkGraphViewerDlg dialog =
+        new VirtualNetworkGraphViewerDlg(this, nodes, links, isNode);
+    dialog.setVisible(true);
   }
 
   private void initialize() {
@@ -473,13 +526,63 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
     sqlTextField.setHighlightCurrentLine(false);
     sqlTextField.setLineWrap(true);
 
-    /*
-     * Example query for nodes.
-     *
-     * <p>select link1, link2, mode1, means1, service1, mode2, means2, service2, vtype, time, qty,
-     * ucost, veh from vnet0 where abs(node1) = 1000 and abs(node2) = 1000 Example query for links:
-     * select node1, node2, mode1, means1, cost, qty from vnet0 where link1 = 1000 and link2 = 1000
-     */
+    isNode = nodusEsriLayer.getType() == SHAPE_TYPE_POINT;
+    String title =
+        MessageFormat.format(
+            isNode
+                ? i18n.get(
+                    VirtualNetworkViewerDlg.class, "vn_at_node", "Virtual network at node {0}")
+                : i18n.get(
+                    VirtualNetworkViewerDlg.class, "vn_at_link", "Virtual network at link {0}"),
+            objectId);
+    if (pathLinks == null) {
+      setTitle(title);
+      initializeGlobalQuery();
+    } else {
+      String scope = i18n.get(VirtualNetworkViewerDlg.class, "Displayed_path", "Displayed path");
+      setTitle(title.trim() + " (" + scope + ")");
+      if (pathLinks.isEmpty()) {
+        sqlLabel.setText(
+            i18n.get(VirtualNetworkViewerDlg.class, "Nothing_to_display", "Nothing to display"));
+      }
+      drawButton.setEnabled(!pathLinks.isEmpty());
+      populatePathTable();
+    }
+
+    mainPanel.setPreferredSize(new Dimension(550, 350));
+    setContentPane(mainPanel);
+    resultsTableScrollPane.getViewport().add(resultsTable);
+    if (pathLinks == null || pathLinks.isEmpty()) {
+      mainPanel.add(
+          sqlLabel,
+          new GridBagConstraints(
+              0,
+              0,
+              4,
+              1,
+              0.05,
+              0.0,
+              GridBagConstraints.CENTER,
+              GridBagConstraints.HORIZONTAL,
+              new Insets(5, 5, 5, 5),
+              0,
+              0));
+    }
+    if (pathLinks == null) {
+      mainPanel.add(queryButton, queryButtonConstraints);
+      mainPanel.add(sqlTextField, sqlTextFieldConstraints);
+    }
+    mainPanel.add(drawButton, drawButtonConstraints);
+    mainPanel.add(closeButton, closeButtonConstraints);
+    mainPanel.add(resultsTableScrollPane, resultsTableScrollPaneConstraints);
+
+    setIconImage(
+        Toolkit.getDefaultToolkit().createImage(NodusMapPanel.class.getResource("nodus.png")));
+
+    pack();
+  }
+
+  private void initializeGlobalQuery() {
     int scenario = nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0);
     tableName = nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME) + NodusC.SUFFIX_VNET;
     tableName = nodusProject.getLocalProperty(NodusC.PROP_VNET_TABLE, tableName) + scenario;
@@ -524,25 +627,17 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
             + tableName
             + " WHERE ";
 
-    if (nodusEsriLayer.getType() == SHAPE_TYPE_POINT) {
-      isNode = true;
+    if (isNode) {
       sqlStmt +=
           "ABS("
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_NODE1)
               + ") = "
               + objectId
-              + " AND "
-              + "ABS("
+              + " AND ABS("
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_NODE2)
               + ") = "
               + objectId;
-      setTitle(
-          MessageFormat.format(
-              i18n.get(VirtualNetworkViewerDlg.class, "vn_at_node", "Virtual network at node {0}"),
-              objectId));
-
     } else {
-      isNode = false;
       sqlStmt +=
           JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LINK1)
               + " = "
@@ -551,41 +646,42 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
               + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LINK2)
               + " = "
               + objectId;
-      setTitle(
-          MessageFormat.format(
-              i18n.get(VirtualNetworkViewerDlg.class, "vn_at_link", "Virtual network at link {0}"),
-              objectId));
     }
-
     sqlTextField.setText(sqlStmt);
+  }
 
-    mainPanel.setPreferredSize(new Dimension(550, 350));
-    setContentPane(mainPanel);
-    resultsTableScrollPane.getViewport().add(resultsTable);
-    mainPanel.add(
-        sqlLabel,
-        new GridBagConstraints(
-            0,
-            0,
-            4,
-            1,
-            0.05,
-            0.0,
-            GridBagConstraints.CENTER,
-            GridBagConstraints.HORIZONTAL,
-            new Insets(5, 5, 5, 5),
-            0,
-            0));
-    mainPanel.add(queryButton, queryButtonConstraints);
-    mainPanel.add(drawButton, drawButtonConstraints);
-    mainPanel.add(closeButton, closeButtonConstraints);
-    mainPanel.add(sqlTextField, sqlTextFieldConstraints);
-    mainPanel.add(resultsTableScrollPane, resultsTableScrollPaneConstraints);
-
-    setIconImage(
-        Toolkit.getDefaultToolkit().createImage(NodusMapPanel.class.getResource("nodus.png")));
-
-    pack();
+  private void populatePathTable() {
+    String[] header = {
+      NodusC.DBF_NODE1, NodusC.DBF_LINK1, NodusC.DBF_MODE1, NodusC.DBF_MEANS1, NodusC.DBF_SERVICE1,
+      NodusC.DBF_NODE2, NodusC.DBF_LINK2, NodusC.DBF_MODE2, NodusC.DBF_MEANS2, NodusC.DBF_SERVICE2,
+      NodusC.DBF_VIRTUAL_LINK_TYPE, NodusC.DBF_QUANTITY, NodusC.DBF_UNITCOST, NodusC.DBF_VEHICLES
+    };
+    results.setHead(header);
+    ((TableSorter) resultsTable.getModel()).setTableHeader(resultsTable.getTableHeader());
+    for (JungVirtualLink link : pathLinks) {
+      JungVirtualNode begin = link.getOriginJungVirtualNode();
+      JungVirtualNode end = link.getDestinationJungVirtualNode();
+      results.addRow(
+          new String[] {
+            Integer.toString(begin.getNode()),
+            Integer.toString(begin.getLink()),
+            Byte.toString(begin.getMode()),
+            Byte.toString(begin.getMeans()),
+            Integer.toString(begin.getService()),
+            Integer.toString(end.getNode()),
+            Integer.toString(end.getLink()),
+            Byte.toString(end.getMode()),
+            Byte.toString(end.getMeans()),
+            Integer.toString(end.getService()),
+            Integer.toString(link.getType()),
+            String.format(Locale.ROOT, "%.3f", link.getQuantity()),
+            Double.isNaN(link.getUnitCost())
+                ? ""
+                : String.format(Locale.ROOT, "%.3f", link.getUnitCost()),
+            Long.toString(Math.round(link.getVehicles()))
+          });
+    }
+    results.fireTableChanged(null);
   }
 
   /**

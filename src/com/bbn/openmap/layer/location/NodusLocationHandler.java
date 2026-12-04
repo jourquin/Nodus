@@ -49,11 +49,15 @@ import java.awt.event.ActionListener;
 import java.awt.geom.Point2D;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.NumberFormat;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.Map;
 import java.util.Properties;
 import javax.swing.Box;
 import javax.swing.JButton;
@@ -169,6 +173,7 @@ public class NodusLocationHandler extends AbstractLocationHandler
       }
 
       dbfFieldChooserDlg.setVisible(true);
+      reset();
       reloadData();
       getLayer().doPrepare();
     } else if (cmd.equals(showLocationsCommand)) {
@@ -221,7 +226,7 @@ public class NodusLocationHandler extends AbstractLocationHandler
   }
 
   /** Releases references held by this location handler. */
-  public void dispose() {
+  public synchronized void dispose() {
     if (nodusEsriLayer != null && nodusEsriLayer.getEsriGraphicList() != null) {
       Iterator<OMGraphic> it = nodusEsriLayer.getEsriGraphicList().iterator();
       while (it.hasNext()) {
@@ -433,187 +438,173 @@ public class NodusLocationHandler extends AbstractLocationHandler
   }
 
   /** Force the reload of the locations. */
-  public void reset() {
+  public synchronized void reset() {
     oldLocationQueryString = "";
   }
 
-  /** Looks in the database and creates the QuadTree holding all the Locations. */
+  /** Loads locations and their label text using the configured database field and filter. */
   @Override
   public synchronized void reloadData() {
-    // Be sure that a the EsriLayer that is attached contains nodes or links
-    if (nodusEsriLayer.getEsriGraphicList() == null) {
+    LabelQuery query = isVisible ? labelQuery() : null;
+    if (query == null) {
+      if (graphicList != null) {
+        graphicList.clear();
+      }
       return;
     }
+    if (!oldLocationQueryString.equals(query.sql)) {
+      try {
+        applyLabels(query, query.read(con));
+      } catch (SQLException failure) {
+        if (!(failure instanceof java.sql.SQLNonTransientConnectionException)) {
+          failure.printStackTrace();
+          JOptionPane.showMessageDialog(
+              null, failure.toString(), "SQL error", JOptionPane.ERROR_MESSAGE);
+        }
+      }
+    } else {
+      updateDisplayedLocations();
+    }
+  }
 
-    int locationFieldIndex = getLocationFieldIndex();
+  synchronized LabelQuery labelQuery() {
+    if (nodusEsriLayer == null || nodusEsriLayer.getEsriGraphicList() == null) {
+      return null;
+    }
+    int fieldIndex = getLocationFieldIndex();
+    if (!displayResults && fieldIndex == -1) {
+      return null;
+    }
+    String sql = "SELECT " + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_NUM);
+    if (!displayResults) {
+      String field = nodusEsriLayer.getModel().getColumnName(fieldIndex);
+      sql += ", " + JDBCUtils.getQuotedCompliantIdentifier(field);
+    }
+    sql += " FROM " + JDBCUtils.getQuotedCompliantIdentifier(nodusEsriLayer.getTableName());
+    if (!locationWhereStmt.isEmpty()) {
+      sql += " WHERE " + locationWhereStmt;
+    }
+    return new LabelQuery(sql, !displayResults);
+  }
 
-    // If there is nothing to display
-    if (!isVisible || (!displayResults && locationFieldIndex == -1)) {
-      graphicList.clear();
-      getLayer().doPrepare();
+  /** A query and projection that can be read on a worker and applied on the EDT. */
+  static final class LabelQuery {
+    final String sql;
+    final boolean readsName;
+
+    LabelQuery(String sql, boolean readsName) {
+      this.sql = sql;
+      this.readsName = readsName;
+    }
+
+    Map<Integer, String> read(Connection connection) throws SQLException {
+      Map<Integer, String> labels = new HashMap<>();
+      try (Statement statement = connection.createStatement();
+          ResultSet rows = statement.executeQuery(sql)) {
+        while (rows.next()) {
+          int id = JDBCUtils.getInt(rows.getObject(1));
+          labels.put(id, readsName ? formatLabel(rows.getObject(2)) : "");
+        }
+      }
+      return labels;
+    }
+
+    private static String formatLabel(Object value) {
+      if (value == null) {
+        return "";
+      }
+      if (value instanceof BigDecimal) {
+        return ((BigDecimal) value).stripTrailingZeros().toPlainString();
+      }
+      if (value instanceof Date) {
+        return ((Date) value).toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE);
+      }
+      return value.toString();
+    }
+  }
+
+  synchronized void applyLabels(LabelQuery query, Map<Integer, String> names) {
+    LabelQuery current = labelQuery();
+    if (current == null || !current.sql.equals(query.sql)) {
       return;
     }
-
-    // Create basic query statement
-    String s = JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_NUM);
-    String locationQueryString = "SELECT  " + s + " FROM " + nodusEsriLayer.getTableName();
-
-    // Add the where statement
-    if (locationWhereStmt.length() > 0) {
-      locationQueryString += " WHERE " + locationWhereStmt;
-    }
-
-    // Only query the DB if something has changed
-    if (!oldLocationQueryString.equals(locationQueryString)) {
-
-      oldLocationQueryString = locationQueryString;
-
-      // Clear the locations currently attached to the graphics
-      Iterator<OMGraphic> it = nodusEsriLayer.getEsriGraphicList().iterator();
-      while (it.hasNext()) {
-        OMGraphic omg = it.next();
-        Object o = omg.getAttribute(0);
-
-        if (o instanceof RealNetworkObject) {
-          RealNetworkObject rnbo = (RealNetworkObject) o;
-
-          if (rnbo != null) {
-            rnbo.setLocation(null);
-          }
-        }
-      }
-
-      // Execute query
-      try (Statement stmt = con.createStatement();
-          ResultSet rs = stmt.executeQuery(locationQueryString)) {
-
-        OMGraphic omGraphic = null;
-
-        while (rs.next()) {
-          // Find the index of the selected record from its "num" field
-          int num = JDBCUtils.getInt(rs.getObject(1));
-
-          int index = nodusEsriLayer.getNumIndex(num);
-          if (index == -1) {
-            System.err.println("Invalid record found for num " + num);
-            continue;
-          }
-
-          // Find lat/long coords for the object
-          try {
-            omGraphic = nodusEsriLayer.getEsriGraphicList().getOMGraphicAt(index);
-          } catch (Exception e) {
-            // This could happen for unbalanced layers when the integrity tester has not finished.
-            // Ignore exception because the project will not be opened.
-            continue;
-          }
-
-          // Be sure an AppObject is attached to this graphic
-          if (omGraphic.getAttribute(0) == null) {
-            if (omGraphic instanceof EsriPolyline) {
-              omGraphic.putAttribute(0, new RealLink());
-            } else {
-              omGraphic.putAttribute(0, new RealNode());
-            }
-          }
-
-          // Create an empty label
-          double lat;
-          double lon;
-          if (omGraphic instanceof EsriPolyline) {
-            Point2D.Double p = getCenter((OMPoly) omGraphic);
-            lat = p.getX();
-            lon = p.getY();
-          } else {
-            EsriPoint ep = (EsriPoint) omGraphic;
-            lat = ep.getLat();
-            lon = ep.getLon();
-          }
-          BasicLocation loc;
-          loc = new BasicLocation(lat, lon, "", null);
-          loc.setLocationHandler(this);
-
-          RealNetworkObject rn = (RealNetworkObject) omGraphic.getAttribute(0);
-          rn.setLocation(loc);
-          rn.setRowIndex(index);
-        }
-
-      } catch (SQLException e) {
-        if (e.getClass() != java.sql.SQLNonTransientConnectionException.class) {
-          e.printStackTrace();
-          JOptionPane.showMessageDialog(null, e.toString(), "SQL error", JOptionPane.ERROR_MESSAGE);
-        }
+    OMGraphicList source = nodusEsriLayer.getEsriGraphicList();
+    // Clear the previous selection only after the new query succeeds.
+    for (OMGraphic graphic : source) {
+      Object data = graphic.getAttribute(0);
+      if (data instanceof RealNetworkObject) {
+        ((RealNetworkObject) data).setLocation(null);
       }
     }
-
-    // Update the labels
-    graphicList.clear();
-    Iterator<OMGraphic> it = nodusEsriLayer.getEsriGraphicList().iterator();
-    DbfTableModel model = nodusEsriLayer.getModel();
-
-    while (it.hasNext()) {
-      OMGraphic omGraphic = it.next();
-
-      // Display a label only if the omGraphic is visible!
-      if (!omGraphic.isVisible()) {
+    for (Map.Entry<Integer, String> entry : names.entrySet()) {
+      int index = nodusEsriLayer.getNumIndex(entry.getKey());
+      if (index < 0 || index >= source.size()) {
         continue;
       }
 
-      Object o = omGraphic.getAttribute(0);
-
-      if (o instanceof RealNetworkObject) {
-        RealNetworkObject rnbo = (RealNetworkObject) o;
-
-        BasicLocation loc = rnbo.getLocation();
-
-        if (loc != null) {
-          // Build the label to display
-          String label = "";
-
-          if (!displayResults) { // Use the selected field as label
-            if (locationFieldIndex != -1) {
-              Object value = model.getValueAt(rnbo.getRowIndex(), locationFieldIndex);
-              if (value == null) {
-                label = "";
-              } else if (value instanceof Double) {
-                BigDecimal bd = new BigDecimal((Double) value);
-                label = bd.toString();
-              } else {
-                label = value.toString();
-              }
-            }
-          } else {
-            label = "";
-
-            NumberFormat nf = NumberFormat.getInstance();
-            nf.setMaximumFractionDigits(2);
-
-            if (rnbo.getSize() != 0) {
-              label = nf.format(rnbo.getResult());
-
-            }
-          }
-
-          if (label.length() > 0) {
-            graphicList.add(loc);
-            loc.setName(label);
-
-            loc.setShowName(isShowNames());
-            loc.setShowLocation(isShowLocations());
-
-            loc.setLocationPaint(getLocationColor());
-            loc.getLabel().setLinePaint(getNameColor());
-            loc.getLabel().setFont(getFontName());
-
-            // Hide labels for non visible graphics
-            loc.getLabel().setVisible(omGraphic.isVisible());
-            loc.getLocationMarker().setVisible(omGraphic.isVisible());
-          }
+      OMGraphic graphic = source.get(index);
+      double lat;
+      double lon;
+      if (graphic instanceof EsriPolyline) {
+        Point2D.Double center = getCenter((OMPoly) graphic);
+        if (center == null) {
+          continue;
         }
+        lat = center.x;
+        lon = center.y;
+      } else {
+        EsriPoint point = (EsriPoint) graphic;
+        lat = point.getLat();
+        lon = point.getLon();
       }
-    }
 
-    return;
+      if (graphic.getAttribute(0) == null) {
+        graphic.putAttribute(0, graphic instanceof EsriPolyline ? new RealLink() : new RealNode());
+      }
+      BasicLocation location = new BasicLocation(lat, lon, entry.getValue(), null);
+      location.setLocationHandler(this);
+      RealNetworkObject object = (RealNetworkObject) graphic.getAttribute(0);
+      object.setLocation(location);
+      object.setRowIndex(index);
+    }
+    oldLocationQueryString = query.sql;
+    updateDisplayedLocations();
+  }
+
+  private void updateDisplayedLocations() {
+    graphicList.clear();
+    if (!isVisible) {
+      return;
+    }
+    NumberFormat resultFormat = NumberFormat.getInstance();
+    resultFormat.setMaximumFractionDigits(2);
+    for (OMGraphic graphic : nodusEsriLayer.getEsriGraphicList()) {
+      Object data = graphic.getAttribute(0);
+      if (!graphic.isVisible() || !(data instanceof RealNetworkObject)) {
+        continue;
+      }
+      RealNetworkObject object = (RealNetworkObject) data;
+      BasicLocation location = object.getLocation();
+      if (location == null) {
+        continue;
+      }
+      String label =
+          displayResults
+              ? (object.getSize() == 0 ? "" : resultFormat.format(object.getResult()))
+              : location.getName();
+      if (label == null || label.isEmpty()) {
+        continue;
+      }
+      graphicList.add(location);
+      location.setName(label);
+      location.setShowName(isShowNames());
+      location.setShowLocation(isShowLocations());
+      location.setLocationPaint(getLocationColor());
+      location.getLabel().setLinePaint(getNameColor());
+      location.getLabel().setFont(getFontName());
+      location.getLabel().setVisible(true);
+      location.getLocationMarker().setVisible(true);
+    }
   }
 
   /**

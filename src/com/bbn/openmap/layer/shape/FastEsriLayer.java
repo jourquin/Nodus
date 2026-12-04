@@ -90,6 +90,7 @@ public class FastEsriLayer extends EsriLayer {
   /** Default constructor. */
   public FastEsriLayer() {
     super();
+    selectedGraphics.setProcessAllGeometries(false);
   }
 
   /**
@@ -379,6 +380,8 @@ public class FastEsriLayer extends EsriLayer {
     } else {
       matches.generate(projection);
     }
+    // Gesture hit testing must skip links hidden by result rendering or a layer filter.
+    matches.setProcessAllGeometries(false);
     OMGraphicList visible = new OMGraphicList();
     visible.add(matches);
     OMGraphicList parent = new OMGraphicList();

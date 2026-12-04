@@ -27,6 +27,48 @@ final class ResultQueries {
     if (sql.endsWith(";")) {
       sql = sql.substring(0, sql.length() - 1);
     }
+    List<Integer> tokens = topLevelTokens(sql);
+    int where = -1;
+    int tail = sql.length();
+    for (int i = 0; i < tokens.size(); i += 2) {
+      String word = sql.substring(tokens.get(i), tokens.get(i + 1)).toUpperCase(Locale.ROOT);
+      if (List.of("UNION", "INTERSECT", "EXCEPT").contains(word)) {
+        throw new SQLException("Playback queries must contain a single SELECT");
+      }
+      if (word.equals("WHERE")) {
+        where = tokens.get(i + 1);
+      } else if (tail == sql.length()
+          && List.of("GROUP", "ORDER", "HAVING", "LIMIT", "OFFSET", "FETCH").contains(word)) {
+        tail = tokens.get(i);
+      }
+    }
+    if (where >= 0) {
+      return sql.substring(0, where)
+          + predicate
+          + " AND ("
+          + sql.substring(where, tail)
+          + "\n) "
+          + sql.substring(tail);
+    }
+    return sql.substring(0, tail) + "\nWHERE" + predicate + " " + sql.substring(tail);
+  }
+
+  static boolean hasRowwiseProjection(String sql) {
+    try {
+      List<Integer> tokens = topLevelTokens(sql);
+      for (int i = 0; i < tokens.size(); i += 2) {
+        String word = sql.substring(tokens.get(i), tokens.get(i + 1)).toUpperCase(Locale.ROOT);
+        if (List.of("UNION", "INTERSECT", "EXCEPT", "MINUS", "GROUP", "HAVING").contains(word)) {
+          return false;
+        }
+      }
+      return true;
+    } catch (SQLException failure) {
+      return false;
+    }
+  }
+
+  private static List<Integer> topLevelTokens(String sql) throws SQLException {
     List<Integer> tokens = new ArrayList<>();
     int depth = 0;
     for (int i = 0; i < sql.length(); i++) {
@@ -79,28 +121,6 @@ final class ResultQueries {
         }
       }
     }
-    int where = -1;
-    int tail = sql.length();
-    for (int i = 0; i < tokens.size(); i += 2) {
-      String word = sql.substring(tokens.get(i), tokens.get(i + 1)).toUpperCase(Locale.ROOT);
-      if (List.of("UNION", "INTERSECT", "EXCEPT").contains(word)) {
-        throw new SQLException("Playback queries must contain a single SELECT");
-      }
-      if (word.equals("WHERE")) {
-        where = tokens.get(i + 1);
-      } else if (tail == sql.length()
-          && List.of("GROUP", "ORDER", "HAVING", "LIMIT", "OFFSET", "FETCH").contains(word)) {
-        tail = tokens.get(i);
-      }
-    }
-    if (where >= 0) {
-      return sql.substring(0, where)
-          + predicate
-          + " AND ("
-          + sql.substring(where, tail)
-          + "\n) "
-          + sql.substring(tail);
-    }
-    return sql.substring(0, tail) + "\nWHERE" + predicate + " " + sql.substring(tail);
+    return tokens;
   }
 }

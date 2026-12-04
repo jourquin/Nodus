@@ -22,7 +22,10 @@
 package com.bbn.openmap.layer.shape;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bbn.openmap.dataAccess.shape.EsriPoint;
@@ -31,23 +34,83 @@ import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.omGraphics.OMGraphicList;
 import com.bbn.openmap.omGraphics.OMPoint;
 import com.bbn.openmap.omGraphics.OMPoly;
+import com.bbn.openmap.omGraphics.event.NodusMapMouseInterpreter;
 import com.bbn.openmap.proj.Mercator;
 import com.bbn.openmap.proj.coords.LatLonPoint;
+import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
+import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
-/** Ensures real editing operations invalidate the layer's geographic query cache. */
+/** Exercises geographic query invalidation and Gesture mode on prepared layers. */
 @Tag("integration")
 @ResourceLock("JDBCUtils")
 class NodusEsriLayerSpatialIndexTest {
   @TempDir Path directory;
+
+  @Test
+  void gestureTargetsTheDisplayedLinkWhenAHiddenLinkOverlapsIt() throws Exception {
+    try (LayerTestProject project = new LayerTestProject(directory, true)) {
+      SwingUtilities.invokeAndWait(
+          () -> {
+            NodusEsriLayer layer = project.layer;
+            layer.setProjection(new Mercator(new LatLonPoint.Double(0, .105), 100000, 200, 200));
+            layer.setDisplayDbfToolTips(false);
+            OMGraphic hidden = project.graphic(10);
+            OMPoly displayed = (OMPoly) project.graphic(20);
+            displayed.setLocation(new double[] {0, .10, 0, .11}, OMGraphic.DECIMAL_DEGREES);
+
+            AtomicReference<OMGraphic> doubleClicked = new AtomicReference<>();
+            NodusMapMouseInterpreter mouse =
+                new NodusMapMouseInterpreter(layer) {
+                  @Override
+                  public void select(OMGraphic graphic) {
+                    if (getCurrentMouseEvent().getClickCount() == 2) {
+                      doubleClicked.set(graphic);
+                    }
+                  }
+                };
+            layer.setMouseEventInterpreter(mouse);
+
+            MouseEvent hover =
+                new MouseEvent(layer, MouseEvent.MOUSE_MOVED, 1, 0, 100, 100, 0, false);
+            layer.setList(layer.prepare());
+            assertSame(hidden, mouse.getGeometryUnder(hover));
+            layer.selectGraphic(hidden);
+
+            ((RealNetworkObject) displayed.getAttribute(0)).setSize(8);
+            layer.setDisplayResults(true);
+            layer.attachStyles();
+            layer.setList(layer.prepare());
+            assertFalse(hidden.isVisible());
+            assertTrue(displayed.isVisible());
+
+            mouse.mouseMoved(hover);
+            assertTrue(displayed.isSelected());
+            assertFalse(hidden.isSelected());
+            mouse.mouseClicked(
+                new MouseEvent(
+                    layer, MouseEvent.MOUSE_CLICKED, 2, 0, 100, 100, 2, false, MouseEvent.BUTTON1));
+            assertSame(displayed, doubleClicked.get());
+
+            displayed.setVisible(false);
+            assertNull(mouse.getGeometryUnder(hover));
+            layer.setDisplayResults(false);
+            layer.attachStyles();
+            assertSame(hidden, mouse.getGeometryUnder(hover));
+          });
+    }
+  }
 
   @TestFactory
   Stream<DynamicTest> editsRefreshViewportSelectionWithoutManualIndexInvalidation() {

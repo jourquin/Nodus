@@ -40,8 +40,11 @@ import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
@@ -81,7 +84,7 @@ public class LinkResults implements ShapeConstants {
     this.export = export;
   }
 
-  private String getCostFunctionsFileName(int scenario) {
+  static String getCostFunctionsFileName(NodusProject nodusProject, int scenario) {
     String fallback =
         nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME) + NodusC.TYPE_COSTS;
     String name = nodusProject.getLocalProperty(NodusC.PROP_COST_FUNCTIONS, fallback);
@@ -90,24 +93,20 @@ public class LinkResults implements ShapeConstants {
   }
 
   private VehiclesParser getVehiclesParser(int scenario) {
-    String costFunctionsFileName = getCostFunctionsFileName(scenario);
+    String costFunctionsFileName = getCostFunctionsFileName(nodusProject, scenario);
 
     if (scenario != currentScenario
         || currentVehiclesParser == null
         || !costFunctionsFileName.equals(currentCostFunctionsFileName)) {
-      Properties costFunctions = new Properties();
-      try (FileInputStream inputStream = new FileInputStream(costFunctionsFileName.trim())) {
-        costFunctions.load(inputStream);
+      VehiclesParser vehiclesParser;
+      try {
+        vehiclesParser = loadVehiclesParser(scenario, costFunctionsFileName);
       } catch (IOException ex) {
         ex.printStackTrace();
         return null;
       }
-
-      VehiclesParser vehiclesParser = new VehiclesParser(scenario);
-      for (byte group = 0; group < NodusC.MAXGROUPS; group++) {
-        if (!vehiclesParser.loadVehicleCharacteristics(costFunctions, group)) {
-          return null;
-        }
+      if (vehiclesParser == null) {
+        return null;
       }
 
       currentScenario = scenario;
@@ -116,6 +115,22 @@ public class LinkResults implements ShapeConstants {
     }
 
     return currentVehiclesParser;
+  }
+
+  static VehiclesParser loadVehiclesParser(int scenario, String costFunctionsFileName)
+      throws IOException {
+    Properties costFunctions = new Properties();
+    try (FileInputStream input = new FileInputStream(costFunctionsFileName.trim())) {
+      costFunctions.load(input);
+    }
+
+    VehiclesParser vehiclesParser = new VehiclesParser(scenario);
+    for (byte group = 0; group < NodusC.MAXGROUPS; group++) {
+      if (!vehiclesParser.loadVehicleCharacteristics(costFunctions, group)) {
+        return null;
+      }
+    }
+    return vehiclesParser;
   }
 
   Integer askForDisplayInterval() {
@@ -236,12 +251,15 @@ public class LinkResults implements ShapeConstants {
           }
         }
       }
-      return display.apply(
-          layers,
-          values,
-          true,
-          export && playback == null,
-          playback == null ? -1 : playback.magnitude);
+      boolean success =
+          display.apply(
+              layers,
+              values,
+              true,
+              export && playback == null,
+              playback == null ? -1 : playback.magnitude);
+      DetailedPathSelection.clear(nodusMapPanel);
+      return success;
     } catch (Exception failure) {
       showError(failure.getMessage());
       return false;
@@ -253,7 +271,8 @@ public class LinkResults implements ShapeConstants {
   /**
    * Accumulates each occurrence of a link in the selected paths.
    *
-   * @param sqlStmt query returning link, quantity, commodity group, mode and means
+   * @param sqlStmt query returning link, quantity, commodity group, mode and means, with an
+   *     optional PATHIDX column identifying the saved route
    * @return true on successful display and optional export
    */
   public boolean displayPath(String sqlStmt) {
@@ -266,18 +285,22 @@ public class LinkResults implements ShapeConstants {
     }
     nodusMapPanel.setBusy(true);
     try {
-      VehiclesParser vehicles =
-          units == 1
-              ? getVehiclesParser(nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0))
-              : null;
+      int scenario = nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0);
+      VehiclesParser vehicles = units == 1 ? getVehiclesParser(scenario) : null;
       if (units == 1 && vehicles == null) {
         return false;
       }
       NodusEsriLayer[] layers = nodusProject.getLinkLayers();
       Map<Integer, RealNetworkObject> objects = ResultDisplay.objects(layers);
       Map<RealNetworkObject, Double> values = new LinkedHashMap<>();
-      try (Statement statement = nodusProject.getMainJDBCConnection().createStatement();
-          ResultSet rows = statement.executeQuery(sqlStmt)) {
+      Connection connection = nodusProject.getMainJDBCConnection();
+      String scopedSql = DetailedPathSelection.withPathIndex(nodusProject, scenario, sqlStmt);
+      Set<Integer> pathIds = new LinkedHashSet<>();
+      boolean identified;
+      try (Statement statement = connection.createStatement();
+          ResultSet rows = statement.executeQuery(scopedSql)) {
+        int pathIndex = pathIndexColumn(rows.getMetaData());
+        identified = pathIndex > 0;
         while (rows.next()) {
           RealNetworkObject object = objects.get(rows.getInt(1));
           if (object != null) {
@@ -287,16 +310,37 @@ public class LinkResults implements ShapeConstants {
               value = Math.copySign(Math.ceil(Math.abs(value) / load), value);
             }
             ResultDisplay.add(values, object, value);
+            if (value != 0 && pathIndex > 0) {
+              int id = rows.getInt(pathIndex);
+              identified &= !rows.wasNull();
+              pathIds.add(id);
+            }
           }
         }
       }
-      return display.apply(layers, values, true, export, -1);
+      boolean success = display.apply(layers, values, true, export, -1);
+      boolean hasPath = values.values().stream().anyMatch(value -> value != 0);
+      if (hasPath) {
+        new DetailedPathSelection(scenario, identified ? pathIds : null).displayOn(nodusMapPanel);
+      } else {
+        DetailedPathSelection.clear(nodusMapPanel);
+      }
+      return success;
     } catch (Exception failure) {
       showError(failure.getMessage());
       return false;
     } finally {
       nodusMapPanel.setBusy(false);
     }
+  }
+
+  private static int pathIndexColumn(ResultSetMetaData columns) throws SQLException {
+    for (int column = 6; column <= columns.getColumnCount(); column++) {
+      if (NodusC.DBF_PATH_INDEX.equalsIgnoreCase(columns.getColumnLabel(column))) {
+        return column;
+      }
+    }
+    return -1;
   }
 
   /**
@@ -347,7 +391,8 @@ public class LinkResults implements ShapeConstants {
       Properties costs = new Properties();
       try (FileInputStream input =
           new FileInputStream(
-              getCostFunctionsFileName(nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0))
+              getCostFunctionsFileName(
+                      nodusProject, nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0))
                   .trim())) {
         costs.load(input);
       }
