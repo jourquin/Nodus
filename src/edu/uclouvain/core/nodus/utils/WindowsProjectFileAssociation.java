@@ -33,7 +33,8 @@ public final class WindowsProjectFileAssociation {
    * @throws IOException if the registry could not be updated or the launcher could not be started
    * @throws InterruptedException if registry import is interrupted
    */
-  public static void main(String[] args) throws URISyntaxException, IOException, InterruptedException {
+  public static void main(String[] args)
+      throws URISyntaxException, IOException, InterruptedException {
     Path jar =
         Path.of(WindowsProjectFileAssociation.class.getProtectionDomain().getCodeSource()
             .getLocation().toURI());
@@ -96,7 +97,8 @@ public final class WindowsProjectFileAssociation {
 
   private static void launch(Path installDirectory, Path javaw, Path cmd, String project)
       throws IOException {
-    ProcessBuilder launcher = new ProcessBuilder(cmd.toString(), "/d", "/v:off", "/c", ".\\nodus9.bat");
+    ProcessBuilder launcher =
+        new ProcessBuilder(cmd.toString(), "/d", "/v:off", "/c", ".\\nodus9.bat");
     launcher.directory(installDirectory.toFile());
     // Keep the Explorer path out of cmd's command line and pass it to the batch file as data.
     launcher.environment().put("NODUS9_PROJECT_FILE", project);

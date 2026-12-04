@@ -129,6 +129,7 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
   /** . */
   private RSyntaxTextArea sqlTextField = new RSyntaxTextArea();
 
+  /** Virtual links from the selected detailed path, or {@code null} for the general view. */
   private final List<JungVirtualLink> pathLinks;
 
   /**
@@ -583,7 +584,8 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
     int scenario = nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0);
     String defaultName =
         nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME) + NodusC.SUFFIX_VNET;
-    String tableName = nodusProject.getLocalProperty(NodusC.PROP_VNET_TABLE, defaultName) + scenario;
+    String tableName =
+        nodusProject.getLocalProperty(NodusC.PROP_VNET_TABLE, defaultName) + scenario;
 
     hasTime = JDBCUtils.hasSeveralValues(tableName, NodusC.DBF_TIME);
     hasServices = JDBCUtils.hasSeveralValues(tableName, NodusC.DBF_SERVICE1);
@@ -659,6 +661,7 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
     for (JungVirtualLink link : pathLinks) {
       JungVirtualNode begin = link.getOriginJungVirtualNode();
       JungVirtualNode end = link.getDestinationJungVirtualNode();
+      double unitCost = link.getUnitCost();
       results.addRow(
           new String[] {
             Integer.toString(begin.getNode()),
@@ -673,9 +676,7 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
             Integer.toString(end.getService()),
             Integer.toString(link.getType()),
             String.format(Locale.ROOT, "%.3f", link.getQuantity()),
-            Double.isNaN(link.getUnitCost())
-                ? ""
-                : String.format(Locale.ROOT, "%.3f", link.getUnitCost()),
+            Double.isNaN(unitCost) ? "" : String.format(Locale.ROOT, "%.3f", unitCost),
             Long.toString(Math.round(link.getVehicles()))
           });
     }

@@ -746,7 +746,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       }
 
       String sync = sqlCommand.trim().toUpperCase(Locale.ROOT);
-      String nativeSql = SQLConsoleScript.sqlForLayerChecks(sqlCommand, syntax);
+      final String nativeSql = SQLConsoleScript.sqlForLayerChecks(sqlCommand, syntax);
 
       if (SQLConsoleScript.isCommand(sync, ENABLEECHO)) {
         withEcho = true;

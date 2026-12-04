@@ -177,7 +177,8 @@ class DetailedPathVirtualNetworkTest {
             + NodusC.DBF_ULMODE
             + " INTEGER)");
     fixture.execute(
-        "CREATE TABLE results0_detail (pathidx INTEGER, link INTEGER, mode INTEGER, means INTEGER)");
+        "CREATE TABLE results0_detail "
+            + "(pathidx INTEGER, link INTEGER, mode INTEGER, means INTEGER)");
     fixture.execute(
         "CREATE TABLE results_vnet0 "
             + "(node1 INTEGER, link1 INTEGER, mode1 INTEGER, means1 INTEGER, service1 INTEGER, "

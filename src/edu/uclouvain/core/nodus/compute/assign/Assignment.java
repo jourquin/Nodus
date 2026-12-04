@@ -202,7 +202,15 @@ public abstract class Assignment implements Runnable {
     computeModalChoiceCosts(parameters, exact, collector, null);
   }
 
-  /** Uses the connection that prepared calibration demand for the whole demand read. */
+  /**
+   * Computes modal route costs using the connection that prepared the calibration demand.
+   *
+   * @param parameters isolated routing controls and temporary observed-demand matrix
+   * @param exact whether to use exact instead of fast multi-flow routing
+   * @param collector modal method that records costs for estimation
+   * @param demandConnection the caller-owned connection for reading demand, or {@code null} to use
+   *     the project's main connection
+   */
   public static void computeModalChoiceCosts(
       AssignmentParameters parameters, boolean exact, ModalSplitMethod collector,
       Connection demandConnection) {

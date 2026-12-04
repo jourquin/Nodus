@@ -249,7 +249,12 @@ public class ODReader {
     this(ap, ap.getNodusProject().getMainJDBCConnection());
   }
 
-  /** Reads the OD table through a caller-owned connection. */
+  /**
+   * Reads the OD table through a caller-owned connection.
+   *
+   * @param ap the assignment parameters that identify the demand table and its filters
+   * @param connection the open JDBC connection used to read the demand table
+   */
   public ODReader(AssignmentParameters ap, Connection connection) {
     computingTimes = ap.getComputingTimes();
     jdbcConnection = connection;

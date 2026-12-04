@@ -23,11 +23,22 @@ public final class DetailedPathSelection {
     this.pathIds = pathIds == null ? null : Set.copyOf(pathIds);
   }
 
+  /**
+   * Identifies the scenario that produced the displayed routes.
+   *
+   * @return the scenario number
+   */
   public int getScenario() {
     return scenario;
   }
 
-  /** Returns the current scenario's displayed detailed path, if present. */
+  /**
+   * Returns the current scenario's displayed detailed path, if present.
+   *
+   * @param panel the map panel whose displayed selection is queried
+   * @return the detailed-path selection for the open project's current scenario, or {@code null}
+   *     if none is displayed
+   */
   public static DetailedPathSelection displayedOn(NodusMapPanel panel) {
     DetailedPathSelection selection =
         (DetailedPathSelection) panel.getClientProperty(DetailedPathSelection.class);
@@ -40,7 +51,11 @@ public final class DetailedPathSelection {
         : null;
   }
 
-  /** Clears the path context when the map stops displaying its link results. */
+  /**
+   * Clears the path context when the map stops displaying its link results.
+   *
+   * @param panel the map panel whose detailed-path selection is cleared
+   */
   public static void clear(NodusMapPanel panel) {
     panel.putClientProperty(DetailedPathSelection.class, null);
   }
@@ -93,7 +108,13 @@ public final class DetailedPathSelection {
         + pathIndex;
   }
 
-  /** Builds the Results dialog's editable query for selecting routes. */
+  /**
+   * Builds the Results dialog's editable query for selecting routes.
+   *
+   * @param project the project that owns the saved route tables
+   * @param scenario the scenario whose routes are queried
+   * @return the SQL template with placeholders for the route filters
+   */
   public static String defaultQuery(NodusProject project, int scenario) {
     String header = pathTable(project, scenario, NodusC.SUFFIX_HEADER);
     String detail = pathTable(project, scenario, NodusC.SUFFIX_DETAIL);

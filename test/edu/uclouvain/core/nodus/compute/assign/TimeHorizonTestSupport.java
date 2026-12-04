@@ -16,6 +16,19 @@ import java.text.MessageFormat;
 public final class TimeHorizonTestSupport {
   private TimeHorizonTestSupport() {}
 
+  /**
+   * Asserts that the assignment output contains the expected localized time horizon summary.
+   *
+   * @param output the captured assignment output
+   * @param group the commodity group
+   * @param odClass the origin-destination class
+   * @param startMinutes the inclusive start of the assignment window in minutes
+   * @param endMinutes the exclusive end of the assignment window in minutes
+   * @param outsideDepartures the number of demands departing outside the window
+   * @param outsideQuantity the total quantity of demands departing outside the window
+   * @param unfinishedRoutes the number of demands with unfinished routes
+   * @param unfinishedQuantity the total quantity of demands with unfinished routes
+   */
   public static void assertHorizonSummary(
       String output,
       int group,

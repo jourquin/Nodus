@@ -66,7 +66,7 @@ class NodusEsriLayerSpatialIndexTest {
             NodusEsriLayer layer = project.layer;
             layer.setProjection(new Mercator(new LatLonPoint.Double(0, .105), 100000, 200, 200));
             layer.setDisplayDbfToolTips(false);
-            OMGraphic hidden = project.graphic(10);
+            final OMGraphic hidden = project.graphic(10);
             OMPoly displayed = (OMPoly) project.graphic(20);
             displayed.setLocation(new double[] {0, .10, 0, .11}, OMGraphic.DECIMAL_DEGREES);
 

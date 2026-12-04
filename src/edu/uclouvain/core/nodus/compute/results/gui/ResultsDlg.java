@@ -397,9 +397,11 @@ public class ResultsDlg extends EscapeDialog {
   }
 
   /** Recognizes both an unset query and the former generated query with a bare table name. */
-  private static boolean isGeneratedQuery(String saved, String select, String table, String suffix) {
+  private static boolean isGeneratedQuery(
+      String saved, String select, String table, String suffix) {
     return saved.isEmpty()
-        || saved.strip().equalsIgnoreCase(select + JDBCUtils.getCompliantIdentifier(table) + suffix);
+        || saved.strip().equalsIgnoreCase(
+            select + JDBCUtils.getCompliantIdentifier(table) + suffix);
   }
 
   /**

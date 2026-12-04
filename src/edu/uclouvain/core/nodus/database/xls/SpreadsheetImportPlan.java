@@ -69,7 +69,7 @@ final class SpreadsheetImportPlan {
       Connection connection, String table, Sheet sheet, boolean header, ImportProgress progress)
       throws SQLException {
     progress.checkCancelled();
-    ImportSqlTypes types = new ImportSqlTypes(connection);
+    final ImportSqlTypes types = new ImportSqlTypes(connection);
     Row first = sheet.getRow(sheet.getFirstRowNum());
     if (first == null || first.getLastCellNum() < 1) {
       throw new SQLException("Spreadsheet has no table row");
@@ -468,8 +468,10 @@ final class SpreadsheetImportPlan {
               if (decimalAsText) {
                 BigDecimal exact = number.stripTrailingZeros();
                 if (exact.scale() > scale
-                    || exact.signum() != 0 && exact.precision() - exact.scale() > precision - scale) {
-                  throw new IllegalArgumentException("number exceeds the declared precision or scale");
+                    || (exact.signum() != 0
+                        && exact.precision() - exact.scale() > precision - scale)) {
+                  throw new IllegalArgumentException(
+                      "number exceeds the declared precision or scale");
                 }
                 return number.toPlainString();
               }

@@ -53,7 +53,10 @@ public class NodusLocationLayer extends LocationLayer {
 
   static final long serialVersionUID = 7393919340553905118L;
 
+  /** The active background label reload, or {@code null} while idle. */
   private SwingWorker<Map<NodusLocationHandler, Map<Integer, String>>, Void> labelReload;
+
+  /** Whether another label reload was requested while the current one was running. */
   private boolean reloadRequested;
 
   /** Default constructor. */

@@ -25,8 +25,8 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.ImportBatch;
 import edu.uclouvain.core.nodus.database.ImportProgress;
-import edu.uclouvain.core.nodus.database.ImportSqlTypes;
 import edu.uclouvain.core.nodus.database.ImportSource;
+import edu.uclouvain.core.nodus.database.ImportSqlTypes;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.database.TableImport;
 import java.math.BigDecimal;
@@ -140,7 +140,8 @@ public final class ImportParquet {
     }
   }
 
-  private static List<Column> columns(MessageType schema, ImportSqlTypes types) throws SQLException {
+  private static List<Column> columns(MessageType schema, ImportSqlTypes types)
+      throws SQLException {
     List<Column> columns = new ArrayList<>();
     Set<String> names = new HashSet<>();
     for (Type field : schema.getFields()) {
