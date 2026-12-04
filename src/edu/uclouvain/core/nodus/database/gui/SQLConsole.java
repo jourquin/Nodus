@@ -79,11 +79,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Statement;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Vector;
 import java.util.concurrent.FutureTask;
 import javax.swing.JButton;
@@ -160,10 +163,10 @@ import org.fife.ui.rtextarea.RTextScrollPane;
  * table, or matches those names to the existing table's columns.<br>
  * - STOP : Convenient command that stops a script. Useful for debugging. <br>
  *
- * <p>Script separators and comments are recognized outside quoted strings and identifiers. SQL
- * doubled quotes preserve embedded quote characters. Line comments use -- or a leading #, and
- * C-style block comments are supported. The final command may omit its semicolon. Unclosed quotes
- * or block comments reject the complete batch before execution. Textual @@ substitutions remain
+ * <p>Script separators and comments are recognized outside quoted strings and identifiers.
+ * The scanner uses the session's string rules and preserves MySQL/MariaDB executable comments.
+ * The final command may omit its semicolon. Unclosed quotes or block comments reject the complete
+ * batch before execution. Textual @@ substitutions remain
  * supported.
  *
  * <p>Each import accepts one table. Spreadsheet files must contain exactly one sheet and a
@@ -279,6 +282,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
   private NodusLocationLayer locationLayer;
 
   private boolean labelsNeedRefresh;
+  private volatile SQLConsoleScript.Syntax scriptSyntax = SQLConsoleScript.Syntax.STANDARD;
 
   private SQLConsoleOperations operations;
 
@@ -481,7 +485,8 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
               sqlCommandsArea.getText(),
               sqlCommandsArea.getCaretPosition(),
               scriptFileName != null,
-              command);
+              command,
+              scriptSyntax);
     } catch (IllegalArgumentException ex) {
       JOptionPane.showMessageDialog(
           window,
@@ -688,9 +693,12 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     // Validate the complete batch before executing even its first command.
     final String sqlCommandsText = getSqlCommandsText();
     final SQLConsoleScript.ParsedSQLCommands parsed;
+    final SQLConsoleScript.Syntax syntax;
     try {
-      parsed = SQLConsoleScript.parseSQLCommands(sqlCommandsText);
-    } catch (IllegalArgumentException failure) {
+      syntax = readScriptSyntax();
+      scriptSyntax = syntax;
+      parsed = SQLConsoleScript.parseSQLCommands(sqlCommandsText, syntax);
+    } catch (IllegalArgumentException | SQLException failure) {
       if (withGUI) {
         showSingleValueResult("SQL Error", failure.getMessage());
       } else {
@@ -737,7 +745,8 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
         break;
       }
 
-      String sync = sqlCommand.trim().toUpperCase();
+      String sync = sqlCommand.trim().toUpperCase(Locale.ROOT);
+      String nativeSql = SQLConsoleScript.sqlForLayerChecks(sqlCommand, syntax);
 
       if (SQLConsoleScript.isCommand(sync, ENABLEECHO)) {
         withEcho = true;
@@ -765,10 +774,10 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       }
 
       // Create, Drop, Alter and Rename table commands need to refresh table list
-      if ((SQLConsoleScript.startsWithCommand(sync, "CREATE TABLE")
-              || SQLConsoleScript.startsWithCommand(sync, "ALTER TABLE")
-              || SQLConsoleScript.startsWithCommand(sync, "DROP TABLE")
-              || SQLConsoleScript.startsWithCommand(sync, "RENAME TABLE"))
+      if ((SQLConsoleScript.startsWithCommand(nativeSql, "CREATE TABLE")
+              || SQLConsoleScript.startsWithCommand(nativeSql, "ALTER TABLE")
+              || SQLConsoleScript.startsWithCommand(nativeSql, "DROP TABLE")
+              || SQLConsoleScript.startsWithCommand(nativeSql, "RENAME TABLE"))
           && withGUI) {
         treeMustBeRefreshed = true;
       }
@@ -1007,8 +1016,8 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       }
 
       // Intercept delete/insert commands for nodus layers
-      if (SQLConsoleScript.startsWithCommand(sync, "DELETE")) {
-        boolean b = operations.isDeleteAllowed(sqlCommand);
+      if (SQLConsoleScript.startsWithCommand(nativeSql, "DELETE")) {
+        boolean b = operations.isDeleteAllowed(nativeSql);
 
         if (!b) {
           setBusy(false);
@@ -1016,8 +1025,8 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
         }
       }
 
-      if (SQLConsoleScript.startsWithCommand(sync, "INSERT")) {
-        boolean b = operations.isInsertAllowed(sqlCommand);
+      if (SQLConsoleScript.startsWithCommand(nativeSql, "INSERT")) {
+        boolean b = operations.isInsertAllowed(nativeSql);
 
         if (!b) {
           setBusy(false);
@@ -1029,7 +1038,11 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
 
       String[] g = new String[1];
 
+      Savepoint savepoint = null;
       try {
+        if (syntax.postgres && !jdbcConnection.getAutoCommit()) {
+          savepoint = jdbcConnection.setSavepoint();
+        }
         statement.execute(sqlCommand);
 
         int r = statement.getUpdateCount();
@@ -1059,10 +1072,18 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
         if (!jdbcConnection.getAutoCommit()) {
           jdbcConnection.commit();
         }
-        labelsNeedRefresh |= mayChangeLabels(sync, r);
+        labelsNeedRefresh |= mayChangeLabels(nativeSql, r);
 
       } catch (SQLException e) {
 
+        if (savepoint != null) {
+          try {
+            jdbcConnection.rollback(savepoint);
+            jdbcConnection.releaseSavepoint(savepoint);
+          } catch (SQLException recovery) {
+            e.addSuppressed(recovery);
+          }
+        }
         error = true;
         String s = e.getMessage() + "\n";
         s += sqlCommand + "\n";
@@ -1096,6 +1117,33 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
       return false;
     }
     return true;
+  }
+
+  /** Reads the string modes that affect parsing before any script statement executes. */
+  private SQLConsoleScript.Syntax readScriptSyntax() throws SQLException {
+    if (metaData == null) {
+      return SQLConsoleScript.Syntax.STANDARD;
+    }
+    String product = metaData.getDatabaseProductName().toLowerCase(Locale.ROOT);
+    if (product.contains("mysql") || product.contains("mariadb")) {
+      try (Statement query = jdbcConnection.createStatement();
+          ResultSet result = query.executeQuery("SELECT @@SESSION.sql_mode")) {
+        if (!result.next()) {
+          throw new SQLException("Could not read the SQL session mode");
+        }
+        List<String> modes = List.of(result.getString(1).split(","));
+        boolean backslashes = !modes.contains("NO_BACKSLASH_ESCAPES");
+        return new SQLConsoleScript.Syntax(
+            true, false, backslashes, backslashes && !modes.contains("ANSI_QUOTES"));
+      }
+    }
+    if (product.contains("postgresql")) {
+      boolean escaped = jdbcConnection.isWrapperFor(org.postgresql.PGConnection.class)
+          && "off".equals(jdbcConnection.unwrap(org.postgresql.PGConnection.class)
+              .getParameterStatus("standard_conforming_strings"));
+      return new SQLConsoleScript.Syntax(false, true, escaped, false);
+    }
+    return SQLConsoleScript.Syntax.STANDARD;
   }
 
   private static boolean mayChangeLabels(String command, int updateCount) {

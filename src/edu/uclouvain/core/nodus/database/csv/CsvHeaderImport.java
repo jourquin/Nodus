@@ -25,6 +25,7 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.ImportBatch;
 import edu.uclouvain.core.nodus.database.ImportProgress;
+import edu.uclouvain.core.nodus.database.ImportSqlTypes;
 import edu.uclouvain.core.nodus.database.ImportSource;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.database.TableImport;
@@ -104,7 +105,7 @@ final class CsvHeaderImport {
         if (!withHeader) {
           throw new SQLException("Table structure must exist before importing CSV data");
         }
-        Plan plan = scan(source, progress, options);
+        Plan plan = scan(source, progress, options, new ImportSqlTypes(connection));
         sourceFile.verify();
         TableImport.replace(
             project,
@@ -125,7 +126,8 @@ final class CsvHeaderImport {
     }
   }
 
-  private static Plan scan(Path source, ImportProgress progress, CsvOptions options)
+  private static Plan scan(
+      Path source, ImportProgress progress, CsvOptions options, ImportSqlTypes types)
       throws Exception {
     progress.phase("Inferring");
     Plan plan = new Plan();
@@ -147,7 +149,7 @@ final class CsvHeaderImport {
                 progress.scanned();
               }
               for (Column column : plan.columns) {
-                column.finishInference();
+                column.finishInference(types);
               }
             },
             progress,
@@ -398,10 +400,14 @@ final class CsvHeaderImport {
       if (quote.isEmpty()) {
         throw new SQLException("Database cannot quote CSV column names");
       }
+      long textWidth = columns.stream().filter(c -> c.type == Types.VARCHAR)
+          .mapToLong(c -> c.precision).sum();
+      boolean longText = new ImportSqlTypes(connection).useLongText(textWidth, columns.size());
       for (Column column : columns) {
         String name = JDBCUtils.getCompliantIdentifier(column.name);
         definitions.add(
-            quote + name.replace(quote, quote + quote) + quote + " " + column.definition);
+            quote + name.replace(quote, quote + quote) + quote + " "
+                + (longText && column.type == Types.VARCHAR ? "LONGTEXT" : column.definition));
       }
       return "CREATE TABLE " + quoted(table) + " (" + String.join(",", definitions) + ")";
     }
@@ -468,9 +474,9 @@ final class CsvHeaderImport {
       }
     }
 
-    void finishInference() {
+    void finishInference(ImportSqlTypes types) {
       precision = Math.max(1, integers + scale);
-      if (kind.equals("number") && precision <= 38) {
+      if (kind.equals("number") && precision <= 38 && types.supportsDecimal(precision, scale)) {
         type = fitsLong && scale == 0 ? Types.BIGINT : Types.DECIMAL;
         definition = type == Types.BIGINT ? "BIGINT" : "DECIMAL(" + precision + "," + scale + ")";
       } else if (kind.equals("boolean")) {

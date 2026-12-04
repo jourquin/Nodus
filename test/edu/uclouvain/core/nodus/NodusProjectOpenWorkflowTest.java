@@ -55,6 +55,7 @@ import edu.uclouvain.core.nodus.utils.ProjectLocker;
 import edu.uclouvain.core.nodus.utils.ScriptRunner;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Field;
@@ -98,6 +99,32 @@ import org.junit.jupiter.api.parallel.Resources;
 @Timeout(40)
 public class NodusProjectOpenWorkflowTest {
   @TempDir Path directory;
+
+  @Test
+  void labelDeclutteringIsSavedAndRestoredWithTheProject() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      fixture.open();
+      assertFalse(fixture.project.getLocationLayer().getUseDeclutterMatrix());
+      SwingUtilities.invokeAndWait(
+          () -> fixture.project.getLocationLayer().setUseDeclutterMatrix(true));
+      fixture.closeProject();
+
+      Properties saved = new Properties();
+      try (InputStream input = Files.newInputStream(directory.resolve("project.nodus.local"))) {
+        saved.load(input);
+      }
+      assertEquals("true", saved.getProperty(NodusC.PROP_LABELS_DECLUTTER));
+
+      fixture.open();
+      assertTrue(fixture.project.getLocationLayer().getUseDeclutterMatrix());
+      SwingUtilities.invokeAndWait(
+          () -> fixture.project.getLocationLayer().setUseDeclutterMatrix(false));
+      fixture.closeProject();
+
+      fixture.open();
+      assertFalse(fixture.project.getLocationLayer().getUseDeclutterMatrix());
+    }
+  }
 
   @TestFactory
   Stream<DynamicTest> projectSettingsDoNotLeakAndApplicationScriptDefaultsArePreserved() {

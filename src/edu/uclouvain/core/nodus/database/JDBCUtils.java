@@ -27,7 +27,6 @@ import java.math.BigInteger;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.DecimalFormat;
@@ -927,27 +926,35 @@ public class JDBCUtils {
       return false;
     }
 
-    String sqlStmt = "SELECT * FROM " + getQuotedCompliantIdentifier(tableName) + " WHERE 1 = 0";
-
-    try (Statement stmt = jdbcConnection.createStatement();
-        ResultSet rs = stmt.executeQuery(sqlStmt)) {
-
-      // Get result set meta data
-      ResultSetMetaData rsmd = rs.getMetaData();
-      int numColumns = rsmd.getColumnCount();
-
-      // Get the column names; column indices start from 1
-      for (int i = 1; i < numColumns + 1; i++) {
-        String columnName = rsmd.getColumnName(i);
-        if (columnName.compareToIgnoreCase(fieldName) == 0) {
-          return true;
-        }
-      }
+    try {
+      return findColumn(jdbcConnection, unquotedTableName(tableName), fieldName) != null;
     } catch (SQLException e) {
       e.printStackTrace();
+      return false;
     }
+  }
 
-    return false;
+  private static String findColumn(Connection connection, String tableName, String fieldName)
+      throws SQLException {
+    try (ResultSet columns = getExistingColumns(connection, tableName)) {
+      while (columns.next()) {
+        String actual = columns.getString("COLUMN_NAME");
+        if (actual.equalsIgnoreCase(fieldName)) {
+          return actual;
+        }
+      }
+      return null;
+    }
+  }
+
+  private static String unquotedTableName(String name) throws SQLException {
+    String quote = jdbcConnection.getMetaData().getIdentifierQuoteString();
+    if (name != null && quote != null && !quote.isBlank() && name.length() >= 2 * quote.length()
+        && name.startsWith(quote) && name.endsWith(quote)) {
+      return name.substring(quote.length(), name.length() - quote.length())
+          .replace(quote + quote, quote);
+    }
+    return name;
   }
 
   /**
@@ -963,31 +970,27 @@ public class JDBCUtils {
       return false;
     }
 
-    String sqlStmt =
-        "SELECT COUNT(*) FROM "
-            + getQuotedCompliantIdentifier(tableName)
-            + " GROUP BY "
-            + getQuotedCompliantIdentifier(fieldName);
-
-    try (Statement stmt = jdbcConnection.createStatement();
-        ResultSet rs = stmt.executeQuery(sqlStmt)) {
-
-      int rowCount = 0;
-      while (rs.next()) {
-        rowCount++;
-        if (rowCount > 1) {
-          break;
-        }
+    try {
+      // Older results may omit optional columns. Probe metadata without failing their transaction.
+      String name = unquotedTableName(tableName);
+      String column = findColumn(jdbcConnection, name, fieldName);
+      if (column == null) {
+        return false;
       }
-
-      if (rowCount > 1) {
-        return true;
+      String sql =
+          "SELECT DISTINCT "
+              + quoteIdentifier(jdbcConnection, column)
+              + " FROM "
+              + getQuotedTableIdentifier(jdbcConnection, name);
+      try (Statement stmt = jdbcConnection.createStatement()) {
+        stmt.setMaxRows(2);
+        try (ResultSet rows = stmt.executeQuery(sql)) {
+          return rows.next() && rows.next();
+        }
       }
     } catch (SQLException e) {
       return false;
     }
-
-    return false;
   }
 
   /**

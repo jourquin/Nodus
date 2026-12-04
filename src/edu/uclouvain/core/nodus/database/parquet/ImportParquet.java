@@ -25,6 +25,7 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.ImportBatch;
 import edu.uclouvain.core.nodus.database.ImportProgress;
+import edu.uclouvain.core.nodus.database.ImportSqlTypes;
 import edu.uclouvain.core.nodus.database.ImportSource;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.database.TableImport;
@@ -125,7 +126,7 @@ public final class ImportParquet {
           (connection, staged) -> {
             try (ParquetFileReader reader = ParquetFiles.openReader(source)) {
               MessageType schema = reader.getFileMetaData().getSchema();
-              List<Column> columns = columns(schema);
+              List<Column> columns = columns(schema, new ImportSqlTypes(connection));
               load(
                   connection, staged, reader, schema, columns, project.getSqlBatchSize(), progress);
             }
@@ -139,7 +140,7 @@ public final class ImportParquet {
     }
   }
 
-  private static List<Column> columns(MessageType schema) throws SQLException {
+  private static List<Column> columns(MessageType schema, ImportSqlTypes types) throws SQLException {
     List<Column> columns = new ArrayList<>();
     Set<String> names = new HashSet<>();
     for (Type field : schema.getFields()) {
@@ -150,7 +151,7 @@ public final class ImportParquet {
       if (!names.add(field.getName().toUpperCase(Locale.ROOT))) {
         throw new SQLException("Duplicate Parquet column name: " + field.getName());
       }
-      columns.add(new Column(field.asPrimitiveType()));
+      columns.add(new Column(field.asPrimitiveType(), types));
     }
     if (columns.isEmpty()) {
       throw new SQLException("Parquet schema contains no columns");
@@ -208,7 +209,11 @@ public final class ImportParquet {
                   throw new SQLException(
                       "column " + (c + 1) + " does not match the Parquet schema");
                 }
-                Object value = count == 0 ? null : columns.get(c).value(record, c);
+                Column column = columns.get(c);
+                Object value = count == 0 ? null : column.value(record, c);
+                if (value != null && column.asText) {
+                  value = value.toString();
+                }
                 insert.setObject(c + 1, value);
               }
               batch.add(rowNumber);
@@ -274,13 +279,19 @@ public final class ImportParquet {
     final PrimitiveType type;
     final LogicalTypeAnnotation logical;
     final String sqlType;
+    final boolean asText;
 
-    Column(PrimitiveType type) throws SQLException {
+    Column(PrimitiveType type, ImportSqlTypes types) throws SQLException {
       this.type = type;
       logical = type.getLogicalTypeAnnotation();
+      boolean losslessText = false;
+      int temporalPrecision = types.supportsNanoseconds() ? 9 : 6;
       if (logical instanceof DecimalLogicalTypeAnnotation) {
         DecimalLogicalTypeAnnotation decimal = (DecimalLogicalTypeAnnotation) logical;
-        sqlType = "DECIMAL(" + decimal.getPrecision() + "," + decimal.getScale() + ")";
+        losslessText = !types.supportsDecimal(decimal.getPrecision(), decimal.getScale());
+        sqlType = losslessText
+            ? (types.isMySqlFamily() ? "LONGTEXT" : "TEXT")
+            : "DECIMAL(" + decimal.getPrecision() + "," + decimal.getScale() + ")";
       } else if (logical instanceof StringLogicalTypeAnnotation
           || logical instanceof EnumLogicalTypeAnnotation
           || logical instanceof JsonLogicalTypeAnnotation) {
@@ -288,16 +299,22 @@ public final class ImportParquet {
       } else if (logical instanceof DateLogicalTypeAnnotation) {
         sqlType = "DATE";
       } else if (logical instanceof TimeLogicalTypeAnnotation) {
-        if (((TimeLogicalTypeAnnotation) logical).isAdjustedToUTC()) {
+        TimeLogicalTypeAnnotation time = (TimeLogicalTypeAnnotation) logical;
+        if (time.isAdjustedToUTC()) {
           throw new SQLException("UTC-adjusted Parquet TIME is unsupported: " + type.getName());
         }
-        sqlType = "TIME(9)";
+        losslessText = !types.supportsNanoseconds() && time.getUnit() == TimeUnit.NANOS;
+        sqlType = losslessText ? "VARCHAR(48)" : "TIME(" + temporalPrecision + ")";
       } else if (logical instanceof TimestampLogicalTypeAnnotation) {
-        sqlType =
-            "TIMESTAMP(9)"
-                + (((TimestampLogicalTypeAnnotation) logical).isAdjustedToUTC()
-                    ? " WITH TIME ZONE"
-                    : "");
+        TimestampLogicalTypeAnnotation timestamp = (TimestampLogicalTypeAnnotation) logical;
+        // Keep the full fractional value and UTC marker where no exact SQL temporal type exists.
+        losslessText =
+            (!types.supportsNanoseconds() && timestamp.getUnit() == TimeUnit.NANOS)
+                || (types.isMySqlFamily() && timestamp.isAdjustedToUTC());
+        String base = types.isMySqlFamily() ? "DATETIME" : "TIMESTAMP";
+        sqlType = losslessText ? "VARCHAR(48)"
+            : base + "(" + temporalPrecision + ")"
+                + (timestamp.isAdjustedToUTC() ? " WITH TIME ZONE" : "");
       } else if (logical instanceof IntLogicalTypeAnnotation) {
         IntLogicalTypeAnnotation integer = (IntLogicalTypeAnnotation) logical;
         sqlType =
@@ -329,12 +346,14 @@ public final class ImportParquet {
             sqlType = "LONGVARBINARY";
             break;
           case INT96:
-            sqlType = "TIMESTAMP(9)";
+            losslessText = !types.supportsNanoseconds();
+            sqlType = losslessText ? "VARCHAR(48)" : "TIMESTAMP(9)";
             break;
           default:
             throw new SQLException("Unsupported Parquet type: " + type);
         }
       }
+      asText = losslessText;
     }
 
     Object value(Group row, int c) throws SQLException {

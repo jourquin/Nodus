@@ -22,6 +22,7 @@
 package edu.uclouvain.core.nodus.database.xls;
 
 import edu.uclouvain.core.nodus.database.ImportProgress;
+import edu.uclouvain.core.nodus.database.ImportSqlTypes;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -68,6 +69,7 @@ final class SpreadsheetImportPlan {
       Connection connection, String table, Sheet sheet, boolean header, ImportProgress progress)
       throws SQLException {
     progress.checkCancelled();
+    ImportSqlTypes types = new ImportSqlTypes(connection);
     Row first = sheet.getRow(sheet.getFirstRowNum());
     if (first == null || first.getLastCellNum() < 1) {
       throw new SQLException("Spreadsheet has no table row");
@@ -130,6 +132,7 @@ final class SpreadsheetImportPlan {
               throw new IllegalArgumentException();
             }
             column.type = number ? Types.DECIMAL : Types.VARCHAR;
+            column.decimalAsText = number && !types.supportsDecimal(column.precision, column.scale);
             column.definition =
                 number
                     ? "DECIMAL(" + column.precision + "," + column.scale + ")"
@@ -211,7 +214,19 @@ final class SpreadsheetImportPlan {
         progress.scanned();
       }
       for (Column column : columns) {
-        column.finishInference();
+        column.finishInference(types);
+      }
+    }
+    if (plan.replacement) {
+      long textWidth = columns.stream().filter(c -> c.type == Types.VARCHAR)
+          .mapToLong(c -> c.precision).sum();
+      boolean longText = types.useLongText(textWidth, columns.size());
+      for (Column column : columns) {
+        if (column.decimalAsText) {
+          column.definition = types.isMySqlFamily() ? "LONGTEXT" : "TEXT";
+        } else if (longText && column.type == Types.VARCHAR) {
+          column.definition = "LONGTEXT";
+        }
       }
     }
     return plan;
@@ -331,6 +346,7 @@ final class SpreadsheetImportPlan {
     int scale;
     boolean nullable = true;
     boolean textConversion;
+    boolean decimalAsText;
     String definition;
 
     Column(String name, int source) {
@@ -381,9 +397,9 @@ final class SpreadsheetImportPlan {
       }
     }
 
-    void finishInference() {
+    void finishInference(ImportSqlTypes types) {
       precision = Math.max(1, integers + scale);
-      if (kind.equals("number") && precision <= 38) {
+      if (kind.equals("number") && precision <= 38 && types.supportsDecimal(precision, scale)) {
         type = scale == 0 && integers <= 18 ? Types.BIGINT : Types.DECIMAL;
         definition = type == Types.BIGINT ? "BIGINT" : "DECIMAL(" + precision + "," + scale + ")";
       } else if (kind.equals("boolean")) {
@@ -448,6 +464,14 @@ final class SpreadsheetImportPlan {
             if (type == Types.DECIMAL || type == Types.NUMERIC) {
               if (precision == 0) {
                 return number;
+              }
+              if (decimalAsText) {
+                BigDecimal exact = number.stripTrailingZeros();
+                if (exact.scale() > scale
+                    || exact.signum() != 0 && exact.precision() - exact.scale() > precision - scale) {
+                  throw new IllegalArgumentException("number exceeds the declared precision or scale");
+                }
+                return number.toPlainString();
               }
               number = number.setScale(scale, RoundingMode.UNNECESSARY);
               if (precision > 0 && number.precision() > precision) {

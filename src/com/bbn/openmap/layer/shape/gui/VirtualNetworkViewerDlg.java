@@ -129,9 +129,6 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
   /** . */
   private RSyntaxTextArea sqlTextField = new RSyntaxTextArea();
 
-  /** . */
-  private String tableName;
-
   private final List<JungVirtualLink> pathLinks;
 
   /**
@@ -584,8 +581,9 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
 
   private void initializeGlobalQuery() {
     int scenario = nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0);
-    tableName = nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME) + NodusC.SUFFIX_VNET;
-    tableName = nodusProject.getLocalProperty(NodusC.PROP_VNET_TABLE, tableName) + scenario;
+    String defaultName =
+        nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME) + NodusC.SUFFIX_VNET;
+    String tableName = nodusProject.getLocalProperty(NodusC.PROP_VNET_TABLE, defaultName) + scenario;
 
     hasTime = JDBCUtils.hasSeveralValues(tableName, NodusC.DBF_TIME);
     hasServices = JDBCUtils.hasSeveralValues(tableName, NodusC.DBF_SERVICE1);
@@ -624,7 +622,7 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
             + ", "
             + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_VEHICLES)
             + " FROM "
-            + tableName
+            + JDBCUtils.getQuotedCompliantIdentifier(tableName)
             + " WHERE ";
 
     if (isNode) {

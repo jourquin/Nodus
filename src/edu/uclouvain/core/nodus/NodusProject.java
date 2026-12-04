@@ -700,6 +700,7 @@ public class NodusProject implements ShapeConstants {
 
       localProperties.setProperty(
           labelsLayer.getName() + NodusC.PROP_VISIBLE, Boolean.toString(labelsLayer.isVisible()));
+      setLocalProperty(NodusC.PROP_LABELS_DECLUTTER, labelsLayer.getUseDeclutterMatrix());
       localProperties.setProperty(
           NodusC.PROP_DISPLAY_POLITICAL_BOUNDARIES,
           Boolean.toString(nodusMapPanel.isPoliticalBoundariesVisible()));
@@ -2478,6 +2479,7 @@ public class NodusProject implements ShapeConstants {
 
     labelsLayer = new NodusLocationLayer();
     labelsLayer.setName(i18n.get(NodusProject.class, "Labels", "Labels"));
+    labelsLayer.setUseDeclutterMatrix(getLocalProperty(NodusC.PROP_LABELS_DECLUTTER, false));
 
     List<String> nodeLayerNames =
         getTokenizedProjectProperty(NodusC.PROP_NETWORK_NODES, NodusC.PROP_NETWORK_NODES);

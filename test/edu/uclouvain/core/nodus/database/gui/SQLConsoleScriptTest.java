@@ -193,6 +193,33 @@ class SQLConsoleScriptTest {
   }
 
   @Test
+  void mysqlSessionSyntaxKeepsNativeCommentsAndHandlesEscapes() {
+    var mysql = new SQLConsoleScript.Syntax(true, false, true, true);
+    String escaped = "SELECT 'it\\'s; still quoted'";
+    String nativeComment = "SELECT /*! 3 + */ 5";
+    assertEquals(
+        List.of(escaped, nativeComment, "SELECT 2--1"),
+        SQLConsoleScript.parseSQLCommands(
+            escaped + "; " + nativeComment + "; SELECT 2--1 # inline", mysql).commands);
+    assertEquals(
+        "DELETE FROM `street network`",
+        SQLConsoleScript.sqlForLayerChecks("/*!80000 DELETE\nFROM `street network` */", mysql));
+    var noEscapes = new SQLConsoleScript.Syntax(true, false, false, false);
+    assertEquals(
+        List.of("SELECT '\\'", "SELECT 2"),
+        SQLConsoleScript.parseSQLCommands("SELECT '\\'; SELECT 2", noEscapes).commands);
+  }
+
+  @Test
+  void postgresEscapeStringsKeepSemicolonsInsideTheirLiteral() {
+    var postgres = new SQLConsoleScript.Syntax(false, true, false, false);
+    String escaped = "SELECT E'it\\'s; still quoted'";
+    assertEquals(
+        List.of(escaped, "SELECT '\\'", "SELECT 2"),
+        SQLConsoleScript.parseSQLCommands(escaped + "; SELECT '\\'; SELECT 2", postgres).commands);
+  }
+
+  @Test
   void historyRecallUsesSourceBoundariesAndPreservesComments() {
     assertHistoryInsertion(
         "SELECT 'a;^b'; -- keep with first\nSELECT 2;",

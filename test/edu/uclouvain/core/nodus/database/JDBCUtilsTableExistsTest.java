@@ -85,6 +85,11 @@ class JDBCUtilsTableExistsTest {
                                       }
                                     }
                                     assertEquals(List.of("ID"), columns);
+                                    String quoted = JDBCUtils.getQuotedCompliantIdentifier(name);
+                                    assertTrue(JDBCUtils.hasField(quoted, "id"));
+                                    assertFalse(JDBCUtils.hasSeveralValues(quoted, "missing"));
+                                    f.execute("INSERT INTO " + quoted + " VALUES (1), (2)");
+                                    assertTrue(JDBCUtils.hasSeveralValues(quoted, "id"));
                                     assertFalse(JDBCUtils.tableExists((String) null));
                                     assertFalse(JDBCUtils.tableExists(""));
                                   }

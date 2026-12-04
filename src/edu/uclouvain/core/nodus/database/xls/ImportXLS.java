@@ -37,6 +37,7 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.Iterator;
 import java.util.function.Consumer;
 import org.apache.poi.ss.usermodel.Row;
@@ -343,7 +344,7 @@ public class ImportXLS {
           try {
             Object value = column.value(row);
             if (value == null) {
-              statement.setNull(i + 1, column.type);
+              statement.setNull(i + 1, column.decimalAsText ? Types.VARCHAR : column.type);
             } else {
               statement.setObject(i + 1, value);
             }

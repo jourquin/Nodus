@@ -723,6 +723,9 @@ public class NodusC {
    */
   public static final String PROP_SHOW_NAMES = ".showNames";
 
+  /** Project-local setting for the Labels panel's Declutter Names checkbox. */
+  public static final String PROP_LABELS_DECLUTTER = "labels.useDeclutter";
+
   /**
    * Properties strings used in project and/or project local properties.
    *

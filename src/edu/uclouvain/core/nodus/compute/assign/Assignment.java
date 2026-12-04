@@ -56,6 +56,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
+import java.sql.Connection;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.text.MessageFormat;
@@ -127,6 +128,9 @@ public abstract class Assignment implements Runnable {
 
   private ModalSplitMethod builtInModalChoice;
 
+  /** Optional connection that owns the demand table for calibration. */
+  private Connection demandConnection;
+
   /** Normal termination details for iterative assignments. */
   private volatile AssignmentCompletion completion;
 
@@ -195,9 +199,17 @@ public abstract class Assignment implements Runnable {
    */
   public static void computeModalChoiceCosts(
       AssignmentParameters parameters, boolean exact, ModalSplitMethod collector) {
+    computeModalChoiceCosts(parameters, exact, collector, null);
+  }
+
+  /** Uses the connection that prepared calibration demand for the whole demand read. */
+  public static void computeModalChoiceCosts(
+      AssignmentParameters parameters, boolean exact, ModalSplitMethod collector,
+      Connection demandConnection) {
     parameters.setCalibrationMethod(collector);
     Assignment routing =
         exact ? new ExactMFAssignment(parameters) : new FastMFAssignment(parameters);
+    routing.demandConnection = demandConnection;
     try {
       routing.virtualNet = new VirtualNetwork(parameters);
       if (!routing.assign()) {
@@ -267,7 +279,10 @@ public abstract class Assignment implements Runnable {
    * @return {@code true} if loading succeeded, or {@code false} if it failed or was canceled
    */
   protected final boolean loadDemand() {
-    ODReader reader = new ODReader(assignmentParameters);
+    ODReader reader =
+        demandConnection == null
+            ? new ODReader(assignmentParameters)
+            : new ODReader(assignmentParameters, demandConnection);
     if (!reader.loadDemand(virtualNet)) {
       return false;
     }

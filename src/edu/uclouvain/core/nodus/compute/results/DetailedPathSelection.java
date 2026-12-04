@@ -9,6 +9,7 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
+import java.util.List;
 import java.util.Set;
 
 /** Identifies the saved routes used by the current detailed-path display. */
@@ -59,11 +60,11 @@ public final class DetailedPathSelection {
     return prefix + scenario + suffix;
   }
 
-  private static String projection(String detail) {
+  private static String projection(String detail, boolean quoted) {
     return "SELECT ABS("
         + detail
         + "."
-        + JDBCUtils.getCompliantIdentifier(NodusC.DBF_LINK)
+        + identifier(NodusC.DBF_LINK, quoted)
         + ") AS "
         + NodusC.DBF_LINK
         + ", "
@@ -76,12 +77,8 @@ public final class DetailedPathSelection {
         + field(NodusC.DBF_MEANS);
   }
 
-  private static String pathIndexColumn(String detail) {
-    return ", " + detail + "." + JDBCUtils.getCompliantIdentifier(NodusC.DBF_PATH_INDEX);
-  }
-
-  private static String pathJoin(String header, String detail) {
-    String pathIndex = JDBCUtils.getCompliantIdentifier(NodusC.DBF_PATH_INDEX);
+  private static String pathJoin(String header, String detail, boolean quoted) {
+    String pathIndex = identifier(NodusC.DBF_PATH_INDEX, quoted);
     return " FROM "
         + header
         + " INNER JOIN "
@@ -98,18 +95,13 @@ public final class DetailedPathSelection {
 
   /** Builds the Results dialog's editable query for selecting routes. */
   public static String defaultQuery(NodusProject project, int scenario) {
-    String header =
-        JDBCUtils.getCompliantIdentifier(pathTable(project, scenario, NodusC.SUFFIX_HEADER));
-    String detail =
-        JDBCUtils.getCompliantIdentifier(pathTable(project, scenario, NodusC.SUFFIX_DETAIL));
+    String header = pathTable(project, scenario, NodusC.SUFFIX_HEADER);
+    String detail = pathTable(project, scenario, NodusC.SUFFIX_DETAIL);
     String time =
         JDBCUtils.hasSeveralValues(header, NodusC.DBF_TIME)
             ? " AND " + field(NodusC.DBF_TIME) + " = ???"
             : "";
-    return projection(detail)
-        + pathIndexColumn(detail)
-        + pathJoin(header, detail)
-        + " WHERE "
+    return queryPrefix(header, detail, true, true)
         + field(NodusC.DBF_GROUP)
         + " = ??"
         + " AND "
@@ -121,22 +113,35 @@ public final class DetailedPathSelection {
         + time;
   }
 
-  /** Retains the filters of a saved query generated before the path ID was projected. */
+  /** Upgrades saved generated queries while retaining their row filters. */
   static String withPathIndex(NodusProject project, int scenario, String query) {
-    String header =
-        JDBCUtils.getCompliantIdentifier(pathTable(project, scenario, NodusC.SUFFIX_HEADER));
-    String detail =
-        JDBCUtils.getCompliantIdentifier(pathTable(project, scenario, NodusC.SUFFIX_DETAIL));
-    String projection = projection(detail);
-    String legacy = projection + pathJoin(header, detail) + " WHERE ";
+    String header = pathTable(project, scenario, NodusC.SUFFIX_HEADER);
+    String detail = pathTable(project, scenario, NodusC.SUFFIX_DETAIL);
     String sql = query.stripLeading();
-    if (sql.regionMatches(true, 0, legacy, 0, legacy.length())
-        && ResultQueries.hasRowwiseProjection(sql.substring(legacy.length()))) {
-      return sql.substring(0, projection.length())
-          + pathIndexColumn(detail)
-          + sql.substring(projection.length());
+    for (String legacy :
+        List.of(
+            queryPrefix(header, detail, false, false),
+            queryPrefix(header, detail, false, true),
+            queryPrefix(header, detail, true, false))) {
+      if (sql.regionMatches(true, 0, legacy, 0, legacy.length())
+          && ResultQueries.hasRowwiseProjection(sql.substring(legacy.length()))) {
+        return queryPrefix(header, detail, true, true) + sql.substring(legacy.length());
+      }
     }
     return query;
+  }
+
+  private static String queryPrefix(String header, String detail, boolean quoted, boolean pathId) {
+    String headerName = identifier(header, quoted);
+    String detailName = identifier(detail, quoted);
+    return projection(detailName, quoted)
+        + (pathId ? ", " + detailName + "." + identifier(NodusC.DBF_PATH_INDEX, quoted) : "")
+        + pathJoin(headerName, detailName, quoted)
+        + " WHERE ";
+  }
+
+  private static String identifier(String name, boolean quoted) {
+    return quoted ? field(name) : JDBCUtils.getCompliantIdentifier(name);
   }
 
   static String field(String field) {

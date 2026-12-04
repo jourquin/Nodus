@@ -217,7 +217,7 @@ public final class LogitCalibration implements AutoCloseable {
     parameters.getNodusProject().getNodusMapPanel().startProgress(0);
     try {
       checkCancelled("Computing " + method + " calibration costs");
-      Assignment.computeModalChoiceCosts(preliminary, exact, new Collector());
+      Assignment.computeModalChoiceCosts(preliminary, exact, new Collector(), scratchConnection);
     } finally {
       parameters.getNodusProject().getNodusMapPanel().stopProgress();
     }
@@ -1127,7 +1127,7 @@ public final class LogitCalibration implements AutoCloseable {
       statement.executeUpdate(
           "CREATE TABLE "
               + temporaryTable
-              + " (grp INTEGER, org INTEGER, dst INTEGER, qty DOUBLE, "
+              + " (grp INTEGER, org INTEGER, dst INTEGER, qty DOUBLE PRECISION, "
               + odClass
               + " INTEGER)");
     }
@@ -1185,9 +1185,8 @@ public final class LogitCalibration implements AutoCloseable {
   @Override
   public void close() throws Exception {
     try {
-      if (temporaryTable != null) {
-        Connection writer = scratchConnection == null ? connection : scratchConnection;
-        try (Statement statement = writer.createStatement()) {
+      if (scratchConnection != null && temporaryTable != null) {
+        try (Statement statement = scratchConnection.createStatement()) {
           statement.executeUpdate("DROP TABLE IF EXISTS " + temporaryTable);
         }
       }

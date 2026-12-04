@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# This script may need changes when used with databases other than embedded HSQLDB or H2.
 
 #
 # Copyright (c) 1991-2026 Université catholique de Louvain

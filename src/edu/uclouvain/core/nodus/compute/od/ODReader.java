@@ -246,7 +246,13 @@ public class ODReader {
    * @param ap AssignmentParameters
    */
   public ODReader(AssignmentParameters ap) {
+    this(ap, ap.getNodusProject().getMainJDBCConnection());
+  }
+
+  /** Reads the OD table through a caller-owned connection. */
+  public ODReader(AssignmentParameters ap, Connection connection) {
     computingTimes = ap.getComputingTimes();
+    jdbcConnection = connection;
     try (OutsideScope timing = computingTimes.outside(OutsidePhase.DEMAND)) {
       initialize(ap);
     }
@@ -255,8 +261,6 @@ public class ODReader {
   /** Validates and counts OD rows within the demand-preparation timing scope. */
   private void initialize(AssignmentParameters ap) {
     nodusMapPanel = ap.getNodusProject().getNodusMapPanel();
-
-    jdbcConnection = nodusMapPanel.getNodusProject().getMainJDBCConnection();
 
     final String odTableName = ap.getODMatrix();
 

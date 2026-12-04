@@ -44,6 +44,7 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.sql.SQLException;
 import java.util.Iterator;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
@@ -360,27 +361,11 @@ public class ResultsDlg extends EscapeDialog {
    * @return The query string.
    */
   private String getVolumesQueryString(String typeOfVolume, boolean isTimeDependent) {
-    // Get the latest
-    if (!isTimeDependent) {
-      if (typeOfVolume.equals(NodusC.DBF_QUANTITY)) {
-        if (!linksQuantitiesQueryString.equals("")) {
-          return linksQuantitiesQueryString;
-        }
-      } else {
-        if (!linksVehiclesQueryString.equals("")) {
-          return linksVehiclesQueryString;
-        }
-      }
+    String saved;
+    if (typeOfVolume.equals(NodusC.DBF_QUANTITY)) {
+      saved = isTimeDependent ? dynamicQuantitiesQueryString : linksQuantitiesQueryString;
     } else {
-      if (typeOfVolume.equals(NodusC.DBF_QUANTITY)) {
-        if (!dynamicQuantitiesQueryString.equals("")) {
-          return dynamicQuantitiesQueryString;
-        }
-      } else {
-        if (!dynamicVehiclesQueryString.equals("")) {
-          return dynamicVehiclesQueryString;
-        }
-      }
+      saved = isTimeDependent ? dynamicVehiclesQueryString : linksVehiclesQueryString;
     }
 
     // Build a new one
@@ -388,26 +373,33 @@ public class ResultsDlg extends EscapeDialog {
         nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME) + NodusC.SUFFIX_VNET;
     String tableName =
         nodusProject.getLocalProperty(NodusC.PROP_VNET_TABLE, defValue) + currentScenario;
-    tableName = JDBCUtils.getCompliantIdentifier(tableName);
 
     String timeString = "";
     if (isTimeDependent) {
       timeString = ", " + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_TIME);
     }
 
-    return "SELECT "
+    String select = "SELECT "
         + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LINK1)
         + ", SUM("
         + JDBCUtils.getQuotedCompliantIdentifier(typeOfVolume)
-        + ") FROM "
-        + tableName
-        + " WHERE "
+        + ") FROM ";
+    String filter = " WHERE "
         + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LINK1)
         + " = "
         + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LINK2)
         + " GROUP BY "
         + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_LINK1)
         + timeString;
+    return isGeneratedQuery(saved, select, tableName, filter)
+        ? select + JDBCUtils.getQuotedCompliantIdentifier(tableName) + filter
+        : saved;
+  }
+
+  /** Recognizes both an unset query and the former generated query with a bare table name. */
+  private static boolean isGeneratedQuery(String saved, String select, String table, String suffix) {
+    return saved.isEmpty()
+        || saved.strip().equalsIgnoreCase(select + JDBCUtils.getCompliantIdentifier(table) + suffix);
   }
 
   /**
@@ -418,11 +410,6 @@ public class ResultsDlg extends EscapeDialog {
    * @return String.
    */
   private String getODQueryString() {
-    // Return the latest
-    if (!nodesQuantitiesQueryString.equals("")) {
-      return nodesQuantitiesQueryString;
-    }
-
     // Get the OD table associated to the current scenario
     String tableName = nodusProject.getLocalProperty(NodusC.PROP_OD_TABLE + currentScenario, null);
 
@@ -433,16 +420,23 @@ public class ResultsDlg extends EscapeDialog {
       tableName = nodusProject.getLocalProperty(NodusC.PROP_OD_TABLE, defValue);
     }
 
-    tableName = JDBCUtils.getCompliantIdentifier(tableName);
-
-    return "SELECT "
+    String select = "SELECT "
         + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_ORIGIN)
         + ", SUM("
         + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_QUANTITY)
-        + ") FROM "
-        + tableName
-        + " GROUP BY "
-        + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_ORIGIN);
+        + ") FROM ";
+    String grouping = " GROUP BY " + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_ORIGIN);
+    if (!isGeneratedQuery(nodesQuantitiesQueryString, select, tableName, grouping)) {
+      return nodesQuantitiesQueryString;
+    }
+
+    String quoted;
+    try {
+      quoted = JDBCUtils.getQuotedTableIdentifier(nodusProject.getMainJDBCConnection(), tableName);
+    } catch (SQLException unavailable) {
+      quoted = JDBCUtils.getQuotedCompliantIdentifier(tableName);
+    }
+    return select + quoted + grouping;
   }
 
   /**

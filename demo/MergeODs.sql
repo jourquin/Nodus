@@ -1,3 +1,4 @@
+-- This script may need changes when used with databases other than embedded HSQLDB or H2.
 drop table if exists od;
 drop table if exists tmp;
 create table tmp as (select * from od_road union all select * from  od_iww union all select * from  od_rail) with data;

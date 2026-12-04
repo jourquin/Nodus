@@ -59,7 +59,11 @@ class DetailedPathVirtualNetworkTest {
       arc(fixture, 2, 40, -2, 20, 0, 1, 100, 0);
       String legacy =
           DetailedPathSelection.defaultQuery(fixture.project, 0)
-              .replace(", RESULTS0_DETAIL.PATHIDX", "")
+              .replace(", \"RESULTS0_DETAIL\".\"PATHIDX\"", "")
+              .replace("\"RESULTS0_DETAIL\"", "RESULTS0_DETAIL")
+              .replace("\"RESULTS0_HEADER\"", "RESULTS0_HEADER")
+              .replace(".\"PATHIDX\"", ".PATHIDX")
+              .replace(".\"LINK\"", ".LINK")
               .replace("= ?? AND", "IN (1, 2) AND")
               .replaceFirst("= \\?{3}", "= 1")
               .replaceFirst("= \\?{3}", "= 3");
@@ -92,6 +96,26 @@ class DetailedPathVirtualNetworkTest {
           () -> assertTrue(map.displayVolumes("SELECT 20, 120 FROM results0_header")));
       assertNull(DetailedPathSelection.displayedOn(fixture.panel));
       fixture.assertClean();
+    }
+  }
+
+  @Test
+  void generatedQueriesQuoteConfiguredPrefixesAndRetainTheTimeFilter() throws Exception {
+    try (ResultsFixture fixture = new ResultsFixture(directory, true)) {
+      selectionTables(fixture);
+      fixture.execute(
+          "INSERT INTO results0_header VALUES (1, 1, 1, 3, 11, 0, 1), (2, 1, 1, 3, 9, 30, 1)");
+      fixture.execute("INSERT INTO results0_detail VALUES (1, 10, 1, 1), (2, 20, 1, 1)");
+      fixture.execute("ALTER TABLE results0_header RENAME TO \"MY-PATH0_HEADER\"");
+      fixture.execute("ALTER TABLE results0_detail RENAME TO \"MY-PATH0_DETAIL\"");
+      fixture.properties.setProperty(NodusC.PROP_PATH_TABLE_PREFIX, "my-path");
+      String query = DetailedPathSelection.defaultQuery(fixture.project, 0);
+      assertTrue(query.contains("\"TIME\" = ???"));
+      String sql = query.replace("= ?? AND", "= 1 AND")
+          .replaceFirst("= \\?{3}", "= 1").replaceFirst("= \\?{3}", "= 3").replace("???", "30");
+      ResultsFixture.Links map = new ResultsFixture.Links(fixture, false, false);
+      SwingUtilities.invokeAndWait(() -> assertTrue(map.displayPath(sql)));
+      assertEquals(Set.of(2), DetailedPathSelection.displayedOn(fixture.panel).pathIds());
     }
   }
 

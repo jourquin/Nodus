@@ -297,14 +297,17 @@ final class SQLConsoleScript {
   }
 
   /**
-   * Splits commands at unquoted semicolons, strips comments outside quotes and retains the final
-   * command with or without a delimiter. SQL doubled quotes and PostgreSQL/H2 dollar strings are
-   * preserved verbatim. Nodus's existing textual variable substitutions are applied afterwards.
+   * Splits commands at unquoted semicolons and retains the final command with or without a
+   * delimiter. Nodus's existing textual variable substitutions are applied afterwards.
    *
    * @throws IllegalArgumentException if a quote or block comment is not closed
    */
   static ParsedSQLCommands parseSQLCommands(String sqlCommand) {
-    final CommandScanner scanner = new CommandScanner(sqlCommand);
+    return parseSQLCommands(sqlCommand, Syntax.STANDARD);
+  }
+
+  static ParsedSQLCommands parseSQLCommands(String sqlCommand, Syntax syntax) {
+    final CommandScanner scanner = new CommandScanner(sqlCommand, syntax, false);
     scanner.scan();
     if (!scanner.delimited) {
       return new ParsedSQLCommands(scanner.commands, false, false);
@@ -358,8 +361,13 @@ final class SQLConsoleScript {
   /** Returns an insertion for scripts, or null when recall should replace a standalone command. */
   static HistoryInsertion historyInsertion(
       String script, int caret, boolean namedScript, String command) {
+    return historyInsertion(script, caret, namedScript, command, Syntax.STANDARD);
+  }
+
+  static HistoryInsertion historyInsertion(
+      String script, int caret, boolean namedScript, String command, Syntax syntax) {
     SourcePosition position = new SourcePosition(script, caret);
-    CommandScanner existing = new CommandScanner(script);
+    CommandScanner existing = new CommandScanner(script, syntax, false);
     try {
       existing.scan(position);
     } catch (IllegalArgumentException ex) {
@@ -373,7 +381,7 @@ final class SQLConsoleScript {
     }
 
     String recalled = command.strip();
-    CommandScanner selected = new CommandScanner(recalled);
+    CommandScanner selected = new CommandScanner(recalled, syntax, false);
     selected.scan();
 
     StringBuilder insertion = new StringBuilder();
@@ -446,17 +454,49 @@ final class SQLConsoleScript {
     }
   }
 
+  /** String and comment rules for the current database session. */
+  static final class Syntax {
+    static final Syntax STANDARD = new Syntax(false, false, false, false);
+    final boolean mysql;
+    final boolean postgres;
+    final boolean escapeOrdinaryStrings;
+    final boolean escapeDoubleQuotedStrings;
+
+    Syntax(
+        boolean mysql, boolean postgres, boolean escapeOrdinaryStrings,
+        boolean escapeDoubleQuotedStrings) {
+      this.mysql = mysql;
+      this.postgres = postgres;
+      this.escapeOrdinaryStrings = escapeOrdinaryStrings;
+      this.escapeDoubleQuotedStrings = escapeDoubleQuotedStrings;
+    }
+  }
+
+  /** Exposes SQL inside native comments to the layer guards without changing execution text. */
+  static String sqlForLayerChecks(String sql, Syntax syntax) {
+    if (!syntax.mysql || !sql.contains("/*")) {
+      return sql;
+    }
+    CommandScanner scanner = new CommandScanner(sql, syntax, true);
+    scanner.scan();
+    return scanner.commands.isEmpty() ? "" : scanner.commands.firstElement();
+  }
+
   /** A lexical scanner; statement syntax and execution remain the database's responsibility. */
   private static final class CommandScanner {
     private final String text;
+    private final Syntax syntax;
+    private final boolean expandExecutableComments;
     private final Vector<String> commands = new Vector<>();
     private final StringBuilder current = new StringBuilder();
     private boolean delimited;
     private boolean undelimitedCommand;
     private boolean endsInLineComment;
 
-    CommandScanner(String text) {
+    CommandScanner(String text, Syntax syntax, boolean expandExecutableComments) {
       this.text = text;
+      this.syntax = syntax;
+      this.expandExecutableComments = expandExecutableComments;
     }
 
     void scan() {
@@ -465,6 +505,7 @@ final class SQLConsoleScript {
 
     void scan(SourcePosition position) {
       char quote = 0;
+      boolean escaped = false;
       int quoteStart = 0;
       String dollarQuote = null;
       int blockDepth = 0;
@@ -476,7 +517,7 @@ final class SQLConsoleScript {
         final char value = text.charAt(index);
         final char next = index + 1 < text.length() ? text.charAt(index + 1) : 0;
         // Keep legacy full-line # comments without stripping PostgreSQL's inline # operators.
-        final boolean hashComment = value == '#' && lineStart;
+        final boolean hashComment = value == '#' && (lineStart || syntax.mysql);
         if (lineBreak(value)) {
           lineStart = true;
         } else if (!Character.isWhitespace(value)
@@ -494,7 +535,7 @@ final class SQLConsoleScript {
             }
           }
         } else if (blockDepth > 0) {
-          if (value == '/' && next == '*') {
+          if (!syntax.mysql && value == '/' && next == '*') {
             blockDepth++;
             index++;
           } else if (value == '*' && next == '/') {
@@ -514,7 +555,10 @@ final class SQLConsoleScript {
           }
         } else if (quote != 0) {
           current.append(value);
-          if (value == quote) {
+          if (value == '\\' && escaped && index + 1 < text.length()) {
+            current.append(next);
+            index++;
+          } else if (value == quote) {
             if (next == quote) {
               current.append(next);
               index++;
@@ -527,14 +571,47 @@ final class SQLConsoleScript {
             position.token(index);
           }
           quote = value;
+          escaped = value == '\'' && (syntax.escapeOrdinaryStrings || postgresEscapePrefix(index))
+              || value == '"' && syntax.escapeDoubleQuotedStrings;
           quoteStart = index;
           current.append(value);
         } else if (value == '/' && next == '*') {
+          int marker = nativeCommentMarker(index);
+          if (marker != 0) {
+            int end = text.indexOf("*/", index + marker);
+            if (end < 0) {
+              throw new IllegalArgumentException(
+                  "Unterminated SQL block comment at character " + (index + 1));
+            }
+            separate();
+            if (expandExecutableComments) {
+              if (text.charAt(index + 2) != '+') {
+                String body = text.substring(index + marker, end)
+                    .replaceFirst("^\\d{5,6}(?!\\d)", "").strip();
+                CommandScanner normalized = new CommandScanner(body, syntax, false);
+                try {
+                  normalized.scan();
+                  current.append(String.join(";", normalized.commands));
+                } catch (IllegalArgumentException partial) {
+                  // A conditional fragment can be part of a larger statement.
+                  current.append(body);
+                }
+              }
+            } else {
+              if (position != null) {
+                position.token(index);
+              }
+              current.append(text, index, end + 2);
+            }
+            separate();
+            index = end + 1;
+            continue;
+          }
           blockDepth = 1;
           blockStart = index;
           separate();
           index++;
-        } else if (value == '-' && next == '-' || hashComment) {
+        } else if (value == '-' && next == '-' && dashComment(index) || hashComment) {
           lineComment = true;
           lineCommentStart = index;
           separate();
@@ -553,7 +630,7 @@ final class SQLConsoleScript {
           if (position != null) {
             position.token(index);
           }
-          final String delimiter = dollarDelimiter(index);
+          final String delimiter = syntax.mysql ? null : dollarDelimiter(index);
           if (delimiter != null) {
             dollarQuote = delimiter;
             quoteStart = index;
@@ -577,6 +654,33 @@ final class SQLConsoleScript {
         position.comment(lineCommentStart, text.length());
       }
       undelimitedCommand = addCommand();
+    }
+
+    private boolean postgresEscapePrefix(int index) {
+      if (!syntax.postgres || index == 0) {
+        return false;
+      }
+      char prefix = text.charAt(index - 1);
+      return (prefix == 'e' || prefix == 'E')
+          && (index == 1 || !identifierPart(text.charAt(index - 2)));
+    }
+
+    private boolean dashComment(int index) {
+      return !syntax.mysql || index + 2 == text.length()
+          || Character.isWhitespace(text.charAt(index + 2))
+          || Character.isISOControl(text.charAt(index + 2));
+    }
+
+    private int nativeCommentMarker(int index) {
+      if (syntax.mysql) {
+        if (text.startsWith("/*!", index) || text.startsWith("/*+", index)) {
+          return 3;
+        }
+        if (text.startsWith("/*M!", index)) {
+          return 4;
+        }
+      }
+      return 0;
     }
 
     private void separate() {
