@@ -52,6 +52,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
                                 () -> {
                                   final Path folder =
                                       Files.createTempDirectory(directory, "preserved-");
+                                  ProjectFilesFixture.writeLayer(folder, "nodes", true, 1, 2);
                                   final Charset charset = Charset.forName(encoding);
                                   final String label =
                                       encoding.equals("UTF-8") ? "Liège 東京 €" : "Liège été €";
@@ -84,7 +85,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
                                   final List<String> prompts = new ArrayList<>();
                                   assertTrue(
                                       validate(
-                                          properties(folder, "", "con_be"),
+                                          properties(folder, "con_be"),
                                           message -> {
                                             prompts.add(message);
                                             assertTrue(message.contains("con_be"));
@@ -129,7 +130,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
                                   final byte[] converted = Files.readAllBytes(dbf);
                                   assertTrue(
                                       validate(
-                                          properties(folder, "", "con_be"),
+                                          properties(folder, "con_be"),
                                           message -> fail("Unexpected second prompt")));
                                   assertArrayEquals(converted, Files.readAllBytes(dbf));
                                   assertFalse(Files.exists(folder.resolve("con_be.dbf.1.bak")));
@@ -155,7 +156,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
                           Integer.parseInt(spec[1]),
                           Integer.parseInt(spec[2]),
                           text ? spec[3] : Double.valueOf(spec[3]));
-                      assertTrue(validate(properties("", "links"), message -> true));
+                      assertTrue(validate(properties("links"), message -> true));
                       try (DBFReader reader =
                           DbfFiles.reader(directory.resolve("links.dbf"), null)) {
                         assertEquals('N', reader.getField(8).getType());
@@ -182,7 +183,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
                       final List<String> errors = new ArrayList<>();
                       assertFalse(
                           ProjectFilesTools.isValidProject(
-                              properties("", "links"),
+                              properties("links"),
                               errors::add,
                               message -> fail("Cannot offer a lossy conversion")));
                       assertEquals(1, errors.size());
@@ -200,7 +201,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     markDeleted(directory.resolve("links.dbf"), 0);
     assertFalse(
         ProjectFilesTools.isValidProject(
-            properties("", "links"),
+            properties("links"),
             message -> {},
             message -> fail("Deleted rows must also fit without loss")));
     assertEquals('*', deletionFlag(directory.resolve("links.dbf"), 0));
@@ -232,7 +233,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     final List<String> prompts = new ArrayList<>();
     assertTrue(
         validate(
-            properties("nodes", "first second"),
+            properties("first second"),
             message -> {
               prompts.add(message);
               return true;
@@ -257,7 +258,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     final List<String> prompts = new ArrayList<>();
     assertFalse(
         validate(
-            properties("", "links"),
+            properties("links"),
             message -> {
               prompts.add(message);
               return false;
@@ -277,7 +278,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     Files.writeString(directory.resolve("links.dbf.1.bak"), "another backup");
     assertTrue(
         validate(
-            properties("", "links"),
+            properties("links"),
             message -> {
               assertTrue(message.contains("links.dbf.2.bak"));
               return true;
@@ -294,7 +295,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     final List<String> errors = new ArrayList<>();
     assertFalse(
         ProjectFilesTools.isValidProject(
-            properties("", "links"),
+            properties("links"),
             errors::add,
             message -> {
               write(
@@ -305,7 +306,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     assertEquals(1, errors.size());
     assertEquals("created elsewhere", Files.readString(directory.resolve("links.dbf.bak")));
     assertArrayEquals(original, Files.readAllBytes(directory.resolve("links.dbf")));
-    assertTrue(validate(properties("", "links"), message -> true));
+    assertTrue(validate(properties("links"), message -> true));
     assertArrayEquals(original, Files.readAllBytes(directory.resolve("links.dbf.1.bak")));
   }
 
@@ -317,7 +318,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     final List<String> errors = new ArrayList<>();
     assertFalse(
         ProjectFilesTools.isValidProject(
-            properties("", "links"),
+            properties("links"),
             errors::add,
             message -> {
               write(directory.resolve("links.dbf"), changed);
@@ -336,7 +337,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     final List<String> errors = new ArrayList<>();
     assertFalse(
         ProjectFilesTools.isValidProject(
-            properties("", "links"),
+            properties("links"),
             errors::add,
             message -> {
               try {
@@ -350,7 +351,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     assertArrayEquals(original, Files.readAllBytes(directory.resolve("links.dbf")));
     assertArrayEquals(original, Files.readAllBytes(directory.resolve("links.dbf.bak")));
     assertFalse(Files.exists(directory.resolve(".links.nodus-save")));
-    assertTrue(validate(properties("", "links"), message -> true));
+    assertTrue(validate(properties("links"), message -> true));
   }
 
   @Test
@@ -362,7 +363,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
     final byte[] truncated = Files.readAllBytes(dbf);
     assertFalse(
         ProjectFilesTools.isValidProject(
-            properties("", "links"),
+            properties("links"),
             message -> {},
             message -> fail("Cannot convert a truncated file")));
     assertArrayEquals(truncated, Files.readAllBytes(dbf));
@@ -370,6 +371,7 @@ class DbfSchemaConversionTest implements ShapeConstants {
   }
 
   private void malformedSpeed(char type, int width, int decimals, Object value) throws Exception {
+    ProjectFilesFixture.writeLayer(directory, "nodes", true, 1, 2);
     ProjectFilesFixture.writeLayer(directory, "links", false, 1);
     final DBFField[] fields = ProjectFilesFixture.fields(false, false);
     fields[8] = new DBFField("speed", type, width, decimals);
@@ -379,14 +381,14 @@ class DbfSchemaConversionTest implements ShapeConstants {
         directory, "links", fields, StandardCharsets.UTF_8, List.<Object[]>of(row));
   }
 
-  private Properties properties(String nodes, String links) {
-    return properties(directory, nodes, links);
+  private Properties properties(String links) {
+    return properties(directory, links);
   }
 
-  private static Properties properties(Path folder, String nodes, String links) {
+  private static Properties properties(Path folder, String links) {
     final Properties properties = new Properties();
     properties.setProperty(NodusC.PROP_PROJECT_DOTPATH, folder.toString());
-    properties.setProperty(NodusC.PROP_NETWORK_NODES, nodes);
+    properties.setProperty(NodusC.PROP_NETWORK_NODES, "nodes");
     properties.setProperty(NodusC.PROP_NETWORK_LINKS, links);
     return properties;
   }
