@@ -1584,7 +1584,8 @@ public class NodusProject implements ShapeConstants {
 
   /** Validates layer files before allocating the project database and layer objects. */
   boolean validateProjectFiles(Properties properties) {
-    return ProjectFilesTools.isValidProject(properties);
+    return ProjectFilesTools.isValidProject(
+        properties, nodusMapPanel, this::showProjectOpenErrorDialog);
   }
 
   /** Loads node layers one by one without relying on a nested event loop. */
@@ -2177,12 +2178,12 @@ public class NodusProject implements ShapeConstants {
     }
 
     if (projectProperties == null) { // File doesn't exist
-      // Create a minimal empty project
+      // Offer a template that can be completed with the required layers.
       int answer =
           JOptionPane.showConfirmDialog(
               nodusMapPanel,
               i18n.get(
-                  NodusProject.class, "Create_new_empty_project?", "Create new empty project?"),
+                  NodusProject.class, "Create_new_empty_project?", "Create a project template?"),
               i18n.get(NodusProject.class, "Project_doesnt_exist", "Project doesn't exist"),
               JOptionPane.YES_NO_OPTION);
 
@@ -2220,6 +2221,10 @@ public class NodusProject implements ShapeConstants {
     } catch (IOException ex) {
       // Nothing to do. The .nodus.local is not mandatory.
     }
+
+    // The .nodus file defines the network. A stale .local file must not supply layer lists.
+    localProperties.remove(NodusC.PROP_NETWORK_NODES);
+    localProperties.remove(NodusC.PROP_NETWORK_LINKS);
 
     // Merge the properties
     Enumeration<Object> keys = projectProperties.keys();

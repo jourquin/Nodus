@@ -35,6 +35,7 @@ import edu.uclouvain.core.nodus.database.dbf.DBFField;
 import edu.uclouvain.core.nodus.database.dbf.DBFReader;
 import edu.uclouvain.core.nodus.database.dbf.DBFWriter;
 import edu.uclouvain.core.nodus.database.dbf.DbfFiles;
+import java.awt.Component;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -42,6 +43,7 @@ import java.io.FileOutputStream;
 import java.io.FilenameFilter;
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedList;
@@ -437,7 +439,7 @@ public class ProjectFilesTools implements ShapeConstants {
         }
         return validateDbf(layerName, fields, layerType);
       }
-    } catch (IOException | DBFException error) {
+    } catch (IOException | DBFException | InvalidPathException error) {
       return new Validation(error.toString(), false);
     }
   }
@@ -446,16 +448,32 @@ public class ProjectFilesTools implements ShapeConstants {
    * Validates project network layers and upgrades the supported pre-ENABLED link schema.
    *
    * @param nodusProjectProperties project properties
-   * @return true when every layer is valid
+   * @return true when each required property lists at least one layer and every layer is valid
    */
   public static boolean isValidProject(Properties nodusProjectProperties) {
     return isValidProject(
         nodusProjectProperties,
+        (Component) null,
         message ->
-            JOptionPane.showMessageDialog(null, message, NodusC.APPNAME, JOptionPane.ERROR_MESSAGE),
+            JOptionPane.showMessageDialog(null, message, NodusC.APPNAME, JOptionPane.ERROR_MESSAGE));
+  }
+
+  /**
+   * Validates project network layers using the caller's error presentation and a conversion dialog.
+   *
+   * @param properties project properties
+   * @param parent parent of the conversion dialog, if needed
+   * @param reportError receives the validation error
+   * @return true when each required property lists at least one layer and every layer is valid
+   */
+  public static boolean isValidProject(
+      Properties properties, Component parent, Consumer<String> reportError) {
+    return isValidProject(
+        properties,
+        reportError,
         message ->
             JOptionPane.showConfirmDialog(
-                    null,
+                    parent,
                     message,
                     "Convert layer DBF",
                     JOptionPane.YES_NO_OPTION,
@@ -476,12 +494,26 @@ public class ProjectFilesTools implements ShapeConstants {
       reportError.accept("Missing project directory");
       return false;
     }
+    List<String> missingProperties = new ArrayList<>();
+    for (String property : List.of(NodusC.PROP_NETWORK_NODES, NodusC.PROP_NETWORK_LINKS)) {
+      if (!new StringTokenizer(properties.getProperty(property, "")).hasMoreTokens()) {
+        missingProperties.add(property);
+      }
+    }
+    if (!missingProperties.isEmpty()) {
+      reportError.accept(
+          "In the .nodus project file, specify at least one layer for "
+              + String.join(" and ", missingProperties)
+              + ".");
+      return false;
+    }
     for (int type : new int[] {SHAPE_TYPE_POINT, SHAPE_TYPE_POLYLINE}) {
       String property =
           type == SHAPE_TYPE_POINT ? NodusC.PROP_NETWORK_NODES : NodusC.PROP_NETWORK_LINKS;
       StringTokenizer names = new StringTokenizer(properties.getProperty(property, ""));
       while (names.hasMoreTokens()) {
         String name = names.nextToken();
+        String context = property + " (layer '" + name + "'). ";
         String charset =
             properties.getProperty(name + ".dbfCharset", properties.getProperty("dbfCharset", ""));
         Validation validation = validateLayer(path, name, type, charset);
@@ -506,7 +538,7 @@ public class ProjectFilesTools implements ShapeConstants {
             conversion.commit();
             validation = validateLayer(path, name, type, charset);
           } catch (IOException | DBFException error) {
-            reportError.accept(name + ": cannot convert DBF: " + error.getMessage());
+            reportError.accept(context + "DBF conversion failed. " + error.getMessage());
             return false;
           }
         } else if (validation.error == null && validation.legacy) {
@@ -519,7 +551,7 @@ public class ProjectFilesTools implements ShapeConstants {
         }
         if (validation.error != null || validation.legacy) {
           reportError.accept(
-              validation.error == null ? "Cannot upgrade " + name : validation.error);
+              context + (validation.error == null ? "Cannot upgrade DBF" : validation.error));
           return false;
         }
       }

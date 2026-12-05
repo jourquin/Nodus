@@ -8,7 +8,7 @@ controlled by the GUI.
 | Key or key family | File / lookup | Value or default | Purpose |
 | --- | --- | --- | --- |
 | `dbfCharset`, `<table>.dbfCharset` | Project/local | Java charset name; absent means CPG → DBF code page → UTF-8 | Explicit DBF encoding overrides shared by imports, network layers and exports. See [DBF encoding](dbf-encoding.md). |
-| `import.tables` | Project file | Space-separated table names; absent means no extra tables | Extra DBF tables imported when opening the project. The reader accepts legacy `importTables` when this key is absent. |
+| `import.tables` | Project file | Space-separated table names; absent means no extra tables | On project open, Nodus imports a listed DBF only if its table is missing from the project database. The reader accepts legacy `importTables` when this key is absent. |
 | `openmap.layers` | Project file | Companion `.openmap` filename stem; absent means no additional map file | For example, `openmap.layers=demo` loads `demo.openmap` from the project directory. In the project file this is not a list of layer markers. |
 | `color.mode.<id>` | Project file | Named color or color string; default is the built-in palette | Override mode colors in statistics pie charts. The reader loops through IDs 0–99. Invalid colors fall back to the existing color. |
 | `<layer-table>.variableName` | Project/local | Cost-function variable identifier; default is the layer table name | Rename the layer-membership variable exposed to cost expressions; its value is zero or one depending on membership in the layer. |

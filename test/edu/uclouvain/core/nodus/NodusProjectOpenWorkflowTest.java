@@ -273,6 +273,61 @@ public class NodusProjectOpenWorkflowTest {
         .map(hsql -> DynamicTest.dynamicTest(hsql ? "HSQLDB" : "H2", () -> checkReopen(hsql)));
   }
 
+  @TestFactory
+  Stream<DynamicTest> additionalDbfsAreImportedOnlyWhenTheirTablesAreMissing() {
+    return Stream.of(false, true)
+        .map(
+            hsql ->
+                DynamicTest.dynamicTest(
+                    hsql ? "HSQLDB / import.tables" : "H2 / importTables",
+                    () -> checkAdditionalTableReopen(hsql)));
+  }
+
+  private void checkAdditionalTableReopen(boolean hsql) throws Exception {
+    try (Fixture fixture = new Fixture(hsql)) {
+      Files.writeString(
+          directory.resolve("project.nodus"),
+          (hsql ? NodusC.PROP_IMPORT_TABLES : "importTables") + "=keep_od restore_od\n",
+          StandardOpenOption.APPEND);
+      DBFField[] fields = {new DBFField("DEMAND", 'N', 8, 0)};
+      for (String table : List.of("keep_od", "restore_od")) {
+        ProjectFilesFixture.writeDbf(
+            directory, table, fields, StandardCharsets.UTF_8, List.<Object[]>of(new Object[] {10}));
+      }
+
+      fixture.open();
+      Connection connection = fixture.project.getMainJDBCConnection();
+      try (Statement statement = connection.createStatement()) {
+        assertDemand(statement, "keep_od", 10);
+        assertDemand(statement, "restore_od", 10);
+        statement.executeUpdate("UPDATE keep_od SET demand=20");
+        statement.executeUpdate("DROP TABLE restore_od");
+      }
+      connection.commit();
+      fixture.closeProject();
+
+      for (String table : List.of("keep_od", "restore_od")) {
+        ProjectFilesFixture.writeDbf(
+            directory, table, fields, StandardCharsets.UTF_8, List.<Object[]>of(new Object[] {30}));
+      }
+
+      fixture.open();
+      try (Statement statement = fixture.project.getMainJDBCConnection().createStatement()) {
+        assertDemand(statement, "keep_od", 20);
+        assertDemand(statement, "restore_od", 30);
+      }
+    }
+  }
+
+  private static void assertDemand(Statement statement, String table, int expected)
+      throws Exception {
+    try (ResultSet rows = statement.executeQuery("SELECT demand FROM " + table)) {
+      assertTrue(rows.next());
+      assertEquals(expected, rows.getInt(1));
+      assertFalse(rows.next());
+    }
+  }
+
   private void checkReopen(boolean hsql) throws Exception {
     try (Fixture fixture = new Fixture(hsql)) {
       fixture.open();
@@ -501,6 +556,72 @@ public class NodusProjectOpenWorkflowTest {
   }
 
   @TestFactory
+  Stream<DynamicTest> invalidNetworkLayerListsReportTheProblemAndLeaveNoProjectOpen() {
+    return Stream.of(
+        DynamicTest.dynamicTest(
+            "missing node property despite a local copy",
+            () -> checkInvalidLayerList(NodusC.PROP_NETWORK_NODES, null, null)),
+        DynamicTest.dynamicTest(
+            "blank link property",
+            () -> checkInvalidLayerList(NodusC.PROP_NETWORK_LINKS, " \t", null)),
+        DynamicTest.dynamicTest(
+            "missing layer files",
+            () -> checkInvalidLayerList(NodusC.PROP_NETWORK_LINKS, "missing_links", "missing_links")),
+        DynamicTest.dynamicTest(
+            "node property names a polyline",
+            () -> checkInvalidLayerList(NodusC.PROP_NETWORK_NODES, "links", "links.shp")));
+  }
+
+  private void checkInvalidLayerList(String key, String value, String expectedLayer)
+      throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      Path file = directory.resolve("project.nodus");
+      Properties valid = new Properties();
+      try (InputStream input = Files.newInputStream(file)) {
+        valid.load(input);
+      }
+
+      Properties invalid = new Properties();
+      invalid.putAll(valid);
+      invalid.setProperty(NodusC.PROP_JDBC_URL, "jdbc:h2:" + directory.resolve("rejected"));
+      if (value == null) {
+        invalid.remove(key);
+        Properties local = new Properties();
+        local.setProperty(key, valid.getProperty(key));
+        store(directory.resolve("project.nodus.local"), local);
+      } else {
+        invalid.setProperty(key, value);
+      }
+      store(file, invalid);
+
+      fixture.panel.setPanelField("nodusProject", fixture.project);
+      fixture.panel.finished = new CountDownLatch(1);
+      SwingUtilities.invokeAndWait(() -> fixture.panel.openProject(file.toString()));
+      assertTrue(fixture.panel.finished.await(10, TimeUnit.SECONDS));
+
+      assertEquals(1, fixture.project.validationDialogs.size());
+      String message = fixture.project.validationDialogs.get(0);
+      assertTrue(message.contains(key), message);
+      if (expectedLayer == null) {
+        assertTrue(message.contains("specify at least one layer"), message);
+      } else {
+        assertTrue(message.contains(expectedLayer), message);
+      }
+      assertFalse(fixture.project.isOpen());
+      assertNull(fixture.project.getNodeLayers());
+      assertNull(fixture.project.getLinkLayers());
+      assertFalse(Files.exists(directory.resolve("rejected.mv.db")));
+      assertFalse(fixture.panel.busy);
+      assertFalse(fixture.panel.fileMenuBusy);
+      assertDefaultMap(fixture.panel);
+      assertLockReleased();
+
+      store(file, valid);
+      fixture.open();
+    }
+  }
+
+  @TestFactory
   Stream<DynamicTest> rejectedLayerFormatsRestoreTheDefaultMapAndAllowRetry() {
     return Stream.of(false, true)
         .map(
@@ -671,6 +792,7 @@ public class NodusProjectOpenWorkflowTest {
 
   private static final class OpeningProject extends NodusProject {
     final List<Throwable> errors = new ArrayList<>();
+    final List<String> validationDialogs = new ArrayList<>();
     Connection failedConnection;
     boolean headlessFileValidation;
 
@@ -699,6 +821,12 @@ public class NodusProjectOpenWorkflowTest {
     @Override
     ServiceHandler createServiceHandler() {
       return new ServiceHandler(this, false);
+    }
+
+    @Override
+    void showProjectOpenErrorDialog(String message) {
+      assertTrue(SwingUtilities.isEventDispatchThread());
+      validationDialogs.add(message);
     }
 
     @Override

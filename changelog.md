@@ -619,3 +619,8 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Improved label display, with automatic refresh when the database is updated.
 - Improve some SQL queries to ensure compatibility with all DBMS's
 - Save the label's "Declutter names" status
+
+## v9.1 - BuildXXXXXXX
+- Improved validity test of the content of a project file before opening 
+
+

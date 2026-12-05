@@ -277,9 +277,12 @@ class ProjectFilesToolsTest implements ShapeConstants {
     assertTrue(ProjectFilesTools.isValidProject(properties, message -> fail(message)));
   }
 
-  private Properties properties(boolean point, String name) {
+  private Properties properties(boolean point, String name) throws Exception {
     Properties properties = new Properties();
     properties.setProperty(NodusC.PROP_PROJECT_DOTPATH, directory.toString());
+    String otherLayer = point ? "valid_links" : "valid_nodes";
+    ProjectFilesFixture.writeLayer(directory, otherLayer, !point);
+    properties.setProperty(point ? NodusC.PROP_NETWORK_LINKS : NodusC.PROP_NETWORK_NODES, otherLayer);
     properties.setProperty(point ? NodusC.PROP_NETWORK_NODES : NodusC.PROP_NETWORK_LINKS, name);
     return properties;
   }
