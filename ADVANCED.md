@@ -132,7 +132,11 @@ canceled runs save a partial audit, excluding subsequent failure cleanup.
 ## Local database servers and external JDBC connections
 
 When no `jdbc.url` is specified in the `.nodus` file, Nodus manages the selected
-built-in database. HSQLDB and H2 listen only on `127.0.0.1`, so R, Python,
+built-in database. Set `embedded_db=H2` or `embedded_db=HSQLDB` in that file to
+override the saved project setting and the global preference. Names are case-insensitive,
+and the numeric values `5` (H2) and `2` (HSQLDB) are still accepted.
+
+HSQLDB and H2 listen only on `127.0.0.1`, so R, Python,
 and other JDBC clients on the same computer can connect while the project is open.
 They are not accessible from another computer. The default ports are 9001 for
 HSQLDB and 9092 for H2; override them with `hsqldbserverport` or

@@ -8,6 +8,8 @@ install_dir=$PWD
 mime_file=uclouvain-nodus.xml
 desktop_file=uclouvain-nodus.desktop
 mime_type=application/x-nodus-project
+mime_icon=${mime_type%/*}-${mime_type#*/}
+mime_icon_size=128 # Dimensions of the bundled nodus.png.
 
 if ! command -v xdg-mime >/dev/null || ! command -v xdg-desktop-menu >/dev/null; then
     echo "Install xdg-utils to register Nodus project files." >&2
@@ -25,6 +27,9 @@ if [ "${1:-}" = --uninstall ]; then
     xdg-desktop-menu uninstall --mode user "$desktop_file"
     refresh_desktop_database
     xdg-mime uninstall --mode user "$mime_file"
+    if command -v xdg-icon-resource >/dev/null; then
+        xdg-icon-resource uninstall --mode user --context mimetypes --size "$mime_icon_size" "$mime_icon"
+    fi
     exit
 fi
 
@@ -48,4 +53,7 @@ xdg-desktop-menu install --mode user "$desktop_file"
 refresh_desktop_database
 if [ -z "$default_app" ]; then
     xdg-mime default "$desktop_file" "$mime_type"
+fi
+if command -v xdg-icon-resource >/dev/null; then
+    xdg-icon-resource install --mode user --context mimetypes --size "$mime_icon_size" nodus.png "$mime_icon"
 fi

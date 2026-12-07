@@ -101,6 +101,38 @@ public class NodusProjectOpenWorkflowTest {
   @TempDir Path directory;
 
   @Test
+  void embeddedDatabaseNamesOverrideSavedAndGlobalPreferences() throws Exception {
+    checkNamedEmbeddedDatabase(false, " h2 ");
+    checkNamedEmbeddedDatabase(true, " HsQlDb ");
+  }
+
+  private void checkNamedEmbeddedDatabase(boolean hsql, String name) throws Exception {
+    try (Fixture fixture = new Fixture(hsql)) {
+      Path file = directory.resolve("project.nodus");
+      Properties properties = new Properties();
+      try (InputStream input = Files.newInputStream(file)) {
+        properties.load(input);
+      }
+      String expectedDriver = properties.getProperty(NodusC.PROP_JDBC_DRIVER);
+      properties.remove(NodusC.PROP_JDBC_DRIVER);
+      properties.setProperty(NodusC.PROP_EMBEDDED_DB, name);
+      store(file, properties);
+
+      String otherEngine = Integer.toString(hsql ? JDBCUtils.DB_H2 : JDBCUtils.DB_HSQLDB);
+      fixture.panel.getNodusProperties().setProperty(NodusC.PROP_EMBEDDED_DB, otherEngine);
+      Properties local = new Properties();
+      local.setProperty(NodusC.PROP_EMBEDDED_DB, otherEngine);
+      store(directory.resolve("project.nodus.local"), local);
+
+      fixture.open();
+      assertEquals(expectedDriver, fixture.project.getLocalProperty(NodusC.PROP_JDBC_DRIVER));
+      assertEquals(
+          hsql ? JDBCUtils.DB_HSQLDB : JDBCUtils.DB_H2,
+          fixture.project.getLocalProperty(NodusC.PROP_EMBEDDED_DB, -1));
+    }
+  }
+
+  @Test
   void labelDeclutteringIsSavedAndRestoredWithTheProject() throws Exception {
     try (Fixture fixture = new Fixture(false)) {
       fixture.open();
@@ -566,7 +598,8 @@ public class NodusProjectOpenWorkflowTest {
             () -> checkInvalidLayerList(NodusC.PROP_NETWORK_LINKS, " \t", null)),
         DynamicTest.dynamicTest(
             "missing layer files",
-            () -> checkInvalidLayerList(NodusC.PROP_NETWORK_LINKS, "missing_links", "missing_links")),
+            () ->
+                checkInvalidLayerList(NodusC.PROP_NETWORK_LINKS, "missing_links", "missing_links")),
         DynamicTest.dynamicTest(
             "node property names a polyline",
             () -> checkInvalidLayerList(NodusC.PROP_NETWORK_NODES, "links", "links.shp")));

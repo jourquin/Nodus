@@ -2280,8 +2280,16 @@ public class NodusProject implements ShapeConstants {
     databaseLogger.setLevel(Level.WARNING);
     databaseLogger.setUseParentHandlers(false);
 
-    // Test if this project is already associated with a db
-    int defaultEmbeddedDbms = getLocalProperty(NodusC.PROP_EMBEDDED_DB, -1);
+    // The project can select an embedded database by name or by its legacy numeric ID.
+    String embeddedDbSetting = getLocalProperty(NodusC.PROP_EMBEDDED_DB, "").trim();
+    int defaultEmbeddedDbms;
+    if (embeddedDbSetting.equalsIgnoreCase("H2")) {
+      defaultEmbeddedDbms = JDBCUtils.DB_H2;
+    } else if (embeddedDbSetting.equalsIgnoreCase("HSQLDB")) {
+      defaultEmbeddedDbms = JDBCUtils.DB_HSQLDB;
+    } else {
+      defaultEmbeddedDbms = getLocalProperty(NodusC.PROP_EMBEDDED_DB, -1);
+    }
     if (defaultEmbeddedDbms == -1) {
       // Take system wide default embedded db
       String s =

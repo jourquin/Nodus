@@ -455,7 +455,8 @@ public class ProjectFilesTools implements ShapeConstants {
         nodusProjectProperties,
         (Component) null,
         message ->
-            JOptionPane.showMessageDialog(null, message, NodusC.APPNAME, JOptionPane.ERROR_MESSAGE));
+            JOptionPane.showMessageDialog(
+                null, message, NodusC.APPNAME, JOptionPane.ERROR_MESSAGE));
   }
 
   /**

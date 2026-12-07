@@ -77,6 +77,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>Nodus Project</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>nodus.icns</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -92,6 +94,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 			<string>be.uclouvain.nodus.project</string>
 			<key>UTTypeDescription</key>
 			<string>Nodus Project</string>
+			<key>UTTypeIconFile</key>
+			<string>nodus.icns</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
