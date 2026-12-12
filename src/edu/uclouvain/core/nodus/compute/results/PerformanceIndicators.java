@@ -420,11 +420,11 @@ public final class PerformanceIndicators {
   }
 
   /**
-   * Aggregates all paths, classes and departure times by mode/group/OD.
-   * Null quantities are zero; negative/nonfinite quantities and null/nonintegral OD keys are
-   * errors. Tables present on one side only are retained. RMSE uses the complete selected-mode grid
-   * over the union of OD/group keys. Share scores require positive totals on both sides and are
-   * reported with their coverage; unmapped assignment modes are explicitly excluded.
+   * Aggregates all paths, classes and departure times by mode/group/OD. Null quantities are zero;
+   * negative/nonfinite quantities and null/nonintegral OD keys are errors. Tables present on one
+   * side only are retained. RMSE uses the complete selected-mode grid over the union of OD/group
+   * keys. Share scores require positive totals on both sides and are reported with their coverage;
+   * unmapped assignment modes are explicitly excluded.
    *
    * @param connection project connection used to read reference and assignment tables
    * @param references selected network mode IDs mapped to observed OD table names
@@ -516,51 +516,51 @@ public final class PerformanceIndicators {
     if (paths) {
       keys.add(fields.get("ldmode"));
     }
-    String qty = fields.get("qty");
-    String sql =
-        "SELECT "
-            + String.join(",", keys)
-            + ", SUM(COALESCE("
-            + qty
-            + ",0)), MIN("
-            + qty
-            + ") FROM "
-            + quote(connection, table)
-            + " GROUP BY "
-            + String.join(",", keys);
+    keys.add(fields.get("qty"));
+    String sql = "SELECT " + String.join(",", keys) + " FROM " + quote(connection, table);
     checkCancelled(proceed);
-    try (Statement statement = connection.createStatement();
-        ResultSet result = statement.executeQuery(sql)) {
-      int checked = 0;
-      while (result.next()) {
-        if (checked++ % 256 == 0) {
-          checkCancelled(proceed);
-        }
-        int quantityColumn = keys.size() + 1;
-        double quantity = result.getDouble(quantityColumn);
-        double minimum = result.getDouble(quantityColumn + 1);
-        if (!Double.isFinite(quantity)
-            || !Double.isFinite(minimum)
-            || minimum < 0
-            || quantity < 0) {
-          throw new IllegalArgumentException("Negative or nonfinite quantity in " + table);
-        }
-        int target = column;
-        if (paths) {
-          int mode = integer(result, 4, table);
-          target = java.util.Arrays.binarySearch(modes, mode);
-          if (target < 0) {
-            report.omittedModes.merge(mode, quantity, Double::sum);
-            continue;
+    try (Statement statement = connection.createStatement()) {
+      // The OD cells already aggregate repeated paths in memory. Read in batches to avoid
+      // sorting the whole dataset on the server or buffering it in the JDBC driver.
+      statement.setFetchSize(8192);
+      try (ResultSet result = statement.executeQuery(sql)) {
+        int checked = 0;
+        while (result.next()) {
+          if (checked++ % 256 == 0) {
+            checkCancelled(proceed);
           }
+          double quantity = result.getDouble(keys.size());
+          if (!Double.isFinite(quantity) || quantity < 0) {
+            throw new IllegalArgumentException("Negative or nonfinite quantity in " + table);
+          }
+          int target = column;
+          if (paths) {
+            int mode = integer(result, 4, table);
+            target = java.util.Arrays.binarySearch(modes, mode);
+            if (target < 0) {
+              report.omittedModes.merge(mode, quantity, PerformanceIndicators::addQuantity);
+              continue;
+            }
+          }
+          Key key =
+              new Key(
+                  integer(result, 1, table),
+                  integral(result, 2, table),
+                  integral(result, 3, table));
+          Row row = cells.computeIfAbsent(key, ignored -> new Row(modes.length));
+          double[] quantities = paths ? row.assigned : row.observed;
+          quantities[target] = addQuantity(quantities[target], quantity);
         }
-        Key key =
-            new Key(
-                integer(result, 1, table), integral(result, 2, table), integral(result, 3, table));
-        Row row = cells.computeIfAbsent(key, ignored -> new Row(modes.length));
-        (paths ? row.assigned : row.observed)[target] += quantity;
       }
     }
+  }
+
+  private static double addQuantity(double current, double quantity) {
+    double total = current + quantity;
+    if (!Double.isFinite(total)) {
+      throw new IllegalArgumentException("Quantity totals exceed the numeric range");
+    }
+    return total;
   }
 
   private static int integer(ResultSet rows, int column, String table) throws SQLException {

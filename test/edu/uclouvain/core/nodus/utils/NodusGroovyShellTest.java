@@ -45,12 +45,15 @@ class NodusGroovyShellTest {
         file,
         "package example\nclass Tool { def panel; String label = 'café 東京' }\n"
             + "def tool = new Tool(panel: nodusMapPanel)\n"
+            + "assert nodusScriptFile == expectedScriptFile\n"
             + "assert tool.label == 'café 東京'\nreturn tool.panel\n");
     NodusGroovyShell shell = new NodusGroovyShell();
     Object panel = new Object();
     shell.setVariable("nodusMapPanel", panel);
+    shell.setVariable("expectedScriptFile", file.toAbsolutePath().normalize());
 
     assertSame(panel, shell.evaluate(file.toFile()));
+    assertFalse(shell.getContext().hasVariable(NodusGroovyShell.SCRIPT_FILE_VARIABLE));
     // In particular, Windows must be able to remove the source immediately after execution.
     Files.delete(file);
     assertFalse(Files.exists(file));
@@ -71,13 +74,15 @@ class NodusGroovyShellTest {
   void runtimeFailuresKeepSourceLineNumbersAndIdentifyTheLogicalFilename() throws Exception {
     Path file = directory.resolve("Broken.groovy");
     Files.writeString(file, "class Broken {}\nthrow new IllegalStateException('script failure')\n");
+    NodusGroovyShell shell = new NodusGroovyShell();
+    shell.setVariable(NodusGroovyShell.SCRIPT_FILE_VARIABLE, "previous value");
     IllegalStateException failure =
-        assertThrows(
-            IllegalStateException.class, () -> new NodusGroovyShell().evaluate(file.toFile()));
+        assertThrows(IllegalStateException.class, () -> shell.evaluate(file.toFile()));
 
     assertEquals("script failure", failure.getMessage());
     assertEquals("_Broken.groovy", failure.getStackTrace()[0].getFileName());
     assertEquals(2, failure.getStackTrace()[0].getLineNumber());
+    assertEquals("previous value", shell.getVariable(NodusGroovyShell.SCRIPT_FILE_VARIABLE));
     Files.delete(file);
   }
 

@@ -21,6 +21,8 @@
 
 package edu.uclouvain.core.nodus.compute.modalsplit;
 
+import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.assign.AssignmentParameters;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.io.IOException;
@@ -28,6 +30,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -107,8 +110,25 @@ public final class ModalParameterTable {
       return assignment
           .getCostFunctions(); // Existing projects retain their saved coefficient files.
     }
-    Connection connection = assignment.getNodusProject().getMainJDBCConnection();
+    NodusProject project = assignment.getNodusProject();
+    Connection main = project.getMainJDBCConnection();
     Properties values = new Properties();
+    try (Connection fresh = openFreshReader(project, main)) {
+      readParameters(fresh == null ? main : fresh, name, values);
+    } catch (Exception failure) {
+      throw new IllegalArgumentException(
+          "Cannot read modal-choice parameter table " + name, failure);
+    }
+    String storedMethod = values.getProperty(METHOD);
+    if (!method.equals(storedMethod)) {
+      throw new IllegalArgumentException(
+          "Parameter table " + name + " is for " + storedMethod + ", not " + method);
+    }
+    return values;
+  }
+
+  private static void readParameters(Connection connection, String name, Properties values)
+      throws SQLException {
     try (Statement statement = connection.createStatement();
         ResultSet rows =
             statement.executeQuery(
@@ -120,16 +140,29 @@ public final class ModalParameterTable {
           throw new IllegalArgumentException("Invalid or duplicate parameter key in " + name);
         }
       }
-    } catch (Exception failure) {
-      throw new IllegalArgumentException(
-          "Cannot read modal-choice parameter table " + name, failure);
     }
-    String storedMethod = values.getProperty(METHOD);
-    if (!method.equals(storedMethod)) {
-      throw new IllegalArgumentException(
-          "Parameter table " + name + " is for " + storedMethod + ", not " + method);
+  }
+
+  /**
+   * Reads the cost file's method using a current snapshot when the project transaction has fixed
+   * read visibility. Estimation saves its parameters in an independently committed transaction.
+   *
+   * @param project project supplying the database
+   * @param costFile selected cost-functions file
+   * @return the stored method name, or null if the file or table does not declare one
+   * @throws IOException if the selected cost file cannot be read
+   * @throws SQLException if the linked parameter table cannot be read
+   */
+  public static String methodForProjectCostFile(NodusProject project, Path costFile)
+      throws IOException, SQLException {
+    String table = linkedTable(costFile);
+    if (table == null) {
+      return null;
     }
-    return values;
+    Connection main = project.getMainJDBCConnection();
+    try (Connection fresh = openFreshReader(project, main)) {
+      return methodForTable(fresh == null ? main : fresh, table);
+    }
   }
 
   /**
@@ -146,14 +179,20 @@ public final class ModalParameterTable {
    */
   public static String methodForCostFile(Connection connection, Path costFile)
       throws IOException, SQLException {
+    String table = linkedTable(costFile);
+    return table == null ? null : methodForTable(connection, table);
+  }
+
+  private static String linkedTable(Path costFile) throws IOException {
     Properties costs = new Properties();
     try (InputStream input = Files.newInputStream(costFile)) {
       costs.load(input);
     }
     String table = costs.getProperty(POINTER);
-    if (table == null || table.isBlank()) {
-      return null;
-    }
+    return table == null || table.isBlank() ? null : table;
+  }
+
+  private static String methodForTable(Connection connection, String table) throws SQLException {
     try (PreparedStatement statement =
         connection.prepareStatement(
             "SELECT param_value FROM " + quoted(connection, table) + " WHERE param_key=?")) {
@@ -170,6 +209,50 @@ public final class ModalParameterTable {
         }
         return method;
       }
+    }
+  }
+
+  /** A repeatable snapshot can predate the committed parameter table or its newest rows. */
+  private static Connection openFreshReader(NodusProject project, Connection main)
+      throws SQLException {
+    if (main == null) {
+      throw new SQLException("No project database connection");
+    }
+    if (main.getAutoCommit()) {
+      return null;
+    }
+    int isolation = main.getTransactionIsolation();
+    return isolation == Connection.TRANSACTION_REPEATABLE_READ
+            || isolation == Connection.TRANSACTION_SERIALIZABLE
+        ? openIndependentConnection(project, main)
+        : null;
+  }
+
+  /** Opens a connection owned by the modal workflow, in the same database and schema. */
+  static Connection openIndependentConnection(NodusProject project, Connection main)
+      throws SQLException {
+    Connection separate =
+        DriverManager.getConnection(
+            project.getLocalProperty(NodusC.PROP_JDBC_URL, main.getMetaData().getURL()),
+            project.getLocalProperty(NodusC.PROP_JDBC_USERNAME, main.getMetaData().getUserName()),
+            project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD, ""));
+    try {
+      String catalog = main.getCatalog();
+      if (catalog != null && !catalog.equals(separate.getCatalog())) {
+        separate.setCatalog(catalog);
+      }
+      String schema = main.getSchema();
+      if (schema != null && !schema.equals(separate.getSchema())) {
+        separate.setSchema(schema);
+      }
+      return separate;
+    } catch (SQLException | RuntimeException failure) {
+      try {
+        separate.close();
+      } catch (SQLException closeFailure) {
+        failure.addSuppressed(closeFailure);
+      }
+      throw failure;
     }
   }
 

@@ -733,7 +733,7 @@ public class AssignmentDlg extends EscapeDialog {
         Path path =
             Path.of(project.getLocalProperty(NodusC.PROP_PROJECT_DOTPATH), selectedFile.toString());
         String method =
-            ModalParameterTable.methodForCostFile(project.getMainJDBCConnection(), path);
+            ModalParameterTable.methodForProjectCostFile(project, path);
         if (method != null) {
           linked = true;
           linkedMethod = getModalSplitPrettyName(method);

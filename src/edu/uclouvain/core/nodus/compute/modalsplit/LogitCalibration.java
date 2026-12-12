@@ -33,7 +33,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
@@ -328,7 +327,9 @@ public final class LogitCalibration implements AutoCloseable {
         for (String key : reportedKeys) {
           report.append(key).append('=').append(fitted.getProperty(key)).append('\n');
         }
-        try (Connection parameterConnection = openParameterConnection();
+        try (Connection parameterConnection =
+                ModalParameterTable.openIndependentConnection(
+                    parameters.getNodusProject(), connection);
             ModalMatrixMerge.Prepared merge =
                 mergedTable.isEmpty()
                     ? null
@@ -861,31 +862,6 @@ public final class LogitCalibration implements AutoCloseable {
     }
   }
 
-  /** Opens a connection owned solely by the parameter save and its commit. */
-  private Connection openParameterConnection() throws Exception {
-    var project = parameters.getNodusProject();
-    Connection separate =
-        DriverManager.getConnection(
-            project.getLocalProperty(NodusC.PROP_JDBC_URL, connection.getMetaData().getURL()),
-            project.getLocalProperty(
-                NodusC.PROP_JDBC_USERNAME, connection.getMetaData().getUserName()),
-            project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD, ""));
-    try {
-      String schema = connection.getSchema();
-      if (schema != null) {
-        separate.setSchema(schema);
-      }
-      return separate;
-    } catch (Exception failure) {
-      try {
-        separate.close();
-      } catch (Exception closeFailure) {
-        failure.addSuppressed(closeFailure);
-      }
-      throw failure;
-    }
-  }
-
   /** Coordinates the database commit with recoverable report and cost-file replacements. */
   static Properties saveTableOutputs(
       Connection parameterConnection,
@@ -1119,7 +1095,8 @@ public final class LogitCalibration implements AutoCloseable {
    * workflow.
    */
   private void createDemandTable() throws Exception {
-    scratchConnection = openParameterConnection();
+    scratchConnection =
+        ModalParameterTable.openIndependentConnection(parameters.getNodusProject(), connection);
     Connection writer = scratchConnection;
     temporaryTable = "nodus_mnl_" + UUID.randomUUID().toString().replace("-", "");
     String odClass = JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_CLASS);

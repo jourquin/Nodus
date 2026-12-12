@@ -26,6 +26,7 @@ import edu.uclouvain.core.nodus.swing.ScriptEditorWindowSupport;
 import edu.uclouvain.core.nodus.utils.NodusGroovyShell;
 import groovy.console.ui.HistoryRecord;
 import groovy.lang.Binding;
+import groovy.lang.GroovyShell;
 import groovy.lang.Tuple;
 import groovy.lang.Tuple2;
 import java.awt.Frame;
@@ -40,6 +41,7 @@ import java.io.File;
 import java.util.EventObject;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JTextPane;
@@ -135,8 +137,10 @@ public final class NativeGroovyConsole {
    * @return console retaining Nodus naming and the parent's output interceptors
    */
   public static groovy.console.ui.Console createConsole(groovy.console.ui.Console parent) {
-    Map<?, ?> variables = parent.getShell().getContext().getVariables();
-    Binding binding = new Binding(new HashMap<>(variables));
+    Map<?, ?> parentVariables = parent.getShell().getContext().getVariables();
+    Map<?, ?> variables = new HashMap<>(parentVariables);
+    variables.remove(NodusGroovyShell.SCRIPT_FILE_VARIABLE);
+    Binding binding = new Binding(variables);
     Window mainWindow =
         parent instanceof ScriptConsole ? ((ScriptConsole) parent).mainWindow : null;
     groovy.console.ui.Console child =
@@ -181,7 +185,8 @@ public final class NativeGroovyConsole {
      * Handles the native console's dynamic lookup of its private execution method on reruns.
      *
      * <p>Groovy's source runner still chooses how to execute the text. Its type is private to
-     * the upstream console, so call its public {@code run} method via Groovy.
+     * the upstream console, so call its public {@code run} method via Groovy. The current editor
+     * file supplies the physical source path even though the runner executes the editor text.
      *
      * @param selected whether the user requested only the selected text
      * @param sourceType Groovy's selected source runner
@@ -192,7 +197,15 @@ public final class NativeGroovyConsole {
     public Tuple2<Object, Long> doRun(boolean selected, Object sourceType, HistoryRecord record) {
       String source = record.getTextToRun(selected);
       long start = System.currentTimeMillis();
-      Object result = InvokerHelper.invokeMethod(sourceType, "run", new Object[] {source});
+      Supplier<Object> run =
+          () -> InvokerHelper.invokeMethod(sourceType, "run", new Object[] {source});
+      Object editorFile = getScriptFile();
+      File scriptFile = editorFile instanceof File ? (File) editorFile : null;
+      GroovyShell shell = getShell();
+      Object result =
+          shell instanceof NodusGroovyShell
+              ? ((NodusGroovyShell) shell).withScriptFile(scriptFile, run)
+              : run.get();
       return Tuple.tuple(result, System.currentTimeMillis() - start);
     }
 

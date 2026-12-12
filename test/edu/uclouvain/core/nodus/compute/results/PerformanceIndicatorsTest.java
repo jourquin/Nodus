@@ -338,14 +338,15 @@ class PerformanceIndicatorsTest {
     execute(
         connection,
         "CREATE TABLE assignment_header (grp INT,org INT,dst INT,ldmode INT,qty DOUBLE)");
+    // Reference fragments and paths for the same key can arrive in any order.
     execute(
         connection,
-        "INSERT INTO road VALUES (0,1,2,20),(0,1,2,40),(0,1,2,NULL),(0,3,4,20),(1,5,6,30)");
+        "INSERT INTO road VALUES (0,1,2,20),(0,3,4,20),(0,1,2,NULL),(1,5,6,30),(0,1,2,40)");
     execute(connection, "INSERT INTO rail VALUES (0,1,2,40),(0,3,4,80),(1,5,6,70)");
     execute(
         connection,
-        "INSERT INTO assignment_header VALUES (0,1,2,1,30),(0,1,2,1,20),"
-            + "(0,1,2,2,50),(0,3,4,1,15),(0,3,4,1,25),(0,3,4,2,60),(1,5,6,1,30),(1,5,6,2,70)");
+        "INSERT INTO assignment_header VALUES (0,1,2,1,30),(0,3,4,1,15),"
+            + "(0,1,2,2,50),(0,1,2,1,20),(1,5,6,1,30),(0,3,4,2,60),(0,3,4,1,25),(1,5,6,2,70)");
     return connection;
   }
 

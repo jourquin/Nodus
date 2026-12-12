@@ -24,6 +24,7 @@ import groovy.lang.GroovyShell;
 import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
+import java.util.function.Supplier;
 import org.codehaus.groovy.control.CompilerConfiguration;
 import org.codehaus.groovy.runtime.ResourceGroovyMethods;
 
@@ -55,11 +56,15 @@ import org.codehaus.groovy.runtime.ResourceGroovyMethods;
  * numbers are unchanged because the script text is not rewritten.
  *
  * <p>Variables are supplied through the normal Groovy {@link Binding}, for example using {@link
- * #setVariable(String, Object)} to expose {@code nodusMapPanel}. This shell does not inject Nodus
- * objects itself. Execution is synchronous on the calling thread; background execution,
+ * #setVariable(String, Object)} to expose {@code nodusMapPanel}. During a file-backed execution,
+ * {@code nodusScriptFile} contains the absolute source {@link java.nio.file.Path} independently of
+ * the logical filename. Execution is synchronous on the calling thread; background execution,
  * cancellation, window handling and displaying return values are responsibilities of its callers.
  */
 public final class NodusGroovyShell extends GroovyShell {
+  /** Binding variable for the physical source file during a script run. */
+  public static final String SCRIPT_FILE_VARIABLE = "nodusScriptFile";
+
   /** Source encoding captured from the compiler configuration when this shell is constructed. */
   private final String sourceEncoding;
 
@@ -108,7 +113,35 @@ public final class NodusGroovyShell extends GroovyShell {
   public Object evaluate(File file) throws IOException {
     // Use the same reader and configured encoding as Groovy's file-based evaluation.
     try (Reader reader = ResourceGroovyMethods.newReader(file, sourceEncoding)) {
-      return super.evaluate(reader, "_" + file.getName());
+      return withScriptFile(file, () -> super.evaluate(reader, "_" + file.getName()));
+    }
+  }
+
+  /**
+   * Exposes a physical source path while the caller runs a script, then restores the binding.
+   *
+   * @param file physical source for the script, or {@code null} for unsaved editor text
+   * @param action synchronous script execution
+   * @param <T> script result type
+   * @return the script result
+   */
+  public <T> T withScriptFile(File file, Supplier<T> action) {
+    Binding binding = getContext();
+    boolean hadValue = binding.hasVariable(SCRIPT_FILE_VARIABLE);
+    Object previous = hadValue ? binding.getVariable(SCRIPT_FILE_VARIABLE) : null;
+    if (file == null) {
+      binding.removeVariable(SCRIPT_FILE_VARIABLE);
+    } else {
+      binding.setVariable(SCRIPT_FILE_VARIABLE, file.toPath().toAbsolutePath().normalize());
+    }
+    try {
+      return action.get();
+    } finally {
+      if (hadValue) {
+        binding.setVariable(SCRIPT_FILE_VARIABLE, previous);
+      } else {
+        binding.removeVariable(SCRIPT_FILE_VARIABLE);
+      }
     }
   }
 

@@ -113,7 +113,7 @@ public class NodusProjectOpenWorkflowTest {
       try (InputStream input = Files.newInputStream(file)) {
         properties.load(input);
       }
-      String expectedDriver = properties.getProperty(NodusC.PROP_JDBC_DRIVER);
+      final String expectedDriver = properties.getProperty(NodusC.PROP_JDBC_DRIVER);
       properties.remove(NodusC.PROP_JDBC_DRIVER);
       properties.setProperty(NodusC.PROP_EMBEDDED_DB, name);
       store(file, properties);

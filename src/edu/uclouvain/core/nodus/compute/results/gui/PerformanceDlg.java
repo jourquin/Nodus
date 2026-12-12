@@ -30,6 +30,7 @@ import edu.uclouvain.core.nodus.compute.results.PerformanceIndicators.Report;
 import edu.uclouvain.core.nodus.helpbrowser.HelpBrowser;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Cursor;
@@ -69,6 +70,12 @@ public final class PerformanceDlg extends EscapeDialog {
   private final LogitCalibrationPanel observations;
   /** Selector of available assignment path-header tables. */
   private final JComboBox<String> pathHeaders = new JComboBox<>();
+  /** Keeps the selected table visible while the selector is unavailable. */
+  private final JLabel activePathHeader = new JLabel();
+  /** Switches between the table selector and the active table name. */
+  private final CardLayout pathHeaderCards = new CardLayout();
+  /** Holds both header controls in the same position in the dialog. */
+  private final JPanel pathHeaderValue = new JPanel(pathHeaderCards);
   /** Checkboxes choosing the report sections to display. */
   private final Map<Indicator, JCheckBox> indicators = new EnumMap<>(Indicator.class);
   /** Opens the saved report in the system browser after successful computation. */
@@ -129,7 +136,9 @@ public final class PerformanceDlg extends EscapeDialog {
     JLabel pathLabel = new JLabel(text("PathHeader", "Assignment path-header table:"));
     pathLabel.setLabelFor(pathHeaders);
     source.add(pathLabel, BorderLayout.WEST);
-    source.add(pathHeaders, BorderLayout.CENTER);
+    pathHeaderValue.add(pathHeaders, "selector");
+    pathHeaderValue.add(activePathHeader, "active");
+    source.add(pathHeaderValue, BorderLayout.CENTER);
     inputs.add(source, BorderLayout.NORTH);
     inputs.add(observations, BorderLayout.CENTER);
     JPanel selection = new JPanel(new GridLayout(0, 2, 12, 4));
@@ -291,6 +300,10 @@ public final class PerformanceDlg extends EscapeDialog {
     closeRequested = false;
     mapPanel.getAssignmentMenuItem().setEnabled(false);
     enable(inputs, false);
+    activePathHeader.setText(header);
+    activePathHeader.setToolTipText(header);
+    activePathHeader.setEnabled(true);
+    pathHeaderCards.show(pathHeaderValue, "active");
     displayReport.setEnabled(false);
     compute.setEnabled(false);
     close.setText(text("Cancel", "Cancel"));
@@ -350,6 +363,7 @@ public final class PerformanceDlg extends EscapeDialog {
               setBusyCursor(false);
               worker = null;
               enable(inputs, true);
+              pathHeaderCards.show(pathHeaderValue, "selector");
               displayReport.setEnabled(true);
               compute.setEnabled(pathHeaders.getSelectedItem() != null);
               close.setText(text("Close", "Close"));

@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import edu.uclouvain.core.nodus.mappanel.NativeGroovyConsole;
+import edu.uclouvain.core.nodus.utils.NodusGroovyShell;
 import groovy.console.ui.Console;
 import groovy.console.ui.HistoryRecord;
 import groovy.console.ui.SystemOutputInterceptor;
@@ -40,6 +41,7 @@ import java.awt.event.FocusListener;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.io.File;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.AbstractAction;
@@ -48,12 +50,15 @@ import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
 import org.codehaus.groovy.runtime.InvokerHelper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class NativeGroovyConsoleTest {
   @Test
-  void dynamicRunLookupExecutesGroovysOwnSourceRunner() throws Exception {
+  void dynamicRunLookupExecutesGroovysOwnSourceRunner(@TempDir Path directory) throws Exception {
     Console console = NativeGroovyConsole.createConsole();
-    console.setScriptFile(new File("Tool.groovy"));
+    Path scriptFile = directory.resolve("scripts with spaces").resolve("Tool.groovy");
+    console.setScriptFile(scriptFile.toFile());
+    console.setVariable("expectedScriptFile", scriptFile.toAbsolutePath().normalize());
     console.setVariable("count", 0);
     // Exercise the lookup used when the closure dispatches against Nodus's subclass.
     var constructor =
@@ -62,7 +67,7 @@ class NativeGroovyConsoleTest {
     constructor.setAccessible(true);
     Object sourceType = constructor.newInstance(console);
     HistoryRecord record = new HistoryRecord();
-    String script = "class Tool {}\ncount += 1";
+    String script = "class Tool {}\nassert nodusScriptFile == expectedScriptFile\ncount += 1";
     record.setAllText(script + "\ncount += 10");
     record.setSelectionStart(0);
     record.setSelectionEnd(script.length());
@@ -71,10 +76,19 @@ class NativeGroovyConsoleTest {
         (Tuple2<?, ?>)
             InvokerHelper.invokeMethod(console, "doRun", new Object[] {true, sourceType, record});
     assertEquals(1, selected.getV1());
+    assertFalse(console.getShell().getContext().hasVariable(NodusGroovyShell.SCRIPT_FILE_VARIABLE));
     var whole =
         (Tuple2<?, ?>)
             InvokerHelper.invokeMethod(console, "doRun", new Object[] {false, sourceType, record});
     assertEquals(12, whole.getV1());
+    assertFalse(console.getShell().getContext().hasVariable(NodusGroovyShell.SCRIPT_FILE_VARIABLE));
+
+    console.setScriptFile(null);
+    record.setAllText("assert !binding.hasVariable('nodusScriptFile')\ncount");
+    var unsaved =
+        (Tuple2<?, ?>)
+            InvokerHelper.invokeMethod(console, "doRun", new Object[] {false, sourceType, record});
+    assertEquals(12, unsaved.getV1());
   }
 
   @Test

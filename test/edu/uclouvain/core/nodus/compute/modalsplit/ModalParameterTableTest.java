@@ -106,6 +106,54 @@ class ModalParameterTableTest {
   }
 
   @Test
+  @ResourceLock("JDBCUtils")
+  void assignmentReadsCurrentParametersWithoutEndingProjectTransaction() throws Exception {
+    Path costs = Files.writeString(
+        directory.resolve("calibrated.costs"), "@paramTable=calibrated_params\n");
+    try (AssignmentTestProject project = new AssignmentTestProject(directory);
+        Connection writer = DriverManager.getConnection(
+            project.getLocalProperty(NodusC.PROP_JDBC_URL), "sa", "")) {
+      Connection main = project.getMainJDBCConnection();
+      main.commit();
+      main.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+      try (Statement statement = writer.createStatement()) {
+        statement.executeUpdate("CREATE TABLE pending (id INT)");
+      }
+      Properties old = new Properties();
+      old.setProperty(ModalParameterTable.METHOD, "MNL");
+      ModalParameterTable.save(writer, "calibrated_params", old);
+      assertEquals("MNL", ModalParameterTable.methodForCostFile(main, costs));
+      try (Statement statement = main.createStatement()) {
+        statement.executeUpdate("INSERT INTO pending VALUES (1)");
+      }
+
+      Properties fitted = new Properties();
+      fitted.setProperty(ModalParameterTable.METHOD, "MNP");
+      fitted.setProperty("beta.0", "-2.5");
+      ModalParameterTable.save(writer, "calibrated_params", fitted);
+      assertEquals("MNL", ModalParameterTable.methodForCostFile(main, costs));
+      assertEquals("MNP", ModalParameterTable.methodForProjectCostFile(project, costs));
+
+      AssignmentParameters assignment = project.parameters(1);
+      assignment.setCostFunctions(costs.getFileName().toString());
+      assertEquals("-2.5", ModalParameterTable.load(assignment, "MNP").getProperty("beta.0"));
+      assertFalse(main.getAutoCommit());
+      assertEquals(Connection.TRANSACTION_REPEATABLE_READ, main.getTransactionIsolation());
+      try (Statement statement = writer.createStatement();
+          ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM pending")) {
+        assertTrue(rows.next());
+        assertEquals(0, rows.getInt(1));
+      }
+      try (Statement statement = main.createStatement();
+          ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM pending")) {
+        assertTrue(rows.next());
+        assertEquals(1, rows.getInt(1));
+      }
+      main.rollback();
+    }
+  }
+
+  @Test
   void hyphenatedTableCanBeReplacedInHsqldbUsingItsStoredSpelling() throws Exception {
     try (Connection connection = DriverManager.getConnection("jdbc:hsqldb:mem:" + UUID.randomUUID(),
         "sa", "")) {
