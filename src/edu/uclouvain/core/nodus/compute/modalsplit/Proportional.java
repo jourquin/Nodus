@@ -56,9 +56,14 @@ import java.util.Properties;
 public class Proportional extends ModalSplitMethod {
   static final String COST_FACTOR_PREFIX = "proportional.costFactor.";
   static final String REFERENCE_PREFIX = "proportional.reference.";
+  static final String LOG_COST_PREFIX = ModalParameterTable.modelPrefix("Proportional") + "logCost.";
+
+  static final String BOX_COX_PREFIX = ModalParameterTable.modelPrefix("Proportional") + "boxCoxCost.";
   private static final I18n i18n = Environment.getI18n();
   private double[] logFactors = new double[NodusC.MAXMM];
   private boolean calibrated;
+  private boolean logCost;
+  private Double costLambda;
   private Properties choiceParameters;
   private boolean usePivots;
   private double pivotMaxAbs;
@@ -108,7 +113,16 @@ public class Proportional extends ModalSplitMethod {
     logFactors = new double[NodusC.MAXMM];
     Arrays.fill(logFactors, Double.NaN);
     String suffix = "." + group;
-    calibrated = costs.containsKey(REFERENCE_PREFIX + group);
+    String transform = costs.getProperty(LOG_COST_PREFIX + group, "false");
+    if (!"true".equalsIgnoreCase(transform) && !"false".equalsIgnoreCase(transform)) {
+      throw new IllegalArgumentException("Invalid proportional log-cost setting for group " + group);
+    }
+    logCost = Boolean.parseBoolean(transform);
+    costLambda = ModalTransform.savedLambda(costs, BOX_COX_PREFIX + group);
+    if (logCost && costLambda != null) {
+      throw new IllegalArgumentException("Conflicting proportional cost transforms for group " + group);
+    }
+    calibrated = logCost || costLambda != null || costs.containsKey(REFERENCE_PREFIX + group);
     for (String key : costs.stringPropertyNames()) {
       if (key.startsWith(COST_FACTOR_PREFIX) && key.endsWith(suffix)) {
         calibrated = true;
@@ -173,8 +187,8 @@ public class Proportional extends ModalSplitMethod {
               "Proportional choice requires finite, positive route costs");
         }
       }
-      // Work in logs so the product k*C and reciprocal costs cannot overflow.
-      mode.utility = -logFactors[id] - Math.log(mode.cheapestPathWeights.getCost());
+      // Work in utility space so adjusted costs and reciprocal weights cannot overflow.
+      mode.utility = -logFactors[id] - costFeature(mode.cheapestPathWeights.getCost(), logCost, costLambda);
       if (calibrated && usePivots && odCell != null) {
         mode.utility +=
             ModalParameterTable.pivot(
@@ -205,4 +219,13 @@ public class Proportional extends ModalSplitMethod {
     }
     return true;
   }
+  /** Returns the log denominator term after applying the selected modal cost transformation. */
+  static double costFeature(double cost, boolean logCost, Double costLambda) {
+    if ((logCost || costLambda != null) && !(cost > 1)) {
+      throw new IllegalArgumentException(
+          "Proportional choice with a cost transformation requires modal route costs greater than 1");
+    }
+    return Math.log(ModalTransform.apply(cost, logCost, costLambda));
+  }
+
 }

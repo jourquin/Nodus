@@ -34,11 +34,9 @@ import javax.swing.JLabel;
  * to the tooltip; the visible content contains only equations. All models reserve the same space to
  * keep the dialog stable when the method or pivot selection changes.
  *
- * <p>For proportional choice, the primary formula shows the multiplicative adjusted cost {@code
- * k*C}. Its displayed utility {@code -ln(k)-ln(C)} is an equivalent representation: exponentiating
- * it yields {@code 1/(k*C)}. When pivots are selected, both expressions include the same
- * multiplicative {@code exp(delta)} adjustment. The logarithms neither introduce an additive
- * physical cost nor add an estimated cost exponent. The reference factor is one.
+ * <p>Proportional choice uses inverse weights with denominators {@code k*C} or {@code k*ln(C)}
+ * depending on the cost transformation. The reference factor is one. When pivots are selected,
+ * the weights include the multiplicative {@code exp(delta)} adjustment.
  *
  * <p>This is a presentation component with no estimation state or file access. Construct it and
  * change its method on the Swing event thread. Localized tooltips define the symbols; changing the
@@ -46,14 +44,7 @@ import javax.swing.JLabel;
  */
 final class ModalChoiceFormula extends JLabel {
   private static final long serialVersionUID = -9180100579347799093L;
-  private static final String UTILITY =
-      "V<sub>i</sub> = &#945;<sub>i</sub> + &#946; ln(C<sub>i</sub>),"
-          + "&nbsp;&nbsp; &#945;<sub>r</sub> = 0";
   private static final String PIVOT = "&#948;<sub>i,o,d,g</sub>";
-  private static final String UTILITY_WITH_PIVOT =
-      "V<sub>i</sub> = &#945;<sub>i</sub> + &#946; ln(C<sub>i</sub>) + "
-          + PIVOT
-          + ",&nbsp;&nbsp; &#945;<sub>r</sub> = 0,&nbsp;&nbsp; ";
   private static final String LOGIT =
       "P<sub>i</sub> = exp(V<sub>i</sub>) / " + "&#8721;<sub>j&#8712;A</sub> exp(V<sub>j</sub>)";
   private static final String PROBIT =
@@ -64,13 +55,6 @@ final class ModalChoiceFormula extends JLabel {
   private static final String PROPORTIONAL =
       "P<sub>i</sub> = (k<sub>i</sub>C<sub>i</sub>)<sup>&#8722;1</sup> / "
           + "&#8721;<sub>j&#8712;A</sub> (k<sub>j</sub>C<sub>j</sub>)<sup>&#8722;1</sup>";
-  private static final String PROPORTIONAL_UTILITY =
-      "V<sub>i</sub> = &#8722;ln(k<sub>i</sub>) &#8722; ln(C<sub>i</sub>),"
-          + "&nbsp;&nbsp; k<sub>r</sub> = 1";
-  private static final String PROPORTIONAL_UTILITY_WITH_PIVOT =
-      "V<sub>i</sub> = &#8722;ln(k<sub>i</sub>) &#8722; ln(C<sub>i</sub>) + "
-          + PIVOT
-          + ",&nbsp;&nbsp; k<sub>r</sub> = 1,&nbsp;&nbsp; ";
   private static final String PROPORTIONAL_WITH_PIVOT =
       "P<sub>i</sub> = [exp("
           + PIVOT
@@ -83,7 +67,8 @@ final class ModalChoiceFormula extends JLabel {
     for (String method : new String[] {"Proportional", "MNP", "MNL"}) {
       for (boolean pivots : new boolean[] {false, true}) {
         for (boolean conditional : new boolean[] {true, false}) {
-          setMethod(method, pivots, NodusC.MAXMM - 1, conditional);
+          setMethod(method, pivots, NodusC.MAXMM - 1, conditional,
+              ModalTransform.BOX_COX, true, ModalTransform.BOX_COX, false);
           Dimension preferred = getPreferredSize();
           size.width = Math.max(size.width, preferred.width);
           size.height = Math.max(size.height, preferred.height);
@@ -107,26 +92,58 @@ final class ModalChoiceFormula extends JLabel {
 
   /** Displays a shared beta or mode-specific beta_i for logit/probit. */
   void setMethod(String method, boolean pivots, int referenceMode, boolean conditional) {
+    setMethod(method, pivots, referenceMode, conditional, !"Proportional".equals(method),
+        false, false, false);
+  }
+
+  void setMethod(String method, boolean pivots, int referenceMode, boolean conditional,
+      boolean logCost, boolean withTime, boolean logTime, boolean conditionalTime) {
+    setMethod(method, pivots, referenceMode, conditional, ModalTransform.fromLog(logCost),
+        withTime, ModalTransform.fromLog(logTime), conditionalTime);
+  }
+
+  void setMethod(String method, boolean pivots, int referenceMode, boolean conditional,
+      ModalTransform costTransform, boolean withTime, ModalTransform timeTransform,
+      boolean conditionalTime) {
+    setMethod(method, pivots, referenceMode, conditional, costTransform, withTime, timeTransform,
+        conditionalTime, false, false);
+  }
+
+  void setMethod(String method, boolean pivots, int referenceMode, boolean conditional,
+      ModalTransform costTransform, boolean withTime, ModalTransform timeTransform,
+      boolean conditionalTime, boolean generalizedCost, boolean hours) {
     boolean probit = "MNP".equals(method);
     boolean proportional = "Proportional".equals(method);
-    String utility =
-        proportional
-            ? (pivots ? PROPORTIONAL_UTILITY_WITH_PIVOT : PROPORTIONAL_UTILITY)
-            : (pivots ? UTILITY_WITH_PIVOT : UTILITY);
-    if (!proportional && !conditional) {
-      utility = utility.replace("&#946;", "&#946;<sub>i</sub>");
+    String cost = variable("C", "i", costTransform);
+    String utility = proportional
+        ? "&#8722;ln(k<sub>i</sub>) &#8722; ln(" + cost + ")"
+        : "&#945;<sub>i</sub> + &#946;" + (conditional ? "" : "<sub>i</sub>") + " " + cost;
+    if (generalizedCost) {
+      String generalized = "C<sub>i</sub> + &#952;"
+          + (conditionalTime ? "" : "<sub>i</sub>") + " T<sub>i</sub>";
+      utility = "&#945;<sub>i</sub> + &#946; " + (costTransform == ModalTransform.NONE
+          ? "(" + generalized + ")" : transform(generalized, "G", costTransform));
+    } else if (!proportional && withTime) {
+      utility += " + &#947;" + (conditionalTime ? "" : "<sub>i</sub>") + " "
+          + variable("T", "i", timeTransform);
     }
     if (pivots) {
-      utility += "&#948;<sub>" + referenceMode + ",o,d,g</sub> = 0";
+      utility += " + " + PIVOT;
+    }
+    utility += proportional ? ",&nbsp;&nbsp; k<sub>r</sub> = 1"
+        : ",&nbsp;&nbsp; &#945;<sub>r</sub> = 0";
+    if (pivots) {
+      utility += ",&nbsp;&nbsp; &#948;<sub>" + referenceMode + ",o,d,g</sub> = 0";
+    }
+    String probability = probit ? PROBIT : LOGIT;
+    if (proportional) {
+      probability = (pivots ? PROPORTIONAL_WITH_PIVOT : PROPORTIONAL)
+          .replace("C<sub>i</sub>", cost)
+          .replace("C<sub>j</sub>", variable("C", "j", costTransform));
     }
     setText(
-        "<html><table cellpadding='2'><tr><td>"
-            + (proportional
-                ? (pivots ? PROPORTIONAL_WITH_PIVOT : PROPORTIONAL)
-                : probit ? PROBIT : LOGIT)
-            + "</td></tr><tr><td>"
-            + utility
-            + "</td></tr></table></html>");
+        "<html><table cellpadding='2'><tr><td>" + probability + "</td></tr><tr><td>"
+            + "V<sub>i</sub> = " + utility + "</td></tr></table></html>");
     String tooltip;
     if (proportional) {
       tooltip =
@@ -138,6 +155,14 @@ final class ModalChoiceFormula extends JLabel {
                       + "<br>k: positive modal cost adjustment factor; the reference factor is one."
                       + "<br>Factors are estimated separately for each commodity group."
                       + "<br>The inverse-cost exponent is fixed at -1.</html>");
+    } else if (generalizedCost) {
+      tooltip = Environment.getI18n().get(ModalChoiceFormula.class,
+          hours ? "tooltip.generalizedHours" : "tooltip.generalizedSeconds",
+          "<html>C: monetary cost of the cheapest admissible modal route."
+              + "<br>T: selected route duration in " + (hours ? "hours" : "seconds") + "."
+              + "<br>Beta: shared generalized-cost coefficient bounded above by zero."
+              + "<br>Theta: nonnegative value of time in cost units per "
+              + (hours ? "hour" : "second") + ", estimated for each commodity group.</html>");
     } else {
       tooltip =
           Environment.getI18n()
@@ -147,14 +172,29 @@ final class ModalChoiceFormula extends JLabel {
                   "<html>A: available modes; C: cheapest admissible modal cost; r: reference mode."
                       + "<br>V: systematic utility; alpha: modal intercept; "
                       + (conditional
-                          ? "beta: shared log-cost coefficient."
-                          : "beta_i: mode-specific log-cost coefficient.")
+                          ? "beta: shared cost coefficient."
+                          : "beta_i: mode-specific cost coefficient.")
                       + "<br>Coefficients are estimated separately for each commodity group."
                       + (probit
                           ? "<br>phi and Phi: standard-normal density and cumulative distribution."
                               + "<br>Utility errors are independent N(0,1)."
                           : "")
                       + "</html>");
+    }
+    if (!proportional && withTime) {
+      String timeTooltip = Environment.getI18n().get(ModalChoiceFormula.class,
+          conditionalTime ? "tooltip.time" : "tooltip.time.specific",
+          "<br>T: selected duration of the cheapest admissible modal route."
+              + (conditionalTime ? " Gamma: shared transit-time coefficient."
+                  : " Gamma_i: mode-specific transit-time coefficient."));
+      tooltip = tooltip.replace("</html>", timeTooltip + "</html>");
+    }
+    if (costTransform == ModalTransform.BOX_COX
+        || (!generalizedCost && withTime && timeTransform == ModalTransform.BOX_COX)) {
+      String boxCoxTooltip = Environment.getI18n().get(ModalChoiceFormula.class, "tooltip.boxCox",
+          "<br>Box–Cox: (x^lambda - 1) / lambda, with ln(x) at lambda = 0."
+              + "<br>Each selected variable has its own exponent shared across modes.");
+      tooltip = tooltip.replace("</html>", boxCoxTooltip + "</html>");
     }
     if (pivots) {
       String pivotTooltip =
@@ -168,4 +208,19 @@ final class ModalChoiceFormula extends JLabel {
     }
     setToolTipText(tooltip);
   }
+  private static String variable(String symbol, String index, ModalTransform transform) {
+    return transform(symbol + "<sub>" + index + "</sub>", symbol, transform);
+  }
+
+  private static String transform(String expression, String symbol, ModalTransform kind) {
+    switch (kind) {
+      case LOG:
+        return "ln(" + expression + ")";
+      case BOX_COX:
+        return "BC(" + expression + ", &#955;<sub>" + symbol + "</sub>)";
+      default:
+        return expression;
+    }
+  }
+
 }

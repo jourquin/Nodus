@@ -76,6 +76,24 @@ class ModalSplitTest {
   }
 
   @Test
+  void proportionalAppliesTheSavedCostTransformToModalShares() {
+    Properties costs = new Properties();
+    costs.setProperty("proportional.reference.0", "1");
+    costs.setProperty("proportional.costFactor.1.0", "1");
+    costs.setProperty("proportional.costFactor.2.0", "2");
+    costs.setProperty("@nodus.proportional.logCost.0", "true");
+    Proportional model = proportional(costs);
+    PathsForMode road = mode(1, 2, 4);
+    PathsForMode rail = mode(2, 8);
+    assertTrue(model.split(null, List.of(road, rail)));
+    assertEquals(6.0 / 7, road.marketShare, 1e-12);
+    assertEquals(4.0 / 7, road.pathList.get(0).marketShare, 1e-12);
+    model.initializeGroup(1);
+    assertTrue(model.split(null, List.of(road, rail)));
+    assertEquals(0.8, road.marketShare, 1e-12);
+  }
+
+  @Test
   void proportionalRejectsIncompleteOrInvalidCalibrations() {
     Properties costs = new Properties();
     costs.setProperty("proportional.reference.0", "1");

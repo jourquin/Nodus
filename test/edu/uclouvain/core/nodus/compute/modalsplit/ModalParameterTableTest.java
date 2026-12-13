@@ -95,7 +95,25 @@ class ModalParameterTableTest {
           assertTrue(estimation.estimateToTable(false, table, false, 8, "", false, target));
         }
         assertEquals(original, Files.readString(source));
-        assertEquals(original + "@paramTable=calibrated_params\n", Files.readString(output));
+        assertEquals(original
+            + "# BEGIN NODUS MODAL ESTIMATION SETTINGS\n"
+            + "# Modal-choice method: Multinomial logit (MNL)\n"
+            + "# Source cost functions: master.costs\n"
+            + "# Routing: Fast multi-flow\n"
+            + "# Routing costs: Base definitions, one search per mode/means, no cost markup\n"
+            + "# Maximum detour ratio: 0 (unlimited)\n"
+            + "# Worker threads: 1\n"
+            + "# Reference mode: 1\n"
+            + "# Observed OD table, mode 1: road\n"
+            + "# Observed OD table, mode 2: rail\n"
+            + "# Merged OD table: None\n"
+            + "# Cost coefficients: Conditional (shared across modes)\n"
+            + "# Cost transformation: Natural log (ln)\n"
+            + "# Include transit time: No\n"
+            + "# Upper bound on cost coefficients: 0\n"
+            + "# Estimate pivots: No\n"
+            + "# END NODUS MODAL ESTIMATION SETTINGS\n"
+            + "@paramTable=calibrated_params\n", Files.readString(output));
         assertNull(parameters.getCostFunctions().getProperty("@paramTable"));
         assertTrue(Files.exists(directory.resolve("calibrated_params.html")));
         assertFalse(Files.exists(directory.resolve("master_params.html")));

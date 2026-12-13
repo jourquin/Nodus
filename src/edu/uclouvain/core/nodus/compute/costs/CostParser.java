@@ -1116,18 +1116,34 @@ public class CostParser {
       return true;
     }
 
-    // Transit times
-    if (propertyName.startsWith("ld@")
-        || propertyName.startsWith("ul@")
-        || propertyName.startsWith("tr@")
-        || propertyName.startsWith("tp@")
-        || propertyName.startsWith("mv@")
-        || propertyName.startsWith("sw@")
-        || propertyName.startsWith("stp@")) {
-      return true;
-    }
+    return isDurationFunction(propertyName);
+  }
 
-    return false;
+  private static boolean isDurationFunction(String key) {
+    return key.startsWith("ld@")
+        || key.startsWith("ul@")
+        || key.startsWith("tr@")
+        || key.startsWith("tp@")
+        || key.startsWith("mv@")
+        || key.startsWith("sw@")
+        || key.startsWith("stp@");
+  }
+
+  /**
+   * Tests whether the cost properties define any transit-time functions.
+   *
+   * @param costs cost file properties
+   * @return true if a duration function is defined
+   */
+  public static boolean hasDurationFunctions(Properties costs) {
+    return costs.stringPropertyNames().stream()
+        .anyMatch(key -> isDurationFunction(key) || isScenarioDurationFunction(key));
+  }
+
+  private static boolean isScenarioDurationFunction(String key) {
+    int separator = key.indexOf('.');
+    return separator > 0 && key.substring(0, separator).matches("-?[0-9]+")
+        && isDurationFunction(key.substring(separator + 1));
   }
 
   /**

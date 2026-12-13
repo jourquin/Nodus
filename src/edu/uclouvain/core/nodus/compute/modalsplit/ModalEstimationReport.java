@@ -73,13 +73,53 @@ final class ModalEstimationReport {
 
   static String group(int group, String method, int[] modes, int reference,
       LogCostChoiceEstimate estimate) {
+    return group(group, method, modes, reference, estimate, ModalTransitTime.COMPLETE_SECONDS,
+        BoxCoxProfile.DEFAULT_LIMIT);
+  }
+
+  static String group(int group, String method, int[] modes, int reference,
+      LogCostChoiceEstimate estimate, ModalTransitTime transitTime, int boxCoxLimit) {
     boolean proportional = estimate instanceof ProportionalEstimator.Result;
+    GeneralizedCostEstimate generalized = estimate instanceof GeneralizedCostEstimate
+        ? (GeneralizedCostEstimate) estimate : null;
     int count = modes.length - 1 + (proportional ? 0 : estimate.isConditional() ? 1 : modes.length);
+    count += estimate.timeParameterCount();
+    double[] timeValues = generalized == null ? new double[0] : generalized.getTimeValues();
+    for (int i = 0; i < timeValues.length; i++) {
+      if (generalized.isTimeValueIdentified(i)) {
+        count++;
+      }
+    }
+    count += estimate.isCostLambdaIdentified() ? 1 : 0;
+    count += estimate.isTimeLambdaIdentified() ? 1 : 0;
     final double ll = estimate.getLogLikelihood();
     final double baseline = estimate.getNullLogLikelihood();
     StringBuilder html = new StringBuilder("<h3>Commodity group " + group + " — "
         + escape(method) + "</h3><table><tr><th>Measurement</th><th>Value</th></tr>");
     metric(html, "Estimated behavioral parameters", count);
+    html.append("<tr><td>Cost variable</td><td>")
+        .append(generalized != null ? generalizedCostVariable(generalized)
+            : estimate.getCostLambda() != null ? "Box–Cox of cost"
+            : estimate.isLogCost() ? "ln(cost)" : "Cost")
+        .append("</td></tr>");
+    if (estimate.hasTransitTime()) {
+      String duration = "duration in " + transitTime.units();
+      html.append("<tr><td>Transit-time definition</td><td>").append(transitTime.scope())
+          .append("</td></tr>");
+      html.append("<tr><td>Transit-time variable</td><td>")
+          .append(estimate.getTimeLambda() != null ? "Box–Cox of " + duration
+              : estimate.isLogTransitTime() ? "ln(" + duration + ")" : "Duration in " + transitTime.units())
+          .append("</td></tr>");
+    }
+    if (generalized != null) {
+      html.append("<tr><td>Transit-time definition</td><td>").append(transitTime.scope())
+          .append(" in ").append(transitTime.units()).append("</td></tr>");
+      metric(html, "Log-likelihood with value of time fixed at zero"
+          + (estimate.getCostLambda() == null ? "" : " and λ held fixed"),
+          generalized.costsOnlyLikelihood);
+      metric(html, "Log-likelihood improvement over zero value of time (no p-value)",
+          ll - generalized.costsOnlyLikelihood);
+    }
     metric(html, "Included OD rows", estimate.getObservations());
     metric(html, "Total observed quantity (frequency weight)", estimate.getTotalQuantity());
     metric(html, "Iterations", estimate.getIterations());
@@ -114,14 +154,55 @@ final class ModalEstimationReport {
       errors = estimate.getCostStandardErrors();
       for (int i = 0; i < (estimate.isConditional() ? 1 : modes.length); i++) {
         boolean boundary = values[i] == 0;
-        parameter(html, estimate.isConditional() ? "Common log-cost coef."
-            : "Log-cost coef., mode " + modes[i], values[i], errors[i],
+        parameter(html, costName(estimate, modes[i]), values[i], errors[i],
             boundary ? "At zero upper bound; curvature SE only" : "Estimated", !boundary);
       }
     }
+    values = estimate.getTimeCoefficients();
+    errors = estimate.getTimeStandardErrors();
+    for (int i = 0; i < values.length; i++) {
+      boolean boundary = values[i] == 0;
+      parameter(html, timeName(estimate, modes[i]), values[i], errors[i],
+          boundary ? "At zero upper bound; curvature SE only" : "Estimated", !boundary);
+    }
+    for (int i = 0; i < timeValues.length; i++) {
+      String status = estimate.hasNonNegativeCost() ? "Unidentified at zero cost slope"
+          : !generalized.isTimeValueIdentified(i) ? "Unidentified: no independent transit-time variation"
+          : timeValues[i] == 0 ? "At zero lower bound" : "Profiled";
+      String name = "Value of time θ (" + transitTime.timeValueUnits() + ")";
+      parameter(html, generalized.isTimeValueShared() ? name : name + ", mode " + modes[i],
+          timeValues[i], Double.NaN, status, false);
+    }
+    lambda(html, generalized != null ? "Generalized-cost Box–Cox lambda (λ)" : "Cost Box–Cox lambda (λ)",
+        estimate.getCostLambda(),
+        estimate.isCostLambdaIdentified(), boxCoxLimit);
+    lambda(html, "Transit-time Box–Cox lambda (λ)", estimate.getTimeLambda(),
+        estimate.isTimeLambdaIdentified(), boxCoxLimit);
     html.append("</table>");
+    if (estimate.getCostLambda() != null || estimate.getTimeLambda() != null) {
+      html.append("<p>Box–Cox exponents are shared across modes and fitted by profiling within "
+              + "the interval [−")
+          .append(boxCoxLimit).append(", ").append(boxCoxLimit)
+          .append("]. Coefficient standard errors and correlations are conditional "
+              + "on the fitted exponents.</p>");
+    }
+    if (generalized != null) {
+      html.append("<p>Coefficient standard errors and correlations are conditional on ")
+          .append(generalized.isTimeValueShared() ? "the fitted value of time." : "the fitted values of time.")
+          .append("</p>");
+    }
     appendCorrelations(html, modes, reference, estimate);
     return html.toString();
+  }
+
+  private static void lambda(
+      StringBuilder html, String name, Double value, boolean identified, int boxCoxLimit) {
+    if (value == null) {
+      return;
+    }
+    String status = !identified ? "Unidentified at zero slopes"
+        : Math.abs(value) == boxCoxLimit ? "Profiled at search bound" : "Profiled";
+    parameter(html, name, value, Double.NaN, status, false);
   }
 
   /** Pivot diagnostics belong to the commodity group immediately preceding this section. */
@@ -200,6 +281,27 @@ final class ModalEstimationReport {
     return Double.isFinite(value) ? number(value) : "N/A";
   }
 
+  private static String costName(LogCostChoiceEstimate estimate, int mode) {
+    String variable = estimate instanceof GeneralizedCostEstimate
+        ? ((GeneralizedCostEstimate) estimate).coefficientLabel()
+        : estimate.getCostLambda() != null ? "Box–Cox cost"
+        : estimate.isLogCost() ? "Log-cost" : "Cost";
+    return estimate.isConditional() ? "Common " + variable.toLowerCase(java.util.Locale.ROOT) + " coef."
+        : variable + " coef., mode " + mode;
+  }
+
+  private static String generalizedCostVariable(GeneralizedCostEstimate estimate) {
+    String cost = "monetary cost + value of time × duration";
+    return estimate.getCostLambda() != null ? "Box–Cox(" + cost + ")"
+        : estimate.isLogCost() ? "ln(" + cost + ")" : cost;
+  }
+
+  private static String timeName(LogCostChoiceEstimate estimate, int mode) {
+    String variable = estimate.getTimeLambda() != null ? "Box–Cox transit-time coef."
+        : estimate.isLogTransitTime() ? "log transit-time coef." : "transit-time coef.";
+    return estimate.isConditionalTime() ? "Common " + variable : variable + ", mode " + mode;
+  }
+
   /** Lists each distinct pair once; fixed reference and fixed cost parameters are omitted. */
   private static void appendCorrelations(
       StringBuilder html, int[] modes, int reference, LogCostChoiceEstimate estimate) {
@@ -239,12 +341,19 @@ final class ModalEstimationReport {
       double[] coefficients = estimate.getCostCoefficients();
       double[] coefficientErrors = estimate.getCostStandardErrors();
       for (int mode = 0; mode < (estimate.isConditional() ? 1 : modes.length); mode++) {
-        names.add(estimate.isConditional() ? "Common log-cost coef."
-            : "Log-cost coef., mode " + modes[mode]);
+        names.add(costName(estimate, modes[mode]));
         indexes.add(modes.length + mode);
         errors.add(coefficientErrors[mode]);
         boundaries.add(coefficients[mode] == 0);
       }
+    }
+    double[] timeValues = estimate.getTimeCoefficients();
+    double[] timeErrors = estimate.getTimeStandardErrors();
+    for (int mode = 0; mode < timeErrors.length; mode++) {
+      names.add(timeName(estimate, modes[mode]));
+      indexes.add(covariance.length - timeErrors.length + mode);
+      errors.add(timeErrors[mode]);
+      boundaries.add(timeValues[mode] == 0);
     }
     if (names.size() < 2) {
       html.append("<p>Fewer than two estimated coefficients; no coefficient pairs.</p>");

@@ -45,6 +45,12 @@ public class LogCostChoiceEstimate {
   private final double[] costCoefficients;
   private final double[] costStandardErrors;
   private final boolean conditional;
+  private final boolean logCost;
+  private final boolean logTime;
+  private final Double costLambda;
+  private final Double timeLambda;
+  private final double[] timeCoefficients;
+  private final double[] timeStandardErrors;
   private final double[][] coefficientCovariance;
   private final double logLikelihood;
   private final double nullLogLikelihood;
@@ -95,30 +101,30 @@ public class LogCostChoiceEstimate {
       int iterations,
       boolean probit,
       double[][] covariance) {
-    intercepts = new double[parameters.length];
-    interceptStandardErrors = new double[parameters.length];
-    for (int mode = 0; mode < parameters.length; mode++) {
-      if (mode != referenceMode) {
-        int index = mode < referenceMode ? mode : mode - 1;
-        intercepts[mode] = parameters[index];
-        interceptStandardErrors[mode] = errors[index];
-      }
-    }
-    costCoefficients = new double[parameters.length];
-    costStandardErrors = new double[parameters.length];
-    java.util.Arrays.fill(costCoefficients, parameters[parameters.length - 1]);
-    java.util.Arrays.fill(costStandardErrors, errors[errors.length - 1]);
-    conditional = true;
-    coefficientCovariance = copyMatrix(covariance);
-    this.logLikelihood = logLikelihood;
-    this.nullLogLikelihood = nullLogLikelihood;
-    this.totalQuantity = totalQuantity;
-    this.observations = observations;
-    this.iterations = iterations;
-    this.probit = probit;
+    this(
+        expandIntercepts(parameters, referenceMode),
+        expandIntercepts(errors, referenceMode),
+        repeatLast(parameters),
+        repeatLast(errors),
+        true, true, false, new double[0], new double[0], null, null,
+        logLikelihood, nullLogLikelihood, totalQuantity, observations, iterations, probit,
+        covariance);
   }
 
-  /** Creates a mode-specific result with parameters already on the original log-cost scale. */
+  private static double[] expandIntercepts(double[] packed, int reference) {
+    double[] expanded = new double[packed.length];
+    System.arraycopy(packed, 0, expanded, 0, reference);
+    System.arraycopy(packed, reference, expanded, reference + 1, packed.length - reference - 1);
+    return expanded;
+  }
+
+  private static double[] repeatLast(double[] packed) {
+    double[] values = new double[packed.length];
+    java.util.Arrays.fill(values, packed[packed.length - 1]);
+    return values;
+  }
+
+  /** Creates a mode-specific result with parameters already on the original coefficient scale. */
   LogCostChoiceEstimate(
       double[] intercepts,
       double[] interceptStandardErrors,
@@ -146,11 +152,41 @@ public class LogCostChoiceEstimate {
       int iterations,
       boolean probit,
       double[][] covariance) {
+    this(intercepts, interceptStandardErrors, costCoefficients, costStandardErrors, false,
+        true, false, new double[0], new double[0], null, null, logLikelihood, nullLogLikelihood, totalQuantity, observations,
+        iterations, probit, covariance);
+  }
+
+  LogCostChoiceEstimate(
+      double[] intercepts,
+      double[] interceptStandardErrors,
+      double[] costCoefficients,
+      double[] costStandardErrors,
+      boolean conditional,
+      boolean logCost,
+      boolean logTime,
+      double[] timeCoefficients,
+      double[] timeStandardErrors,
+      Double costLambda,
+      Double timeLambda,
+      double logLikelihood,
+      double nullLogLikelihood,
+      double totalQuantity,
+      int observations,
+      int iterations,
+      boolean probit,
+      double[][] covariance) {
     this.intercepts = intercepts.clone();
     this.interceptStandardErrors = interceptStandardErrors.clone();
     this.costCoefficients = costCoefficients.clone();
     this.costStandardErrors = costStandardErrors.clone();
-    conditional = false;
+    this.conditional = conditional;
+    this.logCost = logCost;
+    this.logTime = logTime;
+    this.costLambda = costLambda;
+    this.timeLambda = timeLambda;
+    this.timeCoefficients = timeCoefficients.clone();
+    this.timeStandardErrors = timeStandardErrors.clone();
     coefficientCovariance = copyMatrix(covariance);
     this.logLikelihood = logLikelihood;
     this.nullLogLikelihood = nullLogLikelihood;
@@ -166,25 +202,20 @@ public class LogCostChoiceEstimate {
    * @param source successful estimate from the shared numerical engine
    */
   protected LogCostChoiceEstimate(LogCostChoiceEstimate source) {
-    intercepts = source.intercepts.clone();
-    interceptStandardErrors = source.interceptStandardErrors.clone();
-    costCoefficients = source.costCoefficients.clone();
-    costStandardErrors = source.costStandardErrors.clone();
-    conditional = source.conditional;
-    coefficientCovariance = copyMatrix(source.coefficientCovariance);
-    logLikelihood = source.logLikelihood;
-    nullLogLikelihood = source.nullLogLikelihood;
-    totalQuantity = source.totalQuantity;
-    observations = source.observations;
-    iterations = source.iterations;
-    probit = source.probit;
+    this(source.intercepts, source.interceptStandardErrors, source.costCoefficients,
+        source.costStandardErrors, source.conditional, source.logCost,
+        source.logTime, source.timeCoefficients, source.timeStandardErrors, source.costLambda, source.timeLambda,
+        source.logLikelihood,
+        source.nullLogLikelihood, source.totalQuantity, source.observations, source.iterations,
+        source.probit, source.coefficientCovariance);
   }
 
   /**
    * Returns conventional inverse-information covariance on the original coefficient scale.
    *
    * <p>Rows and columns contain all mode intercepts (including the fixed reference), followed
-   * by one common cost coefficient or all mode-specific coefficients. Fixed parameters have
+   * by the cost coefficients and then the transit-time coefficients when included. Shared
+   * coefficients appear once. Mode-specific coefficients follow input mode order. Fixed parameters have
    * zero rows and columns. Proportional estimates use internal -ln(k) intercepts and a fixed
    * cost coefficient; use their factor covariance for reporting k. Returns null for snapshots
    * constructed with marginal errors only. This matrix is not robust or clustered.
@@ -225,9 +256,9 @@ public class LogCostChoiceEstimate {
   }
 
   /**
-   * Returns the common log-cost coefficient, estimated for logit/probit and fixed for proportional.
+   * Returns the common cost coefficient, estimated for logit/probit and fixed for proportional.
    *
-   * @return common coefficient of log(cost), or -1 for proportional choice
+   * @return common coefficient of the selected cost variable, or -1 for proportional choice
    * @throws IllegalStateException for a mode-specific result; use {@link #getCostCoefficients()}
    */
   public double getCostCoefficient() {
@@ -236,7 +267,7 @@ public class LogCostChoiceEstimate {
   }
 
   /**
-   * Returns the standard error of the shared log-cost coefficient.
+   * Returns the standard error of the shared cost coefficient.
    *
    * @return conventional standard error, or zero when the cost coefficient is fixed
    * @throws IllegalStateException for a mode-specific result; use {@link #getCostStandardErrors()}
@@ -247,7 +278,7 @@ public class LogCostChoiceEstimate {
   }
 
   /**
-   * Whether the result has a single common log-cost coefficient.
+   * Whether the result has a single common cost coefficient.
    *
    * @return true for a common coefficient, false for mode-specific coefficients
    */
@@ -256,7 +287,7 @@ public class LogCostChoiceEstimate {
   }
 
   /**
-   * Returns log-cost coefficients in input mode order, repeating a common coefficient.
+   * Returns cost coefficients in input mode order, repeating a common coefficient.
    *
    * @return a defensive copy of the coefficients
    */
@@ -265,12 +296,105 @@ public class LogCostChoiceEstimate {
   }
 
   /**
-   * Returns log-cost coefficient standard errors in input mode order.
+   * Returns cost coefficient standard errors in input mode order.
    *
    * @return a defensive copy of the conventional standard errors
    */
   public double[] getCostStandardErrors() {
     return costStandardErrors.clone();
+  }
+
+  /** Whether cost is log-transformed before entering the model. */
+  public boolean isLogCost() {
+    return logCost;
+  }
+
+  /** Whether the utility includes transit time. */
+  public boolean hasTransitTime() {
+    return timeCoefficients.length > 0;
+  }
+
+  /** Whether transit time has one common coefficient across modes. */
+  public boolean isConditionalTime() {
+    return timeCoefficients.length == 1;
+  }
+
+  int timeParameterCount() {
+    return timeCoefficients.length;
+  }
+
+  /** Whether the transit-time variable is log-transformed. */
+  public boolean isLogTransitTime() {
+    return logTime;
+  }
+
+  /** Returns the common time coefficient, or zero when transit time is excluded. */
+  public double getTimeCoefficient() {
+    if (timeCoefficients.length > 1) {
+      throw new IllegalStateException("This estimate has mode-specific transit-time coefficients");
+    }
+    return hasTransitTime() ? timeCoefficients[0] : 0;
+  }
+
+  /** Returns the common time coefficient's standard error, or zero when excluded. */
+  public double getTimeStandardError() {
+    if (timeCoefficients.length > 1) {
+      throw new IllegalStateException("This estimate has mode-specific transit-time coefficients");
+    }
+    return hasTransitTime() ? timeStandardErrors[0] : 0;
+  }
+
+  /** Returns zero, one shared, or one time coefficient per mode in input order. */
+  public double[] getTimeCoefficients() {
+    return timeCoefficients.clone();
+  }
+
+  /** Returns the standard errors in the same order as the time coefficients. */
+  public double[] getTimeStandardErrors() {
+    return timeStandardErrors.clone();
+  }
+
+  /** Fitted Box–Cox cost exponent, or null for a fixed transformation. */
+  public Double getCostLambda() {
+    return costLambda;
+  }
+
+  /** Fitted Box–Cox transit-time exponent, or null for a fixed transformation. */
+  public Double getTimeLambda() {
+    return timeLambda;
+  }
+
+  boolean hasNonNegativeCost() {
+    return java.util.Arrays.stream(costCoefficients).anyMatch(value -> value >= 0);
+  }
+
+  boolean hasNonNegativeTime() {
+    return java.util.Arrays.stream(timeCoefficients).anyMatch(value -> value >= 0);
+  }
+
+  boolean isCostLambdaIdentified() {
+    return costLambda != null && java.util.Arrays.stream(costCoefficients).anyMatch(value -> value < 0);
+  }
+
+  boolean isTimeLambdaIdentified() {
+    return timeLambda != null && java.util.Arrays.stream(timeCoefficients).anyMatch(value -> value < 0);
+  }
+
+  double costFeature(double cost) {
+    return ModalTransform.apply(cost, logCost, costLambda);
+  }
+
+  double costFeature(double cost, double duration, int mode) {
+    return costFeature(cost);
+  }
+
+  static double timeFeature(double time, boolean logTime, Double lambda) {
+    if (!Double.isFinite(time) || time < 0 || ((logTime || lambda != null) && time == 0)) {
+      throw new IllegalArgumentException(logTime || lambda != null
+          ? "Transformed transit time requires a finite, positive route duration"
+          : "Transit time requires a finite, nonnegative route duration");
+    }
+    return ModalTransform.apply(time, logTime, lambda);
   }
 
   private void requireConditional() {
@@ -343,16 +467,33 @@ public class LogCostChoiceEstimate {
   public String toCostFileEntries(int[] modeIds, int group) {
     validateModeIds(modeIds);
     StringBuilder text = new StringBuilder();
+    String prefix = probit ? "probit." : "";
+    String metadata = ModalParameterTable.modelPrefix(probit ? "MNP" : "MNL");
     for (int mode = 0; mode < modeIds.length; mode++) {
       String suffix = "." + modeIds[mode] + "." + group + " = ";
-      text.append(probit ? "probit.(intercept)" : "(intercept)")
+      text.append(prefix).append("(intercept)")
           .append(suffix)
           .append(intercepts[mode])
           .append('\n');
-      text.append(probit ? "probit.log(cost)" : "log(cost)")
+      text.append(logCost ? prefix + "log(cost)" : metadata + "cost")
           .append(suffix)
           .append(costCoefficients[mode])
           .append('\n');
+    }
+    for (int index = 0; index < timeCoefficients.length; index++) {
+      text.append(metadata).append(logTime ? "logTime." : "time.");
+      if (!isConditionalTime()) {
+        text.append(modeIds[index]).append('.');
+      }
+      text.append(group).append(" = ").append(timeCoefficients[index]).append('\n');
+    }
+    if (costLambda != null) {
+      text.append(metadata).append("boxCoxCost.").append(group)
+          .append(" = ").append(costLambda).append('\n');
+    }
+    if (timeLambda != null) {
+      text.append(metadata).append("boxCoxTime.").append(group)
+          .append(" = ").append(timeLambda).append('\n');
     }
     return text.toString();
   }

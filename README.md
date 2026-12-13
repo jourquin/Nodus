@@ -147,7 +147,8 @@ settings for Groovy scripts, assignment timing diagnostics, testing and develope
 - 9.1 - November 2026: Improves performance and reliability, including an improved A* shortest-path
   algorithm.
 
-See the [changelog](changelog.md) for a detailed build history.
+See the [modal-choice estimation guide](doc/modal-choice-migration.md#estimate-modal-choice) for
+the current model specifications and the [changelog](changelog.md) for the detailed build history.
 
 ## Uninstalling
 

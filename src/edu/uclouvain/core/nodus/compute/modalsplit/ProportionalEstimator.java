@@ -89,9 +89,24 @@ public final class ProportionalEstimator {
       double[][] quantities,
       int referenceMode,
       java.util.function.BooleanSupplier continueEstimation) {
+    return estimate(costs, quantities, referenceMode, continueEstimation, false);
+  }
+
+  static Result estimate(
+      double[][] costs,
+      double[][] quantities,
+      int referenceMode,
+      java.util.function.BooleanSupplier proceed,
+      boolean logCost) {
+    return estimate(costs, quantities, referenceMode, proceed, logCost, null);
+  }
+
+  static Result estimate(
+      double[][] costs, double[][] quantities, int referenceMode,
+      java.util.function.BooleanSupplier proceed, boolean logCost, Double costLambda) {
     return new Result(
         LogCostChoiceEstimator.estimateProportional(
-            costs, quantities, referenceMode, continueEstimation));
+            costs, quantities, referenceMode, proceed, logCost, costLambda));
   }
 
   /**
@@ -115,6 +130,11 @@ public final class ProportionalEstimator {
           throw new IllegalStateException("Proportional cost factor exceeds the numeric range");
         }
       }
+    }
+
+    @Override
+    double costFeature(double cost) {
+      return Proportional.costFeature(cost, isLogCost(), getCostLambda());
     }
 
     /**
@@ -190,6 +210,13 @@ public final class ProportionalEstimator {
             .append(" = ")
             .append(factors[mode])
             .append('\n');
+      }
+      if (isLogCost()) {
+        text.append(Proportional.LOG_COST_PREFIX).append(group).append(" = true\n");
+      }
+      if (getCostLambda() != null) {
+        text.append(Proportional.BOX_COX_PREFIX).append(group)
+            .append(" = ").append(getCostLambda()).append('\n');
       }
       return text.toString();
     }

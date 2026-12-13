@@ -29,6 +29,7 @@ import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.assign.AssignmentComputingTimes.OutsidePhase;
 import edu.uclouvain.core.nodus.compute.assign.AssignmentComputingTimes.OutsideScope;
 import edu.uclouvain.core.nodus.compute.assign.workers.AssignmentWorker;
+import edu.uclouvain.core.nodus.compute.costs.CostParser;
 import edu.uclouvain.core.nodus.compute.costs.VehiclesParser;
 import edu.uclouvain.core.nodus.compute.modalsplit.ModalSplitMethod;
 import edu.uclouvain.core.nodus.compute.modalsplit.MultinomialLogit;
@@ -898,28 +899,7 @@ public abstract class Assignment implements Runnable {
    * @return true if at least one type of duration functions is present
    */
   protected boolean hasDurationFunctions() {
-    Properties costFunctions = assignmentParameters.getCostFunctions();
-
-    // Scan the costs function to detect the presence of duration cost function
-    Set<Object> keys = costFunctions.keySet();
-    for (Object key : keys) {
-      if (((String) key).contains("ld@")) {
-        return true;
-      }
-      if (((String) key).contains("ul@")) {
-        return true;
-      }
-      if (((String) key).contains("tr@")) {
-        return true;
-      }
-      if (((String) key).contains("tp@")) {
-        return true;
-      }
-      if (((String) key).contains("mv@")) {
-        return true;
-      }
-    }
-    return false;
+    return CostParser.hasDurationFunctions(assignmentParameters.getCostFunctions());
   }
 
   /** Get the maxDetourReferenceMode, if any. */

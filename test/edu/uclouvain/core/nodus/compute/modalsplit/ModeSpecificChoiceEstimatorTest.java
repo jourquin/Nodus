@@ -68,6 +68,275 @@ class ModeSpecificChoiceEstimatorTest {
   }
 
   @Test
+  void modeSpecificCostsSupportEitherTransitTimeSpecification() {
+    double[] intercepts = {0, 0.4, -0.2};
+    double[] coefficients = {-0.03, -0.02, -0.04};
+    double[][] times = {
+      {10, 5, 15}, {20, 45, 15}, {25, 30, 20},
+      {15, 35, 40}, {50, 25, 30}, {5, 50, 10},
+      {10, Double.NaN, 15}, {Double.NaN, 20, 10}, {12, 8, Double.NaN}
+    };
+    for (boolean probit : new boolean[] {false, true}) {
+      for (boolean conditionalTime : new boolean[] {false, true}) {
+        double[] timeCoefficients =
+            conditionalTime ? new double[] {-0.25} : new double[] {-0.25, -0.15, -0.10};
+        double[][] observed = new double[COSTS.length][3];
+        for (int row = 0; row < COSTS.length; row++) {
+          int[] available = new int[3];
+          int count = 0;
+          double[] utilities = new double[3];
+          for (int mode = 0; mode < 3; mode++) {
+            if (COSTS[row][mode] > 0) {
+              available[count] = mode;
+              utilities[count++] = intercepts[mode] + coefficients[mode] * COSTS[row][mode]
+                  + timeCoefficients[conditionalTime ? 0 : mode] * Math.log(times[row][mode]);
+            }
+          }
+          utilities = Arrays.copyOf(utilities, count);
+          double[] probabilities = probit
+              ? ProbitProbabilities.probabilities(utilities)
+              : new MultinomialLogit(null).probabilities(utilities);
+          for (int index = 0; index < count; index++) {
+            observed[row][available[index]] = 100 * probabilities[index];
+          }
+        }
+        LogCostChoiceEstimate result =
+            LogCostChoiceEstimator.estimate(
+                COSTS, times, observed, 0, () -> true, probit, false, false, true, conditionalTime);
+        assertArrayEquals(intercepts, result.getIntercepts(), 1e-7);
+        assertArrayEquals(coefficients, result.getCostCoefficients(), 1e-7);
+        assertArrayEquals(timeCoefficients, result.getTimeCoefficients(), 1e-7);
+        double[][] covariance = result.getCoefficientCovariance();
+        assertEquals(6 + timeCoefficients.length, covariance.length);
+        double[] errors = result.getTimeStandardErrors();
+        for (int index = 0; index < errors.length; index++) {
+          assertTrue(errors[index] > 0);
+          assertEquals(errors[index] * errors[index], covariance[6 + index][6 + index], 1e-10);
+        }
+      }
+    }
+  }
+
+  @Test
+  void positiveTimeTrendsPutBothLikelihoodModelsAtTheZeroBound() {
+    double[][] costs = {{1, 4}, {6, 2}, {8, 2}, {2, 4}, {3, 5}, {2, 6}};
+    double[][] times = {{3, 4}, {7, 2}, {1, 4}, {1, 8}, {6, 4}, {3, 7}};
+    for (boolean probit : new boolean[] {false, true}) {
+      double[][] observed = new double[costs.length][2];
+      for (int row = 0; row < costs.length; row++) {
+        double railUtility = 0.15 - 0.2 * (costs[row][1] - costs[row][0])
+            + 0.4 * (times[row][1] - times[row][0]);
+        double rail = probit
+            ? ProbitProbabilities.probabilities(new double[] {0, railUtility})[1]
+            : 1 / (1 + Math.exp(-railUtility));
+        observed[row][0] = 100 * (1 - rail);
+        observed[row][1] = 100 * rail;
+      }
+      LogCostChoiceEstimate fit = LogCostChoiceEstimator.estimate(
+          costs, times, observed, 0, () -> true, probit, true, false, false, true);
+      // Reversing the time difference produces a negative fitted time coefficient.
+      double[][] reversed = Arrays.stream(times)
+          .map(row -> new double[] {10 - row[0], 10 - row[1]}).toArray(double[][]::new);
+      LogCostChoiceEstimate bounded = LogCostChoiceEstimator.estimate(
+          costs, reversed, observed, 0, () -> true, probit, true, false, false, true);
+      assertTrue(fit.hasNonNegativeTime());
+      assertEquals(0, fit.getTimeCoefficient());
+      assertTrue(bounded.getTimeCoefficient() < 0);
+    }
+  }
+
+  @Test
+  void largeGroupLikelihoodBatchesAgreeWithSerialLogitAndProbitFits() throws Exception {
+    java.util.concurrent.ForkJoinPool pool = new java.util.concurrent.ForkJoinPool(2);
+    try {
+      for (boolean probit : new boolean[] {false, true}) {
+        int rows = probit ? 1100 : 17_000;
+        double[][] costs = new double[rows][2];
+        double[][] observed = new double[rows][2];
+        for (int row = 0; row < rows; row++) {
+          costs[row][0] = 2 + row % 13;
+          costs[row][1] = 3 + row % 37;
+          double utility = 0.3 - 1.4 * Math.log(costs[row][1] / costs[row][0]);
+          double share = probit ? ProbitProbabilities.probabilities(new double[] {0, utility})[1]
+              : 1 / (1 + Math.exp(-utility));
+          observed[row][0] = (1 - share) * (1 + row % 19);
+          observed[row][1] = share * (1 + row % 19);
+        }
+        var serial = LogCostChoiceEstimator.estimate(costs, observed, 0, () -> true, probit);
+        var parallel = pool.submit(() -> LogCostChoiceEstimator.estimate(
+            costs, null, observed, 0, () -> true, probit, true, true, false, false,
+            null, null, true, null)).get();
+        assertArrayEquals(serial.getIntercepts(), parallel.getIntercepts(), 1e-9);
+        assertEquals(serial.getCostCoefficient(), parallel.getCostCoefficient(), 1e-9);
+        assertEquals(serial.getLogLikelihood(), parallel.getLogLikelihood(), 1e-8);
+        assertEquals(serial.getCostStandardError(), parallel.getCostStandardError(), 1e-10);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
+  void generalizedCostKeepsAnIdentifiedZeroValueOfTimeAtItsLowerBound() {
+    double[][] costs = {{3, 5}, {5, 4}, {8, 2}, {7, 9}, {4, 2}};
+    double[][] durations = {{2, 1}, {2, 4}, {8, 9}, {3, 2}, {2, 8}};
+    double[][] quantities = new double[costs.length][2];
+    for (int row = 0; row < costs.length; row++) {
+      double share = 1 / (1 + Math.exp(-0.2 + 1.5 * Math.log(costs[row][1] / costs[row][0])));
+      quantities[row][0] = 100 * (1 - share);
+      quantities[row][1] = 100 * share;
+    }
+    var fit = GeneralizedCostEstimate.estimate(costs, durations, quantities, 0, () -> true,
+        false, true, ModalTransform.LOG, BoxCoxProfile.DEFAULT_LIMIT);
+    assertEquals(0, fit.getTimeValues()[0]);
+    assertEquals(-1.5, fit.getCostCoefficient(), 1e-6);
+    assertEquals(fit.costsOnlyLikelihood, fit.getLogLikelihood(), 1e-10);
+    String report = ModalEstimationReport.group(0, "MNL", new int[] {1, 2}, 1, fit);
+    assertTrue(report.contains("At zero lower bound"));
+    assertTrue(report.contains("cost units per second"));
+  }
+
+  @Test
+  void generalizedCostRecoversModeSpecificValuesAndTheirZeroBoundInLogitAndProbit() {
+    java.util.Random random = new java.util.Random(23);
+    double[][] costs = new double[16][3];
+    double[][] times = new double[16][3];
+    double[] intercepts = {0.4, 0, -0.2};
+    double[] timeValues = {0.7, 0, 1.4};
+    for (int row = 0; row < costs.length; row++) {
+      for (int mode = 0; mode < intercepts.length; mode++) {
+        costs[row][mode] = 2 + 20 * random.nextDouble();
+        times[row][mode] = 1 + 12 * random.nextDouble();
+      }
+    }
+    for (boolean probit : new boolean[] {false, true}) {
+      double[][] observed = new double[costs.length][3];
+      for (int row = 0; row < costs.length; row++) {
+        double[] utilities = new double[3];
+        for (int mode = 0; mode < utilities.length; mode++) {
+          utilities[mode] = intercepts[mode]
+              - 1.2 * Math.log(costs[row][mode] + timeValues[mode] * times[row][mode]);
+        }
+        double denominator = Arrays.stream(utilities).map(Math::exp).sum();
+        double[] shares = probit ? ProbitProbabilities.probabilities(utilities)
+            : Arrays.stream(utilities).map(u -> Math.exp(u) / denominator).toArray();
+        for (int mode = 0; mode < shares.length; mode++) {
+          observed[row][mode] = 100 * shares[mode];
+        }
+      }
+      var fit = GeneralizedCostEstimate.estimate(costs, times, observed, 1, () -> true, probit, false,
+          ModalTransform.LOG, BoxCoxProfile.DEFAULT_LIMIT);
+      assertArrayEquals(timeValues, fit.getTimeValues(), 2e-5);
+      assertEquals(0, fit.getTimeValues()[1]);
+      assertArrayEquals(intercepts, fit.getIntercepts(), 2e-5);
+      assertEquals(-1.2, fit.getCostCoefficient(), 2e-5);
+      assertTrue(fit.getLogLikelihood() > fit.costsOnlyLikelihood);
+    }
+  }
+
+  @Test
+  void generalizedProbitFitsABoxCoxExponentWithSeparateValuesOfTime() {
+    java.util.Random random = new java.util.Random(17);
+    double[][] costs = new double[24][2];
+    double[][] times = new double[24][2];
+    double[][] observed = new double[24][2];
+    double[] timeValues = {3.2, 0.18};
+    double lambda = -0.65;
+    for (int row = 0; row < costs.length; row++) {
+      double[] utility = {0, 0.25};
+      for (int mode = 0; mode < utility.length; mode++) {
+        costs[row][mode] = 2 + 20 * random.nextDouble();
+        times[row][mode] = costs[row][mode] + 1 + 12 * random.nextDouble();
+        double generalized = costs[row][mode] + timeValues[mode] * times[row][mode];
+        utility[mode] -= 1.7 * (Math.pow(generalized, lambda) - 1) / lambda;
+      }
+      observed[row] = ProbitProbabilities.probabilities(utility);
+    }
+    var fit = GeneralizedCostEstimate.estimate(costs, times, observed, 0, () -> true, true, false,
+        ModalTransform.BOX_COX, 2);
+    assertEquals(lambda, fit.getCostLambda(), 1e-4);
+    assertArrayEquals(timeValues, fit.getTimeValues(), 2e-4);
+    assertEquals(-1.7, fit.getCostCoefficient(), 2e-4);
+  }
+
+  @Test
+  void profilesSeparateCostAndTimeExponentsAcrossModes() throws Exception {
+    java.util.Random random = new java.util.Random(23);
+    double[][] costs = new double[36][2];
+    double[][] times = new double[36][2];
+    double[][] observed = new double[36][2];
+    double costLambda = 0.7;
+    double timeLambda = -0.5;
+    for (int row = 0; row < costs.length; row++) {
+      double[] utility = {0, 0.3};
+      for (int mode = 0; mode < 2; mode++) {
+        costs[row][mode] = 1 + 29 * random.nextDouble();
+        times[row][mode] = 1 + 29 * random.nextDouble();
+        utility[mode] -= 0.09 * (Math.pow(costs[row][mode], costLambda) - 1) / costLambda;
+        utility[mode] -= (0.6 + 0.2 * mode) * (Math.pow(times[row][mode], timeLambda) - 1)
+            / timeLambda;
+      }
+      double rail = 1 / (1 + Math.exp(utility[0] - utility[1]));
+      observed[row][0] = 100 * (1 - rail);
+      observed[row][1] = 100 * rail;
+    }
+    LogCostChoiceEstimate result = BoxCoxProfile.estimate(true, true, 2, (cost, time) -> {
+      assertTrue(Math.abs(cost) <= 2);
+      assertTrue(Math.abs(time) <= 2);
+      return LogCostChoiceEstimator.estimate(
+          costs, times, observed, 0, () -> true, false, true, false, false, false, cost, time);
+    });
+    assertEquals(costLambda, result.getCostLambda(), 0.003);
+    assertEquals(timeLambda, result.getTimeLambda(), 0.003);
+    assertEquals(-0.09, result.getCostCoefficient(), 0.001);
+    assertArrayEquals(new double[] {-0.6, -0.8}, result.getTimeCoefficients(), 0.004);
+    String report = ModalEstimationReport.group(3, "MNL", new int[] {1, 2}, 1, result);
+    String parameterTable = report.substring(report.indexOf("<th>Parameter</th>"));
+    assertTrue(parameterTable.contains(String.format(java.util.Locale.ROOT,
+        "Cost Box–Cox lambda (λ)</td><td>%.8g</td>", result.getCostLambda())));
+    assertTrue(parameterTable.contains(String.format(java.util.Locale.ROOT,
+        "Transit-time Box–Cox lambda (λ)</td><td>%.8g</td>", result.getTimeLambda())));
+    Properties saved = new Properties();
+    saved.load(new StringReader(result.toCostFileEntries(new int[] {1, 2}, 3)));
+    saved.setProperty("mnl.reference.3", "1");
+    saved.setProperty("mv@1,1", "1");
+    var parameters = new edu.uclouvain.core.nodus.compute.assign.AssignmentParameters(null);
+    parameters.setCostFunctions(saved);
+    var model = new MultinomialLogit(null);
+    model.initialize(parameters);
+    model.initializeGroup(3);
+    for (int row = 0; row < costs.length; row++) {
+      var road = modeWithTime(1, costs[row][0], times[row][0]);
+      var rail = modeWithTime(2, costs[row][1], times[row][1]);
+      assertTrue(model.split(null, List.of(road, rail)));
+      assertEquals(observed[row][1] / 100, rail.marketShare, 1e-4);
+    }
+
+  }
+
+  private static PathsForMode modeWithTime(int mode, double cost, double time) {
+    var path = new Path();
+    path.loadingMode = (byte) mode;
+    path.weights = new edu.uclouvain.core.nodus.compute.assign.workers.PathWeights();
+    path.weights.mvCost = cost;
+    path.weights.mvDuration = (float) time;
+    return new PathsForMode(path);
+  }
+
+  @Test
+  void proportionalLogTransformUsesInverseLogCostAndRequiresPositiveWeights() {
+    double[][] costs = {{2, 4}, {8, 2}, {4, 8}};
+    double[][] observations = {{80, 20}, {40, 60}, {75, 25}};
+    var fit = ProportionalEstimator.estimate(costs, observations, 0, () -> true, true);
+    assertArrayEquals(new double[] {1, 2}, fit.getCostFactors(), 1e-8);
+    assertTrue(fit.toCostFileEntries(new int[] {1, 2}, 3)
+        .contains("@nodus.proportional.logCost.3 = true"));
+    assertThrows(IllegalArgumentException.class,
+        () -> ProportionalEstimator.estimate(new double[][] {{1, 2}},
+            new double[][] {{1, 1}}, 0, () -> true, true));
+  }
+
+  @Test
   void covarianceMatchesIndependentInformationAndChangesWithCostUnits() {
     double[][] costs = {{1, 1}, {2, 1}, {1, 2}, {4, 2}};
     double[][] observed = {{2, 3}, {1, 3}, {8, 3}, {2, 3}};
@@ -187,34 +456,22 @@ class ModeSpecificChoiceEstimatorTest {
   }
 
   @Test
-  void probitRejectsZeroAndPositiveCoefficientsWithoutClampingThem() {
-    for (double invalid : new double[] {0, 0.5}) {
-      NonNegativeCostCoefficientException failure =
-          assertThrows(
-              NonNegativeCostCoefficientException.class,
-              () ->
-                  fit(
-                      true,
-                      COSTS,
-                      quantities(
-                          true, new double[] {0, 0.4, -0.2}, new double[] {-0.7, invalid, -2}),
-                      0,
-                      false));
-      assertArrayEquals(new int[] {1}, failure.getModeColumns());
-      assertTrue(failure.getMessage().contains("zero or positive"));
-      assertTrue(
-          NonNegativeCostCoefficientException.causedBy(
-              new IllegalArgumentException("group failed", failure)));
+  void probitFitsAtTheSameZeroUpperBoundAsLogit() {
+    for (double generatingSlope : new double[] {0, 0.5}) {
+      LogCostChoiceEstimate result =
+          fit(true, COSTS,
+              quantities(true, new double[] {0, 0.4, -0.2},
+                  new double[] {-0.7, generatingSlope, -2}), 0, false);
+      assertEquals(0, result.getCostCoefficients()[1]);
+      assertTrue(result.getCostCoefficients()[0] < 0);
+      assertTrue(result.getCostCoefficients()[2] < 0);
+      assertTrue(result.hasNonNegativeCost());
     }
     for (double coefficient : new double[] {0, 1}) {
-      double[][] quantities =
-          quantities(
-              true,
-              new double[] {0, 0.4, -0.2},
+      double[][] observed =
+          quantities(true, new double[] {0, 0.4, -0.2},
               new double[] {coefficient, coefficient, coefficient});
-      assertThrows(
-          NonNegativeCostCoefficientException.class,
-          () -> fit(true, COSTS, quantities, 0, true));
+      assertEquals(0, fit(true, COSTS, observed, 0, true).getCostCoefficient());
     }
   }
 
@@ -277,6 +534,19 @@ class ModeSpecificChoiceEstimatorTest {
             assertTrue(formula.getText().contains("&#948;<sub>4,o,d,g</sub> = 0"));
             formula.setMethod(method, false, 4, true);
             assertFalse(formula.getText().contains("&#946;<sub>i</sub>"));
+            formula.setMethod(method, false, 4, false, false, true, true, true);
+            assertTrue(formula.getText().contains("&#946;<sub>i</sub> C<sub>i</sub>"));
+            assertTrue(formula.getText().contains("&#947; ln(T<sub>i</sub>)"));
+            formula.setMethod(method, false, 4, true, false, true, true, false);
+            assertFalse(formula.getText().contains("&#946;<sub>i</sub>"));
+            assertTrue(formula.getText().contains("&#947;<sub>i</sub> ln(T<sub>i</sub>)"));
+            formula.setMethod(method, false, 4, true, ModalTransform.BOX_COX, false,
+                ModalTransform.NONE, false, true, false);
+            assertTrue(formula.getText().contains(
+                "BC(C<sub>i</sub> + &#952;<sub>i</sub> T<sub>i</sub>, &#955;<sub>G</sub>)"));
+            formula.setMethod(method, false, 4, true, ModalTransform.NONE, false,
+                ModalTransform.NONE, true, true, false);
+            assertTrue(formula.getText().contains("&#946; (C<sub>i</sub> + &#952; T<sub>i</sub>)"));
           }
           formula.setMethod("Proportional", false, 4, false);
           assertFalse(formula.getText().contains("&#946;"));

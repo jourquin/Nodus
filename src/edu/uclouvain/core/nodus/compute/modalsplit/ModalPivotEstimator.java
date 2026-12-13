@@ -43,13 +43,19 @@ final class ModalPivotEstimator {
     final int origin;
     final int destination;
     final double[] costs;
+    final double[] times;
     final double[] quantities;
 
     Row(int group, int origin, int destination, double[] costs, double[] quantities) {
+      this(group, origin, destination, costs, null, quantities);
+    }
+
+    Row(int group, int origin, int destination, double[] costs, double[] times, double[] quantities) {
       this.group = group;
       this.origin = origin;
       this.destination = destination;
       this.costs = costs;
+      this.times = times;
       this.quantities = quantities;
     }
   }
@@ -89,8 +95,7 @@ final class ModalPivotEstimator {
       }
       Row first = cell.get(0);
       LogCostChoiceEstimate behavioral = fitted.get(first.group);
-      final double[] intercepts = behavioral.getIntercepts();
-      final double[] coefficients = behavioral.getCostCoefficients();
+      double[][] utilities = utilities(cell, behavioral);
       final double[] correction = new double[modes.length];
       double[] observed = new double[modes.length];
       for (Row row : cell) {
@@ -112,7 +117,7 @@ final class ModalPivotEstimator {
       double largestChange = 0;
       double epsilon = EPSILON_TONNES;
       for (int iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
-        double[] predicted = predict(cell, intercepts, coefficients, correction, method);
+        double[] predicted = predict(cell, utilities, correction, method);
         largestChange = 0;
         iterations = iteration + 1;
         for (int m = 0; m < modes.length; m++) {
@@ -145,7 +150,7 @@ final class ModalPivotEstimator {
         diagnostics.maxFinalChange = Math.max(diagnostics.maxFinalChange, largestChange);
       }
       // Re-evaluate once with the final corrections, rather than the previous iteration's values.
-      double[] finalPrediction = predict(cell, intercepts, coefficients, correction, method);
+      double[] finalPrediction = predict(cell, utilities, correction, method);
       boolean boundBlocked = false;
       for (int m = 0; m < modes.length; m++) {
         if (m == reference) {
@@ -270,15 +275,48 @@ final class ModalPivotEstimator {
     }
   }
 
-  private static double[] predict(List<Row> cell, double[] intercepts, double[] coefficients,
-      double[] correction, String method) {
+  private static double[][] utilities(List<Row> cell, LogCostChoiceEstimate behavioral) {
+    double[] intercepts = behavioral.getIntercepts();
+    double[] coefficients = behavioral.getCostCoefficients();
+    double[] timeCoefficients = behavioral.getTimeCoefficients();
+    boolean sharedTime = behavioral.isConditionalTime();
+    double[][] utilities = new double[cell.size()][intercepts.length];
+    for (int index = 0; index < cell.size(); index++) {
+      Row row = cell.get(index);
+      double baseCost = 0;
+      double baseTime = 0;
+      boolean first = true;
+      for (int mode = 0; mode < intercepts.length; mode++) {
+        if (!available(row, mode)) {
+          utilities[index][mode] = Double.NEGATIVE_INFINITY;
+          continue;
+        }
+        double cost =
+            behavioral.costFeature(row.costs[mode], row.times == null ? 0 : row.times[mode], mode);
+        double time = behavioral.hasTransitTime()
+            ? LogCostChoiceEstimate.timeFeature(row.times[mode], behavioral.isLogTransitTime(), behavioral.getTimeLambda()) : 0;
+        if (first) {
+          baseCost = behavioral.isConditional() ? cost : 0;
+          baseTime = sharedTime ? time : 0;
+          first = false;
+        }
+        utilities[index][mode] = intercepts[mode] + coefficients[mode] * (cost - baseCost);
+        if (timeCoefficients.length > 0) {
+          utilities[index][mode] += timeCoefficients[sharedTime ? 0 : mode] * (time - baseTime);
+        }
+      }
+    }
+    return utilities;
+  }
+
+  private static double[] predict(List<Row> cell, double[][] baseUtilities, double[] correction,
+      String method) {
     double[] predicted = new double[correction.length];
-    for (Row row : cell) {
+    for (int index = 0; index < cell.size(); index++) {
+      Row row = cell.get(index);
       double[] utilities = new double[correction.length];
       for (int mode = 0; mode < correction.length; mode++) {
-        utilities[mode] = Double.isFinite(row.costs[mode]) && row.costs[mode] > 0
-            ? intercepts[mode] + coefficients[mode] * Math.log(row.costs[mode]) + correction[mode]
-            : Double.NEGATIVE_INFINITY;
+        utilities[mode] = baseUtilities[index][mode] + correction[mode];
       }
       double[] probability = probabilities(utilities, method);
       double quantity = 0;
@@ -294,11 +332,15 @@ final class ModalPivotEstimator {
 
   private static boolean available(List<Row> cell, int column) {
     for (Row row : cell) {
-      if (Double.isFinite(row.costs[column]) && row.costs[column] > 0) {
+      if (available(row, column)) {
         return true;
       }
     }
     return false;
+  }
+
+  private static boolean available(Row row, int column) {
+    return Double.isFinite(row.costs[column]) && row.costs[column] > 0;
   }
 
   private static double[] probabilities(double[] utilities, String method) {

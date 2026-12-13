@@ -627,4 +627,10 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Fix a bug that prevented the Assignment dialog to read a fresh generated params table immediately after estimation   
 - Improve computing time for performance KPI's
 - Add contextual menus in the list of tables in the SQL console to allow actions on tables.
+- Estimate cost-only or cost-and-transit-time Logit and Probit models with shared or mode-specific
+  coefficients. Choose complete or movement-only duration in seconds or hours
+- Estimate generalized-cost Logit and Probit models with a nonnegative shared or mode-specific
+  value of time. Choose raw, natural-log or Box–Cox transformations. Proportional supports
+  the same cost transformations
+- Record estimation settings above `@paramTable` in the output cost file
 

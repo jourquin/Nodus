@@ -27,6 +27,7 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.assign.AssignmentParameters;
+import edu.uclouvain.core.nodus.compute.costs.CostParser;
 import edu.uclouvain.core.nodus.compute.od.ODReader;
 import edu.uclouvain.core.nodus.helpbrowser.HelpBrowser;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
@@ -34,12 +35,17 @@ import edu.uclouvain.core.nodus.utils.HardwareUtils;
 import edu.uclouvain.core.nodus.utils.SoundPlayer;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Properties;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
@@ -70,7 +76,7 @@ import javax.swing.SwingWorker;
  * destination field is blank, an update to the source file. Diagnostics are saved as {@code
  * <output-stem>_params.html} in the project directory. A single confirmation covers the existing
  * destination file and parameter table. An existing destination's cost definitions can be kept
- * while updating its estimated parameters and, if needed, its table pointer. An optional merged OD
+ * while updating its estimated parameters, settings comments and table pointer. An optional merged OD
  * table sums the modal matrices by commodity group, origin and destination for later selection in
  * Assignment; replacing its contents offers cancel, overwrite or skip. The isolated routing pass
  * always performs one search per mode/means without cost markup. Legacy scenario, iteration and
@@ -114,6 +120,19 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   private final JCheckBox estimatePivots = new JCheckBox();
   /** Common cost coefficient when checked; otherwise one coefficient per mode. */
   private final JCheckBox conditional = new JCheckBox();
+  private final JComboBox<String> costTransform = new JComboBox<>();
+  private final JCheckBox includeTime = new JCheckBox();
+  private final JCheckBox generalizedCost = new JCheckBox();
+  private final JComboBox<String> generalizedCostTransform = new JComboBox<>();
+  private final JCheckBox movingTimeOnly = new JCheckBox();
+  private final JCheckBox timeInHours = new JCheckBox();
+  private final JCheckBox conditionalTime = new JCheckBox();
+  private final JComboBox<String> timeTransform = new JComboBox<>();
+  private final JComboBox<String> boxCoxRange = new JComboBox<>();
+  private final JLabel boxCoxRangeLabel = new JLabel();
+  private ModalTransform costChoice;
+  private ModalTransform proportionalCostChoice;
+  private boolean sourceHasTime;
   /** Opens the saved HTML report after successful estimation. */
   private final JCheckBox displayReport = new JCheckBox();
   /** Maximum absolute utility correction fitted for each nonreference mode. */
@@ -188,7 +207,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         estimatePivots,
         "estimatePivots",
         "Add bounded utility constants for each mode, OD pair and commodity group.");
-    conditional.setText(text("Conditional", "Conditional"));
+    conditional.setText(text("Conditional", "Conditional cost coefficients"));
     conditional.setSelected(project.getLocalProperty(PREFIX + "conditional", true));
     tooltip(
         conditional,
@@ -196,6 +215,61 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         "Checked: estimate one common cost coefficient per commodity group."
             + " Unchecked: estimate a separate cost coefficient for each mode.");
     conditional.addActionListener(event -> updateFormula());
+    costChoice = savedTransform("costTransform", "logCost", true);
+    proportionalCostChoice = savedTransform("proportionalCostTransform", "proportionalLogCost", false);
+    configureTransformMenu(costTransform, text("CostTransform", "Cost transformation"));
+    costTransform.addActionListener(event -> {
+      if (isProportional()) {
+        proportionalCostChoice = selectedTransform(costTransform);
+      } else {
+        costChoice = selectedTransform(costTransform);
+      }
+      updateFormula();
+    });
+    includeTime.setText(text("IncludeTime", "Include transit time"));
+    includeTime.setSelected(project.getLocalProperty(PREFIX + "includeTime", false));
+    includeTime.addActionListener(event -> updateFormula());
+    movingTimeOnly.setText(text("MovingTimeOnly", "Moving time only"));
+    movingTimeOnly.setSelected(project.getLocalProperty(PREFIX + "movingTimeOnly", false));
+    tooltip(movingTimeOnly, "movingTimeOnly",
+        "Checked: use time on movement links only. Unchecked: use the complete route duration.");
+    timeInHours.setText(text("TimeInHours", "Use hours"));
+    timeInHours.setSelected(project.getLocalProperty(PREFIX + "timeInHours", false));
+    tooltip(timeInHours, "timeInHours", "Convert seconds to hours before applying the transformation.");
+    conditionalTime.setText(text("ConditionalTime", "Conditional transit-time coefficients"));
+    conditionalTime.setSelected(project.getLocalProperty(PREFIX + "conditionalTime", false));
+    conditionalTime.addActionListener(event -> updateFormula());
+    configureTransformMenu(timeTransform, text("TimeTransform", "Transit-time transformation"));
+    timeTransform.setSelectedIndex(savedTransform("timeTransform", "logTime", false).ordinal());
+    timeTransform.addActionListener(event -> updateFormula());
+    tooltip(includeTime, "includeTime", "Use the duration of each mode's cheapest admissible route.");
+    tooltip(timeTransform, "timeTransform",
+        "Natural-log and Box–Cox transformations require positive route durations.");
+    boxCoxRangeLabel.setText(text("BoxCoxRange", "Box–Cox λ range"));
+    boxCoxRangeLabel.setLabelFor(boxCoxRange);
+    for (int limit = BoxCoxProfile.MIN_LIMIT; limit <= BoxCoxProfile.MAX_LIMIT; limit++) {
+      boxCoxRange.addItem("−" + limit + " / +" + limit);
+    }
+    int savedLimit = project.getLocalProperty(PREFIX + "boxCoxLimit", BoxCoxProfile.DEFAULT_LIMIT);
+    if (savedLimit < BoxCoxProfile.MIN_LIMIT || savedLimit > BoxCoxProfile.MAX_LIMIT) {
+      savedLimit = BoxCoxProfile.DEFAULT_LIMIT;
+    }
+    boxCoxRange.setSelectedIndex(savedLimit - BoxCoxProfile.MIN_LIMIT);
+    tooltip(boxCoxRange, "boxCoxRange", "Use this search range for each fitted Box–Cox exponent.");
+    boxCoxRangeLabel.setToolTipText(boxCoxRange.getToolTipText());
+    generalizedCost.setText(text("GeneralizedCost", "Generalized cost specification"));
+    generalizedCost.setSelected(project.getLocalProperty(PREFIX + "generalizedCost", false));
+    configureTransformMenu(generalizedCostTransform,
+        text("GeneralizedCostTransform", "Generalized-cost transformation"));
+    generalizedCostTransform.setSelectedIndex(
+        savedTransform("generalizedCostTransform", ModalTransform.LOG).ordinal());
+    generalizedCostTransform.addActionListener(event -> updateFormula());
+    generalizedCost.addActionListener(event -> updateFormula());
+    timeInHours.addActionListener(event -> updateFormula());
+    tooltip(generalizedCost, "generalizedCost",
+        "<html>Estimate nonnegative values of time using cost + value of time"
+            + " × selected route duration. Use monetary costs without a separate cargo-time"
+            + " charge.</html>");
     LogitCalibrationSettings settings = LogitCalibrationSettings.NONE;
     try {
       settings =
@@ -206,8 +280,13 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     }
     observations = new LogitCalibrationPanel(ODReader.getValidODTables(project), settings);
     observations.addReferenceChangeListener(event -> updateFormula());
+    readTimeAvailability();
     updateModel();
     method.addActionListener(event -> updateModel());
+    costFile.addActionListener(event -> {
+      readTimeAvailability();
+      updateModel();
+    });
     tooltip(
         method,
         "method",
@@ -266,9 +345,21 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     specification.setBorder(
         BorderFactory.createTitledBorder(text("Specification", "Model specification")));
     specification.add(formula, BorderLayout.CENTER);
-    JPanel options = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
-    options.add(conditional);
-    options.add(estimatePivots);
+    JPanel options = new JPanel(new GridBagLayout());
+    addModelOption(options, conditional, 0, 0);
+    addModelOption(options, costTransform, 0, 1);
+    addModelOption(options, includeTime, 1, 0);
+    addModelOption(options, conditionalTime, 2, 0);
+    addModelOption(options, timeTransform, 2, 1);
+    addModelOption(options, movingTimeOnly, 3, 0);
+    addModelOption(options, timeInHours, 3, 1);
+    JPanel boxCoxRangeRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+    boxCoxRangeRow.add(boxCoxRangeLabel);
+    boxCoxRangeRow.add(boxCoxRange);
+    addModelOption(options, generalizedCost, 4, 0);
+    addModelOption(options, generalizedCostTransform, 4, 1);
+    addModelOption(options, boxCoxRangeRow, 5, 0);
+    addModelOption(options, estimatePivots, 6, 0);
     specification.add(options, BorderLayout.NORTH);
     JPanel bottom = new JPanel(new BorderLayout(0, 10));
     bottom.add(specification, BorderLayout.CENTER);
@@ -302,20 +393,117 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     setLocationRelativeTo(panel);
   }
 
-  /** Keeps the reference controls and visible equations synchronized with the selected model. */
+  private boolean isProportional() {
+    return "Proportional".equals(selectedMethod());
+  }
+
+  private void readTimeAvailability() {
+    sourceHasTime = false;
+    String name = (String) costFile.getSelectedItem();
+    if (name == null) {
+      return;
+    }
+    Path folder = Path.of(project.getLocalProperty(NodusC.PROP_PROJECT_DOTPATH));
+    try (InputStream input = Files.newInputStream(folder.resolve(name))) {
+      Properties costs = new Properties();
+      costs.load(input);
+      sourceHasTime = CostParser.hasDurationFunctions(costs);
+    } catch (IOException | IllegalArgumentException ignored) {
+      // The selected file is validated again when estimation starts.
+    }
+  }
+
+  private boolean includesTime() {
+    return !isProportional() && sourceHasTime && includeTime.isSelected();
+  }
+
+  private boolean usesGeneralizedCost() {
+    return sourceHasTime && !isProportional() && generalizedCost.isSelected();
+  }
+
+  /** Keeps the reference, transformations and equations synchronized with the selection. */
   private void updateModel() {
     observations.setMethod(selectedMethod());
-    conditional.setEnabled(!"Proportional".equals(selectedMethod()));
+    costTransform.setSelectedIndex((isProportional() ? proportionalCostChoice : costChoice).ordinal());
+    tooltip(costTransform, isProportional() ? "proportionalCostTransform" : "costTransform",
+        isProportional()
+            ? "Transform the cost used in inverse weights. Log and Box–Cox require costs above 1."
+            : "Transform the cost of each mode's cheapest admissible route.");
+    generalizedCost.setEnabled(sourceHasTime && !isProportional());
     updateFormula();
   }
 
-  /** Keeps the displayed equations synchronized with the conditional and pivot checkboxes. */
   private void updateFormula() {
+    boolean useGeneralizedCost = usesGeneralizedCost();
+    boolean timeAvailable = !isProportional() && sourceHasTime;
+    boolean separateTime = includesTime() && !useGeneralizedCost;
+    boolean useTimeOptions = separateTime || useGeneralizedCost;
+    conditional.setEnabled(!isProportional() && !useGeneralizedCost);
+    costTransform.setEnabled(!useGeneralizedCost);
+    generalizedCostTransform.setEnabled(useGeneralizedCost);
+    includeTime.setVisible(timeAvailable);
+    conditionalTime.setVisible(timeAvailable);
+    timeTransform.setVisible(timeAvailable);
+    movingTimeOnly.setVisible(timeAvailable);
+    timeInHours.setVisible(timeAvailable);
+    includeTime.setEnabled(timeAvailable && !useGeneralizedCost);
+    timeTransform.setEnabled(separateTime);
+    conditionalTime.setEnabled(useTimeOptions);
+    if (useGeneralizedCost) {
+      tooltip(conditionalTime, "conditionalTime.generalized",
+          "Checked: estimate one shared value of time per commodity group."
+              + " Unchecked: estimate a separate value of time for each mode and commodity group.");
+    } else {
+      tooltip(conditionalTime, "conditionalTime",
+          "Checked: estimate one common transit-time coefficient per commodity group."
+              + " Unchecked: estimate a separate transit-time coefficient for each mode.");
+    }
+    movingTimeOnly.setEnabled(useTimeOptions);
+    timeInHours.setEnabled(useTimeOptions);
+    ModalTransform activeCostTransform =
+        selectedTransform(useGeneralizedCost ? generalizedCostTransform : costTransform);
+    boolean boxCoxSelected = activeCostTransform == ModalTransform.BOX_COX
+        || (separateTime && selectedTransform(timeTransform) == ModalTransform.BOX_COX);
+    boxCoxRange.setEnabled(boxCoxSelected);
+    boxCoxRangeLabel.setEnabled(boxCoxSelected);
     formula.setMethod(
-        selectedMethod(),
-        estimatePivots.isSelected(),
-        observations.getReferenceMode(),
-        conditional.isSelected());
+        selectedMethod(), estimatePivots.isSelected(), observations.getReferenceMode(),
+        conditional.isSelected(), activeCostTransform, separateTime,
+        selectedTransform(timeTransform), conditionalTime.isSelected(), useGeneralizedCost,
+        timeInHours.isSelected());
+  }
+
+  private static void addModelOption(JPanel panel, JComponent control, int row, int column) {
+    GridBagConstraints position = new GridBagConstraints();
+    position.gridx = column;
+    position.gridy = row;
+    position.weightx = column == 1 ? 1 : 0;
+    position.anchor = GridBagConstraints.LINE_START;
+    position.insets = new Insets(1, 12, 1, 12);
+    panel.add(control, position);
+  }
+
+  private ModalTransform savedTransform(String name, String oldName, boolean defaultLog) {
+    return savedTransform(name, ModalTransform.fromLog(project.getLocalProperty(PREFIX + oldName, defaultLog)));
+  }
+
+  private ModalTransform savedTransform(String name, ModalTransform fallback) {
+    try {
+      return ModalTransform.valueOf(project.getLocalProperty(PREFIX + name, fallback.name()));
+    } catch (IllegalArgumentException invalid) {
+      return fallback;
+    }
+  }
+
+  private void configureTransformMenu(JComboBox<String> menu, String accessibleName) {
+    menu.addItem(text("NoTransform", "No transform"));
+    menu.addItem(text("LnTransform", "Ln transform"));
+    menu.addItem(text("BoxCoxTransform", "Box–Cox transform"));
+    menu.getAccessibleContext().setAccessibleName(accessibleName);
+  }
+
+  private static ModalTransform selectedTransform(JComboBox<String> menu) {
+    return ModalTransform.values()[menu.getSelectedIndex()];
   }
 
   /**
@@ -456,6 +644,15 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     final boolean exact = routing.getSelectedIndex() == 1;
     final boolean pivots = estimatePivots.isSelected();
     final boolean conditionalFit = conditional.isSelected();
+    final ModalTransform selectedCostTransform = selectedTransform(costTransform);
+    final boolean useTime = includesTime();
+    final boolean useGeneralizedCost = usesGeneralizedCost();
+    final ModalTransform selectedGeneralizedCostTransform = selectedTransform(generalizedCostTransform);
+    final ModalTransform selectedTimeTransform = selectedTransform(timeTransform);
+    final boolean conditionalTimeFit = conditionalTime.isSelected();
+    final boolean movingOnly = movingTimeOnly.isSelected();
+    final boolean inHours = timeInHours.isSelected();
+    final int lambdaLimit = BoxCoxProfile.MIN_LIMIT + boxCoxRange.getSelectedIndex();
     final boolean openReport = displayReport.isSelected();
     final String table;
     final String selectedCostFile;
@@ -544,17 +741,39 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     project.setLocalProperty(PREFIX + "threads", threads.getValue().toString());
     project.setLocalProperty(PREFIX + "estimatePivots", pivots);
     project.setLocalProperty(PREFIX + "conditional", conditionalFit);
+    project.setLocalProperty(PREFIX + "costTransform", costChoice.name());
+    project.setLocalProperty(PREFIX + "proportionalCostTransform", proportionalCostChoice.name());
+    project.setLocalProperty(PREFIX + "includeTime", includeTime.isSelected());
+    project.setLocalProperty(PREFIX + "generalizedCost", generalizedCost.isSelected());
+    project.setLocalProperty(PREFIX + "generalizedCostTransform", selectedGeneralizedCostTransform.name());
+    project.setLocalProperty(PREFIX + "timeTransform", selectedTimeTransform.name());
+    project.setLocalProperty(PREFIX + "conditionalTime", conditionalTimeFit);
+    project.setLocalProperty(PREFIX + "movingTimeOnly", movingOnly);
+    project.setLocalProperty(PREFIX + "timeInHours", inHours);
+    project.setLocalProperty(PREFIX + "boxCoxLimit", Integer.toString(lambdaLimit));
     project.setLocalProperty(PREFIX + "displayReport", openReport);
     project.setLocalProperty(PREFIX + "pivotMaxAbs", Double.toString(maxAbs));
     mapPanel.getAssignmentMenuItem().setEnabled(false);
     dispose();
     new SwingWorker<Boolean, Void>() {
+      private boolean warnAboutBounds;
+      private boolean warnAboutTimeValues;
+
       @Override
       protected Boolean doInBackground() throws Exception {
         try (LogitCalibration calibration = new LogitCalibration(parameters, settings)) {
           calibration.setConditional(conditionalFit);
-          return calibration.estimateToTable(
+          calibration.setVariables(selectedCostTransform, useTime, selectedTimeTransform);
+          calibration.setConditionalTime(conditionalTimeFit);
+          calibration.setGeneralizedCost(useGeneralizedCost);
+          calibration.setGeneralizedCostTransform(selectedGeneralizedCostTransform);
+          calibration.setTransitTimeOptions(movingOnly, inHours);
+          calibration.setBoxCoxLimit(lambdaLimit);
+          boolean saved = calibration.estimateToTable(
               exact, table, pivots, maxAbs, mergeOutput, overwriteMerge, target);
+          warnAboutBounds = saved && calibration.hasNonNegativeCoefficients();
+          warnAboutTimeValues = saved && calibration.hasNonPositiveTimeValues();
+          return saved;
         }
       }
 
@@ -565,6 +784,21 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         try {
           if (get()) {
             mapPanel.getSoundPlayer().play(SoundPlayer.SOUND_OK);
+            if (warnAboutBounds || warnAboutTimeValues) {
+              StringBuilder warning = new StringBuilder();
+              if (warnAboutBounds) {
+                warning.append(text("CoefficientBoundWarning",
+                    "One or more cost or transit-time coefficients reached the zero upper bound."))
+                    .append('\n');
+              }
+              if (warnAboutTimeValues) {
+                warning.append(text("TimeValueBoundWarning",
+                    "One or more values of time were estimated at zero.")).append('\n');
+              }
+              warning.append(text("BoundaryEstimatesSaved",
+                  "The estimates were saved. See the report for the affected parameters."));
+              mapPanel.showAssignmentMessage(warning.toString(), JOptionPane.WARNING_MESSAGE);
+            }
             if (openReport) {
               new HelpBrowser().launchBrowser(LogitCalibration.reportPath(target.file).toUri());
             }
@@ -577,10 +811,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         } catch (ExecutionException failure) {
           if (!(failure.getCause() instanceof CancellationException)) {
             mapPanel.showAssignmentMessage(
-                failure.getCause().getMessage(),
-                NonNegativeCostCoefficientException.causedBy(failure)
-                    ? JOptionPane.WARNING_MESSAGE
-                    : JOptionPane.ERROR_MESSAGE);
+                failure.getCause().getMessage(), JOptionPane.ERROR_MESSAGE);
           }
           mapPanel.getSoundPlayer().play(SoundPlayer.SOUND_FAILURE);
         } catch (CancellationException cancelled) {

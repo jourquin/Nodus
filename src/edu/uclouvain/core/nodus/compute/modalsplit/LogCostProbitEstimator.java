@@ -21,8 +21,7 @@ package edu.uclouvain.core.nodus.compute.modalsplit;
  *
  * <p>One intercept is fixed at zero. NaN or nonpositive costs denote unavailable modes, which must
  * have zero observed quantity; infinite costs are rejected. Observations with zero total quantity
- * are ignored. Fits start with negative cost coefficients; a zero or positive fitted coefficient is
- * reported as a failed estimate rather than clamped or regularized. Standard errors treat
+ * are ignored. Cost coefficients are bounded above by zero. Standard errors treat
  * quantities as frequency weights, not independent survey observations. Probit errors have fixed
  * variance one; no covariance parameters are estimated.
  *
@@ -96,8 +95,7 @@ public final class LogCostProbitEstimator {
    * @param continueEstimation returns false to cancel
    * @return fitted coefficients and likelihood diagnostics
    * @throws IllegalArgumentException for invalid observations
-   * @throws IllegalStateException for unidentified models, numerical failure, nonconvergence or a
-   *     nonnegative cost coefficient at solver precision
+   * @throws IllegalStateException for unidentified models, numerical failure or nonconvergence
    * @throws java.util.concurrent.CancellationException on callback cancellation or interruption
    */
   public static LogCostChoiceEstimate estimate(

@@ -110,6 +110,33 @@ class LogitCostFileTest {
   }
 
   @Test
+  void switchingTimeSpecificationsReplacesOnlyTheReestimatedGroup() throws Exception {
+    Path file = directory.resolve("model.costs");
+    Files.writeString(file,
+        "mv@1,1 = LENGTH\n@nodus.mnl.time.0 = -1\n@nodus.mnl.time.7 = -2\n");
+    Properties specific = new Properties();
+    specific.setProperty("@nodus.mnl.logTime.1.0", "-3");
+    specific.setProperty("@nodus.mnl.logTime.2.0", "-4");
+    specific.setProperty("@nodus.mnl.timeDefinition.0", "MOVING_HOURS");
+    specific.setProperty("@nodus.mnl.boxCoxCost.0", "0.5");
+    Properties saved = LogitCostFile.save(file, Files.readAllBytes(file), specific, "");
+    assertFalse(saved.containsKey("@nodus.mnl.time.0"));
+    assertEquals("-4", saved.getProperty("@nodus.mnl.logTime.2.0"));
+    assertEquals("-2", saved.getProperty("@nodus.mnl.time.7"));
+
+    Properties shared = new Properties();
+    shared.setProperty("@nodus.mnl.time.0", "-5");
+    saved = LogitCostFile.save(file, Files.readAllBytes(file), shared, "");
+    assertEquals("-5", saved.getProperty("@nodus.mnl.time.0"));
+    assertFalse(saved.containsKey("@nodus.mnl.logTime.1.0"));
+    assertFalse(saved.containsKey("@nodus.mnl.logTime.2.0"));
+    assertFalse(saved.containsKey("@nodus.mnl.timeDefinition.0"));
+    assertFalse(saved.containsKey("@nodus.mnl.boxCoxCost.0"));
+    assertEquals("-2", saved.getProperty("@nodus.mnl.time.7"));
+    assertEquals("LENGTH", saved.getProperty("mv@1,1"));
+  }
+
+  @Test
   void refusesToOverwriteAnEditMadeDuringEstimation() throws Exception {
     Path file = directory.resolve("model.costs");
     byte[] original = "mv.1,1 = 3\n".getBytes(StandardCharsets.ISO_8859_1);
@@ -196,6 +223,31 @@ class LogitCostFileTest {
           body + "@paramTable=calibrated_params" + end,
           Files.readString(output, StandardCharsets.ISO_8859_1));
     }
+  }
+
+  @Test
+  void keepingDestinationRefreshesEstimationSettingsAboveTheMatchingLink() throws Exception {
+    Path source = directory.resolve("master.costs");
+    Path output = directory.resolve("calibrated.costs");
+    String original = "mv.1,1 = 3\n";
+    String destinationCosts = "# Manually edited costs\r\nmv.1,1 = 5\r\n";
+    String oldSettings = "# BEGIN NODUS MODAL ESTIMATION SETTINGS\r\n"
+        + "# Cost transformation: None\r\n# END NODUS MODAL ESTIMATION SETTINGS\r\n";
+    String link = "@paramTable=calibrated_params\r\n";
+    Files.writeString(source, original);
+    Files.writeString(output, destinationCosts + oldSettings + link);
+    var settings = java.util.List.of("Cost transformation: Natural log (ln)", "Estimate pivots: No");
+    var saved = LogitCostFile.saveParameterTable(
+        LogitCostFile.target(source, output).keepingDestination(), "calibrated_params", settings);
+    assertEquals("5", saved.properties.getProperty("mv.1,1"));
+    assertEquals("calibrated_params", saved.properties.getProperty("@paramTable"));
+    assertEquals(original, Files.readString(source));
+    assertEquals(destinationCosts + "# BEGIN NODUS MODAL ESTIMATION SETTINGS\r\n"
+        + "# Cost transformation: Natural log (ln)\r\n# Estimate pivots: No\r\n"
+        + "# END NODUS MODAL ESTIMATION SETTINGS\r\n" + link, Files.readString(output));
+    assertEquals(null, LogitCostFile.saveParameterTable(
+        LogitCostFile.target(source, output).keepingDestination(), "calibrated_params", settings)
+        .replacement);
   }
 
   @Test

@@ -30,6 +30,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
@@ -59,6 +60,9 @@ import java.util.TreeSet;
  * properties loaded from the replacement so {@link LogitCalibration} can refresh them after saving.
  */
 final class LogitCostFile {
+  private static final String SETTINGS_START = "# BEGIN NODUS MODAL ESTIMATION SETTINGS";
+  private static final String SETTINGS_END = "# END NODUS MODAL ESTIMATION SETTINGS";
+
   private LogitCostFile() {}
 
   /**
@@ -100,6 +104,10 @@ final class LogitCostFile {
         throw new IllegalStateException("Keeping costs requires a separate existing destination");
       }
       return new Target(source, file, original, previous, true);
+    }
+
+    boolean keepsDestination() {
+      return keepDestination;
     }
 
     /** Refuses changed, removed or newly created destinations after selection/confirmation. */
@@ -319,8 +327,18 @@ final class LogitCostFile {
    */
   private static boolean isCoefficient(String key, String method) {
     if ("Proportional".equals(method)) {
-      return key.matches("proportional\\.costFactor\\.\\d+\\.\\d+")
+      return (key.startsWith(Proportional.LOG_COST_PREFIX)
+              && key.substring(Proportional.LOG_COST_PREFIX.length()).matches("\\d+"))
+          || (key.startsWith(Proportional.BOX_COX_PREFIX)
+              && key.substring(Proportional.BOX_COX_PREFIX.length()).matches("\\d+"))
+          || key.matches("proportional\\.costFactor\\.\\d+\\.\\d+")
           || key.matches("proportional\\.reference\\.\\d+");
+    }
+    String metadata = ModalParameterTable.modelPrefix(method);
+    if (key.startsWith(metadata)
+        && key.substring(metadata.length()).matches(
+            "(?:cost\\.\\d+|(?:logTime|time|generalizedTimeValue)(?:\\.\\d+)?|boxCoxCost|boxCoxTime|timeDefinition)\\.\\d+")) {
+      return true;
     }
     if ("MNP".equals(method)) {
       return key.matches("probit\\.(?:\\(intercept\\)|log\\(cost\\))\\.\\d+\\.\\d+")
@@ -341,11 +359,17 @@ final class LogitCostFile {
     }
   }
 
-  /** Links the parameter table in the chosen cost file and preserves a matching destination. */
+  /** Links the parameter table without a generated settings block. */
   static SavedParameterLink saveParameterTable(Target target, String table) throws IOException {
+    return saveParameterTable(target, table, List.of());
+  }
+
+  /** Updates the settings comments and table link together in the chosen cost file. */
+  static SavedParameterLink saveParameterTable(Target target, String table, List<String> settings)
+      throws IOException {
     ModalParameterTable.validateName(table);
     target.checkUnchanged();
-    if (target.keepDestination) {
+    if (target.keepDestination && settings.isEmpty()) {
       Properties existing = new Properties();
       existing.load(new ByteArrayInputStream(target.previous));
       if (table.equals(existing.getProperty(ModalParameterTable.POINTER))) {
@@ -357,15 +381,19 @@ final class LogitCostFile {
     StringBuilder preserved = new StringBuilder();
     StringBuilder logical = new StringBuilder();
     boolean copy = target.isCopy();
-    boolean generated = false;
+    String generatedEnd = null;
     for (String line : source.split("(?<=\n)|(?<=\r)(?!\n)")) {
       String trimmed = line.strip();
-      if (!copy && logical.length() == 0 && trimmed.startsWith("# BEGIN NODUS ESTIMATED ")) {
-        generated = true;
+      if (generatedEnd == null && logical.length() == 0) {
+        if (!settings.isEmpty() && SETTINGS_START.equals(trimmed)) {
+          generatedEnd = SETTINGS_END;
+        } else if (!copy && trimmed.startsWith("# BEGIN NODUS ESTIMATED ")) {
+          generatedEnd = "# END NODUS ESTIMATED ";
+        }
       }
-      if (generated) {
-        if (trimmed.startsWith("# END NODUS ESTIMATED ")) {
-          generated = false;
+      if (generatedEnd != null) {
+        if (trimmed.startsWith(generatedEnd)) {
+          generatedEnd = null;
         }
         continue;
       }
@@ -383,7 +411,7 @@ final class LogitCostFile {
       preserveParameterLine(preserved, logical.toString(), copy);
       logical.setLength(0);
     }
-    if (generated) {
+    if (generatedEnd != null) {
       throw new IOException("Unterminated generated modal estimation section");
     }
     int completeLength = preserved.length();
@@ -406,10 +434,28 @@ final class LogitCostFile {
     if (continuedAtEnd) {
       preserved.append(newline);
     }
+    if (!settings.isEmpty()) {
+      preserved.append(SETTINGS_START).append(newline);
+      for (String setting : settings) {
+        preserved.append("# ");
+        for (char character : setting.toCharArray()) {
+          if (character < 32 || character > 126) {
+            preserved.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) character));
+          } else {
+            preserved.append(character);
+          }
+        }
+        preserved.append(newline);
+      }
+      preserved.append(SETTINGS_END).append(newline);
+    }
     preserved.append(ModalParameterTable.POINTER).append('=').append(table).append(newline);
     byte[] replacement = preserved.toString().getBytes(StandardCharsets.ISO_8859_1);
     Properties result = new Properties();
     result.load(new ByteArrayInputStream(replacement));
+    if (Arrays.equals(replacement, target.previous)) {
+      return new SavedParameterLink(result, null);
+    }
     Path temporary = Files.createTempFile(target.file.getParent(), ".nodus-params-", ".tmp");
     try {
       Files.write(temporary, replacement);

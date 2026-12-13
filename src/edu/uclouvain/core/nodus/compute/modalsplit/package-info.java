@@ -33,7 +33,7 @@
  *
  * <ul>
  *   <li>{@link edu.uclouvain.core.nodus.compute.modalsplit.MultinomialLogit} uses a modal intercept
- *       and common or mode-specific coefficients of log cost, with softmax probabilities.
+ *       and common or mode-specific cost coefficients, with softmax probabilities.
  *   <li>{@link edu.uclouvain.core.nodus.compute.modalsplit.MultinomialProbit} uses the same utility
  *       form with independent normal errors of variance one and joint multinomial probabilities.
  *   <li>{@link edu.uclouvain.core.nodus.compute.modalsplit.Proportional} uses inverse adjusted
@@ -43,7 +43,7 @@
  * <p>When a group has no parameters for the selected logit or probit model, assignment warns once
  * and uses {@code V = -C}, with cost factor one and zero constants. Default MNL retains its former
  * modal probabilities and exponential route allocation; default probit uses the same utility and
- * route allocation with normal modal-choice errors. Saved models retain their log-cost utility and
+ * route allocation with normal modal-choice errors. Saved models use their selected utility specification and
  * inverse-cost route allocation. Incomplete saved coefficients remain errors; defaults are never
  * written into cost files.
  *
@@ -53,21 +53,27 @@
  * frequency weights. Unavailable alternatives require zero observed quantity; the retained choice
  * sets must jointly identify finite coefficients. See the estimator classes for validation,
  * statistical assumptions, uncertainty and cooperative cancellation contracts. Logit and probit
- * estimation defaults to a common cost coefficient (the Conditional checkbox); unchecking it
- * estimates one slope per mode. MNL cost slopes are bounded above by zero, so a fitted zero means
- * no cost sensitivity for that mode. MNP fits still fail if a converged slope is zero or positive.
- * Proportional choice fixes the common slope at -1.
+ * estimation defaults to a common cost coefficient. The Conditional cost coefficients checkbox
+ * controls whether one cost slope is fitted per group or per mode. If the cost file defines
+ * duration functions, logit and probit can fit a shared or mode-specific transit-time slope.
+ * Generalized-cost estimation instead applies a common slope to monetary cost plus a
+ * nonnegative value of time multiplied by duration. The value of time can be shared or
+ * mode-specific. Both specifications support complete or moving duration in seconds or hours.
+ * Cost, time, and generalized cost support the identity, natural-log and fitted Box–Cox
+ * transformations. Box–Cox exponents are shared across modes within each commodity group. Cost
+ * and separate time slopes are bounded above by zero. Proportional choice fits modal factors and
+ * uses the inverse of adjusted cost on the selected transformation scale.
  *
  * <p>{@link edu.uclouvain.core.nodus.compute.modalsplit.LogitCalibration} connects these numerical
  * APIs to a project: it reads observed modal matrices, builds scratch demand, routes once per
- * mode/means, retains the cheapest admissible modal costs and fits each commodity group. Scratch
+ * mode/means, retains the cheapest admissible modal costs and their durations, and fits each commodity group. Scratch
  * tables are removed on close; routing does not publish scenario result tables. Only after all
  * groups succeed are coefficients and optional OD/group pivots written to the named database table.
  * The source file supplies transport costs. The output receives the {@code @paramTable} pointer in
  * a separate copy when a destination is entered, or in the source file when the field is blank.
  * The parameter table and HTML report are named after the output file. Existing destination files
  * and parameter tables require confirmation before replacement. The keep option preserves the
- * destination's cost definitions and changes its table pointer only if needed. Older cost files
+ * destination's cost definitions and updates the estimation settings above its table pointer. Older cost files
  * with embedded coefficients remain readable when they have no table pointer.
  *
  * <p>{@link edu.uclouvain.core.nodus.compute.modalsplit.ModalChoiceEstimationDlg} owns the Swing

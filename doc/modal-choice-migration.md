@@ -1,8 +1,9 @@
-# Modal-choice plugins in Nodus 9.0
+# Modal-choice estimation and plugin migration in Nodus {#modal-choice-plugins-in-nodus-9.0}
 
 All modal-choice implementations, estimators and their dialog now live in
 `edu.uclouvain.core.nodus.compute.modalsplit`, alongside `compute.assign`.
-The previous `compute.assign.modalsplit` package is removed.
+The previous `compute.assign.modalsplit` package was removed in Nodus 9.0.
+
 ## Upgrade an existing plugin JAR
 
 When a project contains a plugin using the old `ModalSplitMethod`, `Path` or
@@ -47,27 +48,102 @@ The package move does not change OD tables, network tables, project properties o
 cost-file parameter keys. No model needs re-estimation solely because
 of the package move.
 
-Estimation is a separate operation under **Project > Modal choice estimation**.
-Select a mode row and use **OD table for selected mode** below the grid to choose its observed
-matrix. Then select the source file for route costs. Enter a file name in **Destination cost
-functions (optional)** to save a calibrated copy in the project folder. Nodus adds `.costs` if
-omitted. For an existing destination, **Keep and update params** preserves its cost definitions and
-updates its `@paramTable` link if needed. Leaving the field blank updates the source file.
+## Estimate modal choice
 
-The output file receives a single `@paramTable=<table>` property. For example, `NodusEstimated.costs`
+Open **Project > Modal choice estimation**.
+Choose **Multinomial logit**, **Multinomial probit**, or **Proportional**. Select a mode row
+and use **OD table for selected mode** below the grid to choose its observed matrix. Choose the
+reference mode and select the source cost functions file. Calibration uses the cheapest admissible
+route per OD pair and mode, from one search per mode and means without cost markup. It uses base
+cost functions and any applicable commodity and OD-class overrides.
+
+**Worker threads** sets the worker budget. In Logit and Probit, independent commodity groups and
+the likelihood calculations for large groups can share those workers. The status shows how many
+commodity groups have completed once parameter fitting starts.
+
+Enter a file name in **Destination cost functions (optional)** to save a calibrated copy in the
+project folder. Nodus adds `.costs` if omitted. Leave the field blank to update the source file.
+For an existing destination, **Keep and update params** preserves its cost definitions and updates
+its estimation settings and `@paramTable` link. **Overwrite** copies the source definitions to
+the destination. Both options save to the destination's parameter table. Nodus asks before
+replacing an existing table. Estimation always uses the selected source file to fit the model.
+
+## Choose a model specification
+
+### Logit and Probit with separate cost and time terms
+
+Use transportation cost on its own or select **Include transit time** to add a separate time term.
+Nodus offers transit time when the source cost file defines time functions such as `mv@1,1`.
+**Conditional cost coefficients** is checked by default and fits one shared cost coefficient per
+commodity group. **Conditional transit-time coefficients** is unchecked by default and fits one time
+coefficient per mode and commodity group. Check either option for a shared coefficient or clear it
+for mode-specific coefficients. Mode-specific coefficients include the reference mode, whose intercept
+is fixed at zero.
+
+Each mode uses the duration of its cheapest admissible route. Clear **Moving time only** for
+the full duration, including loading, unloading and other route operations. Check it to use time
+on movement links alone. **Use hours** divides the selected duration by 3,600. With the box
+cleared, the estimator uses seconds. The selected unit applies before transformation.
+
+The cost and transit-time menus offer **No transform**, **Ln transform**, and **Box–Cox
+transform**. Separate cost and time terms can use different transforms. Box–Cox evaluates
+`(x^λ − 1) / λ`, with `ln(x)` at `λ = 0`. The **Box–Cox λ range** lets you choose symmetric
+bounds from `[−2, +2]` through `[−6, +6]` in unit steps. The default is `[−4, +4]`. Nodus
+fits one λ per transformed variable and commodity group, shared across modes. Ln and Box–Cox
+require positive inputs. Untransformed transit time can be zero.
+
+### Generalized cost
+
+**Generalized cost specification** is visible for all methods. It is enabled for Logit and
+Probit when the selected cost file contains transit-time functions. This specification adds the
+value-of-time charge to monetary route cost as `C + θT`. It applies a common utility coefficient
+to that amount, with the transformation selected in the adjacent dropdown. Choose **No transform**,
+**Ln transform** (the default), or **Box–Cox transform**. For Box–Cox, Nodus fits one λ per
+commodity group, shared across modes, using the **Box–Cox λ range** below the checkbox.
+
+The specification uses monetary cost functions without a separate cargo-time charge. The **Moving
+time only** and **Use hours** checkboxes define `T` for the cheapest admissible monetary-cost
+route. **Conditional transit-time coefficients** selects the value-of-time specification. Check
+it for one shared `θ` per commodity group or clear it for one `θ` per mode and group. The lower
+bound for `θ` is zero. Its units are cost units per selected time unit.
+
+### Proportional
+
+Proportional uses cost alone. It fits positive modal cost factors with reference factor one
+and weights proportional to `1/(k*f(C))`, where `f` is the chosen cost transformation.
+Ln and Box–Cox require the cheapest admissible modal costs to exceed 1 so the inverse weights
+stay positive.
+
+## Reports and assignment
+
+The output file records the estimation settings in English comments immediately above its
+single `@paramTable=<table>` property. For example, `NodusEstimated.costs`
 uses the `NodusEstimated_params` table and produces `NodusEstimated_params.html` in the project folder.
-The table has `param_key`, `param_value` and `param_type` columns. The standalone HTML report
+The table has `param_key`, `param_value` and `param_type` columns. Select **Display estimation
+report in web browser** to open the report automatically after estimation. The standalone HTML report
 contains per-group likelihoods, OD row counts, total quantity, iteration counts, AIC,
 baseline rho-square measures, parameter estimates, standard errors and asymptotic
 t-statistics. A correlation-of-coefficients table lists conventional covariance and
 correlation for each estimated pair, on the reported coefficient scale. Fixed
 parameters are omitted and pairs involving a cost coefficient at its zero bound
 are flagged as curvature diagnostics. Proportional factors use delta-method covariance.
-No pairwise equality tests are reported. These describe the behavioral model before optional pivot fitting.
-Standard errors use quantities as frequency weights, not robust or clustered errors;
-changing quantity units changes likelihoods and uncertainty. Fixed reference parameters
-and cost coefficients at the zero bound have no t-statistic. BIC, robust covariance
-and bootstrap diagnostics are omitted. To assign with the fitted parameters, select the updated cost file in the assignment dialog. Its parameter table selects and locks the embedded modal method automatically; estimation does not change scenario settings.
+No pairwise equality tests are reported. These diagnostics describe the behavioral model before
+optional pivot fitting. Standard errors use quantities as frequency weights, not robust or clustered
+errors. Changing quantity units changes likelihoods and uncertainty. Fixed reference parameters
+and coefficients at the zero bound have no t-statistic. BIC, robust covariance and bootstrap
+diagnostics are omitted.
+
+The report lists each fitted λ and flags any search bounds reached. Coefficient uncertainty is
+conditional on the fitted exponents and values of time. For generalized cost, the report also
+lists the estimated values of time and compares the fit with all values of time fixed at zero,
+holding λ fixed for Box–Cox. Logit and Probit constrain cost and separate transit-time coefficients
+to be at most zero. If any of those coefficients or any generalized-cost value of time reaches
+zero, Nodus saves the estimates and warns before opening the browser report.
+
+To use the estimates, select the updated cost file in the assignment dialog. Its parameter table
+selects and locks the embedded modal method automatically. Both fast and exact multi-flow
+assignment use the saved coefficients, transformations, duration definition and units. Estimation
+keeps the scenario's existing demand selection and assignment settings.
 
 Automatic method selection uses the table's `@nodus.method` entry. User-defined plugins can also
 use `@paramTable` with their own parameter keys. If their table has no `@nodus.method` entry, the
@@ -90,6 +166,8 @@ estimation dialog, **Overwrite** to replace it, or **Skip merging** to estimate 
 the model without changing that table. Skipping applies to the current run; the entered
 table name remains available for the next estimation.
 
+## Estimate pivots
+
 Selecting **Estimate pivots** adds bounded utility constants for nonreference modes at the
 mode–origin–destination–commodity-group level. The behavioral coefficients are estimated first;
 the pivots are then fitted against observed modal OD quantities using iterative log-ratio updates.
@@ -97,7 +175,7 @@ The reference mode's correction stays zero; the dialog's maximum absolute pivot 
 and can be changed before estimation. Pivot rows use `pivot.<mode>.<origin>.<destination>.<group>`;
 the table stores the chosen bound in `@nodus.pivotMaxAbs`. Absent pivot keys are interpreted as
 zero during assignment. For scenario assignments the stored constants stay fixed
-while route costs and behavioral utilities change. Re-estimating a table replaces its previous
+while route costs, durations and behavioral utilities change. Re-estimating a table replaces its previous
 rows after confirmation. Existing projects without `@paramTable` can still read legacy coefficient
 keys from their cost files.
 
@@ -120,20 +198,6 @@ range and median, final applied updates, remaining raw log-ratio updates, and
 outward updates blocked by a bound. Remaining updates are recomputed using the
 final constants. A small applied update at a bound does not imply zero discrepancy.
 WAPE remains a post-assignment measure and is not calculated during modal estimation.
-
-For logit and probit, **Conditional** is checked by default: one coefficient of
-`ln(cost)` is estimated per commodity group, alongside modal constants. Uncheck it
-to estimate a separate cost coefficient for every mode, including the reference mode
-(only its constant is fixed at zero). The choice is saved as an estimation preference;
-assignment reads the coefficients from the parameter table or legacy cost file.
-The checkbox is disabled for **Proportional**, which estimates modal adjustment factors
-and fixes the common log-cost coefficient at -1.
-
-Logit fits constrain each cost coefficient to be at most zero. A coefficient at the
-zero bound means the fitted modal utility does not respond to cost; the estimation
-report identifies these modes, and standard errors at the boundary need caution.
-Probit fits start with negative cost coefficients and still fail if a converged
-coefficient is zero or positive. Failed runs do not replace existing saved parameters.
 
 Groups without parameters for the selected embedded logit or probit model use
 `V = -C` (cost factor 1, modal constants 0), after one warning per assignment.

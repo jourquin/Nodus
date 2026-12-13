@@ -2,14 +2,20 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8" />
-  <!-- Maintained directly as HTML; edit this file to update the help page. -->
+  <meta name="generator" content="pandoc 3.14" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>Modal-choice plugins in Nodus 9.1</title>
+  <title>Modal-choice estimation and plugin migration in Nodus</title>
   <style>
     /* Default styles provided by pandoc.
     ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
     */
     span.smallcaps{font-variant: small-caps;}
+    em, em em em, em em em em em {
+      font-style: italic;
+    }
+    em em, em em em em {
+      font-style: normal;
+    }
     div.columns{display: flex; gap: 1.5em;}
     div.column{flex: auto;}
     @media screen {
@@ -91,34 +97,75 @@
     code span.va { color: #19177c; } /* Variable */
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
-  </style>
+    @media print {
+      html {
+        color-scheme: light only;
+      }
+      html, body, pre, code {
+        background-color: transparent;
+      }
+      body, a, a:visited, blockquote {
+        color: black;
+      }
+      pre, code {
+        padding: 0;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }  </style>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 <nav id="TOC" role="doc-toc">
 <ul>
 <li><a href="#modal-choice-plugins-in-nodus-9.0"
-id="toc-modal-choice-plugins-in-nodus-9.0">Modal-choice plugins in Nodus
-9.0</a>
+id="toc-modal-choice-plugins-in-nodus-9.0">Modal-choice estimation and
+plugin migration in Nodus</a>
 <ul>
+<li><a href="#upgrade-an-existing-plugin-jar"
+id="toc-upgrade-an-existing-plugin-jar">Upgrade an existing plugin
+JAR</a></li>
 <li><a href="#update-source-code-or-rebuild-manually"
 id="toc-update-source-code-or-rebuild-manually">Update source code or
 rebuild manually</a></li>
 <li><a href="#what-stays-compatible" id="toc-what-stays-compatible">What
 stays compatible</a></li>
+<li><a href="#estimate-modal-choice"
+id="toc-estimate-modal-choice">Estimate modal choice</a></li>
+<li><a href="#choose-a-model-specification"
+id="toc-choose-a-model-specification">Choose a model specification</a>
+<ul>
+<li><a href="#logit-and-probit-with-separate-cost-and-time-terms"
+id="toc-logit-and-probit-with-separate-cost-and-time-terms">Logit and
+Probit with separate cost and time terms</a></li>
+<li><a href="#generalized-cost" id="toc-generalized-cost">Generalized
+cost</a></li>
+<li><a href="#proportional" id="toc-proportional">Proportional</a></li>
+</ul></li>
+<li><a href="#reports-and-assignment"
+id="toc-reports-and-assignment">Reports and assignment</a></li>
+<li><a href="#estimate-pivots" id="toc-estimate-pivots">Estimate
+pivots</a></li>
 <li><a href="#why-there-are-no-deprecated-package-aliases"
 id="toc-why-there-are-no-deprecated-package-aliases">Why there are no
 deprecated package aliases</a></li>
 </ul></li>
 </ul>
 </nav>
-<h1 id="modal-choice-plugins-in-nodus-9.0">Modal-choice plugins in Nodus
-9.0</h1>
+<h1 id="modal-choice-plugins-in-nodus-9.0">Modal-choice estimation and
+plugin migration in Nodus</h1>
 <p>All modal-choice implementations, estimators and their dialog now
 live in <code>edu.uclouvain.core.nodus.compute.modalsplit</code>,
 alongside <code>compute.assign</code>. The previous
-<code>compute.assign.modalsplit</code> package is removed. ## Upgrade an
-existing plugin JAR</p>
+<code>compute.assign.modalsplit</code> package was removed in Nodus
+9.0.</p>
+<h2 id="upgrade-an-existing-plugin-jar">Upgrade an existing plugin
+JAR</h2>
 <p>When a project contains a plugin using the old
 <code>ModalSplitMethod</code>, <code>Path</code> or
 <code>PathsForMode</code> classes, Nodus offers <strong>Upgrade</strong>
@@ -167,37 +214,122 @@ classpath.</p>
 <p>The package move does not change OD tables, network tables, project
 properties or cost-file parameter keys. No model needs re-estimation
 solely because of the package move.</p>
-<p>Estimation is a separate operation under <strong>Project &gt; Modal
-choice estimation</strong>. Select a mode row and use <strong>OD table
-for selected mode</strong> below the grid to choose its observed matrix.
-Then select the source file for route costs.
-Enter a file name in <strong>Destination cost functions (optional)</strong>
-to save a calibrated copy in the project folder. Nodus adds
-<code>.costs</code> if omitted and asks before replacing an existing
-destination file. Leaving the field blank updates the source file.</p>
-<p>The output file receives a single <code>@paramTable=&lt;table&gt;</code>
+<h2 id="estimate-modal-choice">Estimate modal choice</h2>
+<p>Open <strong>Project &gt; Modal choice estimation</strong>. Choose
+<strong>Multinomial logit</strong>, <strong>Multinomial probit</strong>,
+or <strong>Proportional</strong>. Select a mode row and use <strong>OD
+table for selected mode</strong> below the grid to choose its observed
+matrix. Choose the reference mode and select the source cost functions
+file. Calibration uses the cheapest admissible route per OD pair and
+mode, from one search per mode and means without cost markup. It uses
+base cost functions and any applicable commodity and OD-class
+overrides.</p>
+<p><strong>Worker threads</strong> sets the worker budget. In Logit and
+Probit, independent commodity groups and the likelihood calculations for
+large groups can share those workers. The status shows how many
+commodity groups have completed once parameter fitting starts.</p>
+<p>Enter a file name in <strong>Destination cost functions
+(optional)</strong> to save a calibrated copy in the project folder.
+Nodus adds <code>.costs</code> if omitted. Leave the field blank to
+update the source file. For an existing destination, <strong>Keep and
+update params</strong> preserves its cost definitions and updates its
+estimation settings and <code>@paramTable</code> link.
+<strong>Overwrite</strong> copies the source definitions to the
+destination. Both options save to the destination's parameter table.
+Nodus asks before replacing an existing table. Estimation always uses
+the selected source file to fit the model.</p>
+<h2 id="choose-a-model-specification">Choose a model specification</h2>
+<h3 id="logit-and-probit-with-separate-cost-and-time-terms">Logit and
+Probit with separate cost and time terms</h3>
+<p>Use transportation cost on its own or select <strong>Include transit
+time</strong> to add a separate time term. Nodus offers transit time
+when the source cost file defines time functions such as
+<code>mv@1,1</code>. <strong>Conditional cost coefficients</strong> is
+checked by default and fits one shared cost coefficient per commodity
+group. <strong>Conditional transit-time coefficients</strong> is
+unchecked by default and fits one time coefficient per mode and
+commodity group. Check either option for a shared coefficient or clear
+it for mode-specific coefficients. Mode-specific coefficients include
+the reference mode, whose intercept is fixed at zero.</p>
+<p>Each mode uses the duration of its cheapest admissible route. Clear
+<strong>Moving time only</strong> for the full duration, including
+loading, unloading and other route operations. Check it to use time on
+movement links alone. <strong>Use hours</strong> divides the selected
+duration by 3,600. With the box cleared, the estimator uses seconds. The
+selected unit applies before transformation.</p>
+<p>The cost and transit-time menus offer <strong>No transform</strong>,
+<strong>Ln transform</strong>, and <strong>Box–Cox transform</strong>.
+Separate cost and time terms can use different transforms. Box–Cox
+evaluates <code>(x^λ − 1) / λ</code>, with <code>ln(x)</code> at
+<code>λ = 0</code>. The <strong>Box–Cox λ range</strong> lets you choose
+symmetric bounds from <code>[−2, +2]</code> through
+<code>[−6, +6]</code> in unit steps. The default is
+<code>[−4, +4]</code>. Nodus fits one λ per transformed variable and
+commodity group, shared across modes. Ln and Box–Cox require positive
+inputs. Untransformed transit time can be zero.</p>
+<h3 id="generalized-cost">Generalized cost</h3>
+<p><strong>Generalized cost specification</strong> is visible for all
+methods. It is enabled for Logit and Probit when the selected cost file
+contains transit-time functions. This specification adds the
+value-of-time charge to monetary route cost as <code>C + θT</code>. It
+applies a common utility coefficient to that amount, with the
+transformation selected in the adjacent dropdown. Choose <strong>No
+transform</strong>, <strong>Ln transform</strong> (the default), or
+<strong>Box–Cox transform</strong>. For Box–Cox, Nodus fits one λ per
+commodity group, shared across modes, using the <strong>Box–Cox λ
+range</strong> below the checkbox.</p>
+<p>The specification uses monetary cost functions without a separate
+cargo-time charge. The <strong>Moving time only</strong> and <strong>Use
+hours</strong> checkboxes define <code>T</code> for the cheapest
+admissible monetary-cost route. <strong>Conditional transit-time
+coefficients</strong> selects the value-of-time specification. Check it
+for one shared <code>θ</code> per commodity group or clear it for one
+<code>θ</code> per mode and group. The lower bound for <code>θ</code> is
+zero. Its units are cost units per selected time unit.</p>
+<h3 id="proportional">Proportional</h3>
+<p>Proportional uses cost alone. It fits positive modal cost factors
+with reference factor one and weights proportional to
+<code>1/(k*f(C))</code>, where <code>f</code> is the chosen cost
+transformation. Ln and Box–Cox require the cheapest admissible modal
+costs to exceed 1 so the inverse weights stay positive.</p>
+<h2 id="reports-and-assignment">Reports and assignment</h2>
+<p>The output file records the estimation settings in English comments
+immediately above its single <code>@paramTable=&lt;table&gt;</code>
 property. For example, <code>NodusEstimated.costs</code> uses the
 <code>NodusEstimated_params</code> table and produces
 <code>NodusEstimated_params.html</code> in the project folder. The table
 has <code>param_key</code>, <code>param_value</code> and
-<code>param_type</code> columns. The standalone HTML
-report contains per-group likelihoods, OD row counts, total quantity,
-iteration counts, AIC, baseline rho-square measures, parameter
-estimates, standard errors and asymptotic t-statistics. A
-correlation-of-coefficients table lists conventional covariance and
-correlation for each estimated pair, on the reported coefficient scale.
-Fixed parameters are omitted and pairs involving a cost coefficient at
-its zero bound are flagged as curvature diagnostics. Proportional
-factors use delta-method covariance. No pairwise equality tests are
-reported. These describe the behavioral model before optional pivot
-fitting. Standard errors use quantities as frequency weights, not robust
-or clustered errors; changing quantity units changes likelihoods and
-uncertainty. Fixed reference parameters and cost coefficients at the
-zero bound have no t-statistic. BIC, robust covariance and bootstrap
-diagnostics are omitted. To assign with the fitted parameters, select
-the updated cost file in the assignment dialog. Its parameter table
-selects and locks the embedded modal method automatically; estimation
-does not change scenario settings.</p>
+<code>param_type</code> columns. Select <strong>Display estimation
+report in web browser</strong> to open the report automatically after
+estimation. The standalone HTML report contains per-group likelihoods,
+OD row counts, total quantity, iteration counts, AIC, baseline
+rho-square measures, parameter estimates, standard errors and asymptotic
+t-statistics. A correlation-of-coefficients table lists conventional
+covariance and correlation for each estimated pair, on the reported
+coefficient scale. Fixed parameters are omitted and pairs involving a
+cost coefficient at its zero bound are flagged as curvature diagnostics.
+Proportional factors use delta-method covariance. No pairwise equality
+tests are reported. These diagnostics describe the behavioral model
+before optional pivot fitting. Standard errors use quantities as
+frequency weights, not robust or clustered errors. Changing quantity
+units changes likelihoods and uncertainty. Fixed reference parameters
+and coefficients at the zero bound have no t-statistic. BIC, robust
+covariance and bootstrap diagnostics are omitted.</p>
+<p>The report lists each fitted λ and flags any search bounds reached.
+Coefficient uncertainty is conditional on the fitted exponents and
+values of time. For generalized cost, the report also lists the
+estimated values of time and compares the fit with all values of time
+fixed at zero, holding λ fixed for Box–Cox. Logit and Probit constrain
+cost and separate transit-time coefficients to be at most zero. If any
+of those coefficients or any generalized-cost value of time reaches
+zero, Nodus saves the estimates and warns before opening the browser
+report.</p>
+<p>To use the estimates, select the updated cost file in the assignment
+dialog. Its parameter table selects and locks the embedded modal method
+automatically. Both fast and exact multi-flow assignment use the saved
+coefficients, transformations, duration definition and units. Estimation
+keeps the scenario's existing demand selection and assignment
+settings.</p>
 <p>Automatic method selection uses the table's
 <code>@nodus.method</code> entry. User-defined plugins can also use
 <code>@paramTable</code> with their own parameter keys. If their table
@@ -220,6 +352,7 @@ numerical-completion tables.</p>
 merging</strong> to estimate and save the model without changing that
 table. Skipping applies to the current run; the entered table name
 remains available for the next estimation.</p>
+<h2 id="estimate-pivots">Estimate pivots</h2>
 <p>Selecting <strong>Estimate pivots</strong> adds bounded utility
 constants for nonreference modes at the
 mode–origin–destination–commodity-group level. The behavioral
@@ -230,9 +363,9 @@ pivot defaults to 8 and can be changed before estimation. Pivot rows use
 <code>pivot.&lt;mode&gt;.&lt;origin&gt;.&lt;destination&gt;.&lt;group&gt;</code>;
 the table stores the chosen bound in <code>@nodus.pivotMaxAbs</code>.
 Absent pivot keys are interpreted as zero during assignment. For
-scenario assignments the stored constants stay fixed while route costs
-and behavioral utilities change. Re-estimating a table replaces its
-previous rows after confirmation. Existing projects without
+scenario assignments the stored constants stay fixed while route costs,
+durations and behavioral utilities change. Re-estimating a table
+replaces its previous rows after confirmation. Existing projects without
 <code>@paramTable</code> can still read legacy coefficient keys from
 their cost files.</p>
 <p>The HTML report presents two separate sections: <strong>Behavioral
@@ -258,22 +391,6 @@ Remaining updates are recomputed using the final constants. A small
 applied update at a bound does not imply zero discrepancy. WAPE remains
 a post-assignment measure and is not calculated during modal
 estimation.</p>
-<p>For logit and probit, <strong>Conditional</strong> is checked by
-default: one coefficient of <code>ln(cost)</code> is estimated per
-commodity group, alongside modal constants. Uncheck it to estimate a
-separate cost coefficient for every mode, including the reference mode
-(only its constant is fixed at zero). The choice is saved as an
-estimation preference; assignment reads the coefficients from the
-parameter table or legacy cost file. The checkbox is disabled for
-<strong>Proportional</strong>, which estimates modal adjustment factors
-and fixes the common log-cost coefficient at -1.</p>
-<p>Logit fits constrain each cost coefficient to be at most zero. A
-coefficient at the zero bound means the fitted modal utility does not
-respond to cost; the estimation report identifies these modes, and
-standard errors at the boundary need caution. Probit fits start with
-negative cost coefficients and still fail if a converged coefficient is
-zero or positive. Failed runs do not replace existing saved
-parameters.</p>
 <p>Groups without parameters for the selected embedded logit or probit
 model use <code>V = -C</code> (cost factor 1, modal constants 0), after
 one warning per assignment. For MNL, this preserves the earlier modal

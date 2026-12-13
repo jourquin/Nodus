@@ -10,10 +10,11 @@ built-in estimator. Estimation and demand assignment are separate operations.
 1. Open [`demo.nodus`](../demo.nodus), then choose **Project → Modal choice estimation…**.
    Select **Multinomial logit**, **Multinomial probit**, or **Proportional**.
 2. Under **Source cost functions**, select an existing project `.costs` file, such as
-   [`uncalibrated.costs`](../uncalibrated.costs). This file supplies the network costs and will
-   receive a reference to the estimated parameter table. The dialog has no separate output-file
-   field. Calibration uses base definitions and commodity/class overrides, but ignores numbered
-   scenario overrides.
+   [`uncalibrated.costs`](../uncalibrated.costs). This file supplies the routing costs from its
+   base definitions and commodity/class overrides. Enter a separate name under **Destination
+   cost functions (optional)** to save a calibrated copy, or leave it blank to update the source.
+   **Keep and update params** preserves an existing destination's cost definitions and updates its
+   settings and table link.
 3. In the observed-table editor, map the demo's mode 1 to `od_road`, mode 2 to `od_iww`, and mode 3
    to `od_rail`. Select one reference mode. Its intercept is zero for logit/probit, or its cost
    factor is one for proportional choice. Each observed table needs `grp`, `org`, `dst`, and `qty`;
@@ -23,25 +24,27 @@ built-in estimator. Estimation and demand assignment are separate operations.
    origin, and destination for later use in Assignment. Leave it blank to create no assignment
    demand table. The merge does not retain an OD `class` column. The name must differ from the
    source OD tables and the parameter table.
-5. Choose fast or exact multi-flow routing, maximum detour ratio, and worker threads. Zero detour
-   disables its limit. Optionally enable **Estimate pivots** and set the maximum absolute pivot
+5. Choose the [model specification](../../doc/modal-choice-migration.md#choose-a-model-specification).
+   Logit and Probit support cost alone, separate cost and time terms, or generalized cost.
+   The time-based options require time functions in the source file. Choose fast or exact
+   multi-flow routing, maximum detour ratio, and worker threads. Zero detour disables its limit.
+   Optionally enable **Estimate pivots** and set the maximum absolute pivot
    (default 8). These bounded mode/OD/group utility corrections are fitted after the behavioral
    coefficients. The built-in estimator uses one route search per mode/means, without cost markup.
 6. Click **Estimate**. Confirm replacement if the parameter table or named merged OD table already
    exists. The dialog closes, while the main window shows progress and permits cancellation. On
-   success, Nodus stores one model's parameters in the database table named after the cost file:
-   `uncalibrated.costs` produces `uncalibrated_params`. It adds
-   `@paramTable=uncalibrated_params` to that cost file and writes the separate report
-   `uncalibrated_params.html` in the project directory. The cost expressions remain in the file.
-7. Later, open **Project → Assignment** and select the same cost file. Its linked parameter table
+   success, Nodus names the table and report after the output cost file. For example,
+   `calibrated.costs` produces `calibrated_params` and `calibrated_params.html`. It saves the
+   estimation settings immediately above `@paramTable=calibrated_params` in the cost file.
+   **Display estimation report in web browser** opens the HTML report after any coefficient warnings.
+7. Later, open **Project → Assignment** and select the output cost file. Its linked parameter table
    selects and locks the matching modal-choice method automatically. Choose the OD matrix to assign:
    the optional merged table, another total-demand table, or a forecast. Set the assignment options
    and click **Assign**. Assignment does not re-estimate parameters.
 
-One parameter table belongs to one selected cost file and holds one embedded modal-choice method.
-To keep separate calibrated models, make separate copies of a cost file before
-estimating. A project cost file without `@paramTable` can still use coefficient keys stored
-directly in that file. 
+One parameter table belongs to one output cost file and holds one embedded modal-choice method.
+Use different destination names to keep separate calibrated models. A project cost file without
+`@paramTable` can still use coefficient keys stored directly in that file.
 
 
 **Scope and migration:** this implementation supports static, unimodal alternatives. An intermodal
@@ -88,13 +91,13 @@ If a commodity group has no MNL parameters, assignment displays one warning and 
 built-in MNL utility `V = -cost`: a cost factor of **1** and modal constants of **0**. Its route
 shares also retain the former exponential rule, proportional to `exp(-route cost)` within each
 mode. No defaults are written to the parameter table. Groups with saved coefficients use the fitted
-log-cost model; incomplete or invalid coefficients still produce an error. Custom modal split
+specification. Incomplete or invalid coefficients produce an error. Custom modal split
 plugins remain available.
 
-All commodity groups must fit successfully before the parameter table is replaced. The selected
-cost file retains its transport-cost expressions and receives the table pointer. Nodus checks
-for edits to the selected cost file and the separate report made during estimation before replacing
-them. Cancellation or failure does not publish assignment results. After a successful save, the
+All commodity groups must fit successfully before the parameter table is replaced. The output
+cost file receives the table pointer. Nodus checks for edits to the affected files and report
+made during estimation before replacing them. Cancellation or failure does not publish
+assignment results. After a successful save, the
 linked parameters are available to later assignments; the report records convergence,
 log-likelihoods and conventional standard errors.
 
@@ -102,8 +105,8 @@ log-likelihoods and conventional standard errors.
 
 Choose **Multinomial probit** in the estimation dialog. The linked table selects it automatically
 in Assignment. It uses the same cost variable, observed matrices, availability rules and
-reference-mode convention as logit. The former built-in Abraham method and its exponent estimator
-have been removed.
+reference-mode convention as logit. The following example uses a shared coefficient on log cost.
+The former built-in Abraham method and its exponent estimator have been removed.
 
 ```text
 V(OD, mode, group) = intercept(mode, group) + beta(group) * log(cost(OD, mode))
@@ -120,19 +123,18 @@ pairwise probits and does not use random draws. Log probabilities and analytical
 the integral support stable estimation of small shares; quadrature is refined and checked before
 accepting a result. This costs more computation than logit's closed-form probabilities.
 
-With **Conditional** checked, each group has one shared log-cost coefficient; uncheck it to fit
-one coefficient per mode. Each mode except the reference has an intercept, and the reference
-intercept is zero. The errors' variance is fixed at one to identify coefficient scale.
-This initial specification does **not** estimate correlations or mode-specific variances.
-It is an independent-error multinomial probit, rather than a general covariance model.
-MNP still rejects a fitted zero or positive cost coefficient; inspect the fit before using it.
+**Conditional cost coefficients** selects a shared coefficient per group or one coefficient per
+mode. The reference intercept is zero. The independent errors have variance one to identify the
+coefficient scale. Probit bounds cost and separate transit-time coefficients above by zero.
+Nodus saves boundary values and warns before opening the report. The same warning applies to
+a zero generalized-cost value of time.
 
-Probit coefficients use their own parameter-table keys (or the same keys in an unlinked legacy
-cost file):
+The log-cost example uses the following keys in the parameter table or an unlinked cost file.
+Other specifications save the matching transformation and any fitted time parameters.
 
 ```text
 probit.(intercept).<mode>.<group> = <intercept>
-probit.log(cost).<mode>.<group> = <shared coefficient>
+probit.log(cost).<mode>.<group> = <cost coefficient>
 probit.reference.<group> = <reference mode ID>
 ```
 
@@ -154,14 +156,15 @@ It estimates a positive factor `k(mode, group)` for each mode and commodity grou
 reference factor at **1**:
 
 ```text
-Adjusted modal cost = k(mode, group) * cheapest admissible modal cost
-P(mode) = [1 / (k(mode, group) * cost(mode))] / sum over available modes [1 / (k * cost)]
-V(mode) = -ln(k(mode, group)) - ln(cost(mode))
+Adjusted modal cost = k(mode, group) * f(cheapest admissible modal cost)
+P(mode) = [1 / (k(mode, group) * f(cost(mode)))] / sum over available modes [1 / (k * f(cost))]
+V(mode) = -ln(k(mode, group)) - ln(f(cost(mode)))
 ```
 
-The inverse-cost exponent remains **-1**. Estimation fits logit intercepts `alpha = -ln(k)` with a
-fixed log-cost coefficient, then exports the positive factors. A factor of 1.5 makes the mode behave
-as though its cost were 50% higher relative to the reference scale; 0.8 means 20% lower. Factors may
+The inverse-cost exponent remains **-1**. The transform `f` can be the identity (the default),
+natural log, or fitted Box–Cox. Ln and Box–Cox require modal costs to exceed 1. Estimation fits
+intercepts `alpha = -ln(k)` and exports the positive factors. A factor of 1.5 increases the
+mode's transformed cost by 50% relative to the reference scale. Factors may
 also reflect omitted attributes such as reliability. They adjust modal shares only; the physical
 network costs and within-mode inverse-cost route allocation are unchanged.
 
@@ -220,9 +223,9 @@ directly, without expanding flows into individual observations.
 The solver uses analytical derivatives and damped Newton steps, with scaled log-cost differences,
 stable logit exponentials and probit normal integrals. Unidentified models (for example, constant cost ratios when fitting the cost coefficient, disconnected choice
 sets or a mode with no observed flow), singular information and nonconvergence produce descriptive
-exceptions. MNL cost coefficients have a zero upper bound; a fitted zero means that mode has no
-cost sensitivity. MNP still rejects a nonnegative coefficient. Inspect the fit before using an
-estimate. Perfect or near separation can prevent finite, reliable estimates;
+exceptions. Both MNL and MNP cost coefficients have a zero upper bound. A fitted zero means the
+corresponding utility term has no cost sensitivity. Perfect or near separation can prevent
+finite, reliable estimates;
 the convergence checks are not a general separation test.
 
 ## Optional external estimation examples

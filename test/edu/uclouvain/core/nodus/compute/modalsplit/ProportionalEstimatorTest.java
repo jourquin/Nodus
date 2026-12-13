@@ -35,6 +35,26 @@ import org.junit.jupiter.api.Test;
 /** Independent analytical checks for fixed-exponent proportional calibration. */
 class ProportionalEstimatorTest {
   @Test
+  void profilesTheBoxCoxExponentBeforeComputingInverseWeights() {
+    double[][] costs = {{2, 8}, {3, 5}, {5, 15}, {12, 4}, {8, 2}};
+    double[][] quantities = new double[costs.length][2];
+    double lambda = -0.75;
+    for (int row = 0; row < costs.length; row++) {
+      double road = (Math.pow(costs[row][0], lambda) - 1) / lambda;
+      double rail = 2.5 * (Math.pow(costs[row][1], lambda) - 1) / lambda;
+      quantities[row][0] = 100 * rail / (road + rail);
+      quantities[row][1] = 100 * road / (road + rail);
+    }
+    var fit = (ProportionalEstimator.Result) BoxCoxProfile.estimate(true, false,
+        (cost, time) -> ProportionalEstimator.estimate(
+            costs, quantities, 0, () -> true, false, cost));
+    assertEquals(lambda, fit.getCostLambda(), 0.001);
+    assertArrayEquals(new double[] {1, 2.5}, fit.getCostFactors(), 0.001);
+    assertTrue(fit.toCostFileEntries(new int[] {1, 2}, 3)
+        .contains("@nodus.proportional.boxCoxCost.3"));
+  }
+
+  @Test
   void equalCostsIdentifyFactorsAndMatchAnalyticalUncertainty() {
     ProportionalEstimator.Result result =
         ProportionalEstimator.estimate(new double[][] {{10, 10}}, new double[][] {{40, 20}});

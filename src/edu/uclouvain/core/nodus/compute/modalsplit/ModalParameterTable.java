@@ -64,6 +64,10 @@ public final class ModalParameterTable {
 
   private ModalParameterTable() {}
 
+  static String modelPrefix(String method) {
+    return "@nodus." + method.toLowerCase(java.util.Locale.ROOT) + ".";
+  }
+
   /** Uses the selected cost file's stem so its parameter table has a predictable name. */
   static String nameForCostFile(String fileName) {
     if (fileName == null
