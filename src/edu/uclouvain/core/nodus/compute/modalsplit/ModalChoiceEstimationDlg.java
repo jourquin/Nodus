@@ -76,11 +76,11 @@ import javax.swing.SwingWorker;
  * destination field is blank, an update to the source file. Diagnostics are saved as {@code
  * <output-stem>_params.html} in the project directory. A single confirmation covers the existing
  * destination file and parameter table. An existing destination's cost definitions can be kept
- * while updating its estimated parameters, settings comments and table pointer. An optional merged OD
- * table sums the modal matrices by commodity group, origin and destination for later selection in
- * Assignment; replacing its contents offers cancel, overwrite or skip. The isolated routing pass
- * always performs one search per mode/means without cost markup. Legacy scenario, iteration and
- * markup preferences are ignored.
+ * while updating its estimated parameters, settings comments and table pointer. An optional
+ * merged OD table sums the modal matrices by commodity group, origin and destination for later
+ * selection in Assignment; replacing its contents offers cancel, overwrite or skip. The isolated
+ * routing pass always performs one search per mode/means without cost markup. Legacy scenario,
+ * iteration and markup preferences are ignored.
  *
  * <p>Construct and show the dialog on Swing's event dispatch thread. Controls hold a draft until
  * Estimate validates it, persists project-level preferences and acquires the shared computation
@@ -120,18 +120,31 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   private final JCheckBox estimatePivots = new JCheckBox();
   /** Common cost coefficient when checked; otherwise one coefficient per mode. */
   private final JCheckBox conditional = new JCheckBox();
+  /** Transformation of the separate cost variable. */
   private final JComboBox<String> costTransform = new JComboBox<>();
+  /** Includes transit time as a separate explanatory variable. */
   private final JCheckBox includeTime = new JCheckBox();
+  /** Adds the value-of-time charge to cost before transformation when checked. */
   private final JCheckBox generalizedCost = new JCheckBox();
+  /** Transformation of cost after adding the value-of-time charge. */
   private final JComboBox<String> generalizedCostTransform = new JComboBox<>();
+  /** Uses only the movement portion of route duration when checked. */
   private final JCheckBox movingTimeOnly = new JCheckBox();
+  /** Converts route duration from seconds to hours when checked. */
   private final JCheckBox timeInHours = new JCheckBox();
+  /** Shares the transit-time coefficient or value of time across modes when checked. */
   private final JCheckBox conditionalTime = new JCheckBox();
+  /** Transformation of transit time when included as a separate variable. */
   private final JComboBox<String> timeTransform = new JComboBox<>();
+  /** Symmetric search range for the fitted Box–Cox exponents. */
   private final JComboBox<String> boxCoxRange = new JComboBox<>();
+  /** Label for the Box–Cox range selector, enabled alongside the selector. */
   private final JLabel boxCoxRangeLabel = new JLabel();
+  /** Remembered cost transformation for Logit and Probit. */
   private ModalTransform costChoice;
+  /** Remembered cost transformation for the Proportional method. */
   private ModalTransform proportionalCostChoice;
+  /** Whether the selected source cost file defines transit-time functions. */
   private boolean sourceHasTime;
   /** Opens the saved HTML report after successful estimation. */
   private final JCheckBox displayReport = new JCheckBox();
@@ -216,7 +229,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
             + " Unchecked: estimate a separate cost coefficient for each mode.");
     conditional.addActionListener(event -> updateFormula());
     costChoice = savedTransform("costTransform", "logCost", true);
-    proportionalCostChoice = savedTransform("proportionalCostTransform", "proportionalLogCost", false);
+    proportionalCostChoice =
+        savedTransform("proportionalCostTransform", "proportionalLogCost", false);
     configureTransformMenu(costTransform, text("CostTransform", "Cost transformation"));
     costTransform.addActionListener(event -> {
       if (isProportional()) {
@@ -235,14 +249,16 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         "Checked: use time on movement links only. Unchecked: use the complete route duration.");
     timeInHours.setText(text("TimeInHours", "Use hours"));
     timeInHours.setSelected(project.getLocalProperty(PREFIX + "timeInHours", false));
-    tooltip(timeInHours, "timeInHours", "Convert seconds to hours before applying the transformation.");
+    tooltip(timeInHours, "timeInHours",
+        "Convert seconds to hours before applying the transformation.");
     conditionalTime.setText(text("ConditionalTime", "Conditional transit-time coefficients"));
     conditionalTime.setSelected(project.getLocalProperty(PREFIX + "conditionalTime", false));
     conditionalTime.addActionListener(event -> updateFormula());
     configureTransformMenu(timeTransform, text("TimeTransform", "Transit-time transformation"));
     timeTransform.setSelectedIndex(savedTransform("timeTransform", "logTime", false).ordinal());
     timeTransform.addActionListener(event -> updateFormula());
-    tooltip(includeTime, "includeTime", "Use the duration of each mode's cheapest admissible route.");
+    tooltip(includeTime, "includeTime",
+        "Use the duration of each mode's cheapest admissible route.");
     tooltip(timeTransform, "timeTransform",
         "Natural-log and Box–Cox transformations require positive route durations.");
     boxCoxRangeLabel.setText(text("BoxCoxRange", "Box–Cox λ range"));
@@ -424,7 +440,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   /** Keeps the reference, transformations and equations synchronized with the selection. */
   private void updateModel() {
     observations.setMethod(selectedMethod());
-    costTransform.setSelectedIndex((isProportional() ? proportionalCostChoice : costChoice).ordinal());
+    costTransform.setSelectedIndex(
+        (isProportional() ? proportionalCostChoice : costChoice).ordinal());
     tooltip(costTransform, isProportional() ? "proportionalCostTransform" : "costTransform",
         isProportional()
             ? "Transform the cost used in inverse weights. Log and Box–Cox require costs above 1."
@@ -435,9 +452,9 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
 
   private void updateFormula() {
     boolean useGeneralizedCost = usesGeneralizedCost();
-    boolean timeAvailable = !isProportional() && sourceHasTime;
+    final boolean timeAvailable = !isProportional() && sourceHasTime;
     boolean separateTime = includesTime() && !useGeneralizedCost;
-    boolean useTimeOptions = separateTime || useGeneralizedCost;
+    final boolean useTimeOptions = separateTime || useGeneralizedCost;
     conditional.setEnabled(!isProportional() && !useGeneralizedCost);
     costTransform.setEnabled(!useGeneralizedCost);
     generalizedCostTransform.setEnabled(useGeneralizedCost);
@@ -484,7 +501,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   }
 
   private ModalTransform savedTransform(String name, String oldName, boolean defaultLog) {
-    return savedTransform(name, ModalTransform.fromLog(project.getLocalProperty(PREFIX + oldName, defaultLog)));
+    return savedTransform(name,
+        ModalTransform.fromLog(project.getLocalProperty(PREFIX + oldName, defaultLog)));
   }
 
   private ModalTransform savedTransform(String name, ModalTransform fallback) {
@@ -647,7 +665,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     final ModalTransform selectedCostTransform = selectedTransform(costTransform);
     final boolean useTime = includesTime();
     final boolean useGeneralizedCost = usesGeneralizedCost();
-    final ModalTransform selectedGeneralizedCostTransform = selectedTransform(generalizedCostTransform);
+    final ModalTransform selectedGeneralizedCostTransform =
+        selectedTransform(generalizedCostTransform);
     final ModalTransform selectedTimeTransform = selectedTransform(timeTransform);
     final boolean conditionalTimeFit = conditionalTime.isSelected();
     final boolean movingOnly = movingTimeOnly.isSelected();
@@ -745,7 +764,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     project.setLocalProperty(PREFIX + "proportionalCostTransform", proportionalCostChoice.name());
     project.setLocalProperty(PREFIX + "includeTime", includeTime.isSelected());
     project.setLocalProperty(PREFIX + "generalizedCost", generalizedCost.isSelected());
-    project.setLocalProperty(PREFIX + "generalizedCostTransform", selectedGeneralizedCostTransform.name());
+    project.setLocalProperty(PREFIX + "generalizedCostTransform",
+        selectedGeneralizedCostTransform.name());
     project.setLocalProperty(PREFIX + "timeTransform", selectedTimeTransform.name());
     project.setLocalProperty(PREFIX + "conditionalTime", conditionalTimeFit);
     project.setLocalProperty(PREFIX + "movingTimeOnly", movingOnly);

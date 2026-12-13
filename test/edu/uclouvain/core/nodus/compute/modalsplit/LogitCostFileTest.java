@@ -236,7 +236,8 @@ class LogitCostFileTest {
     String link = "@paramTable=calibrated_params\r\n";
     Files.writeString(source, original);
     Files.writeString(output, destinationCosts + oldSettings + link);
-    var settings = java.util.List.of("Cost transformation: Natural log (ln)", "Estimate pivots: No");
+    var settings = java.util.List.of(
+        "Cost transformation: Natural log (ln)", "Estimate pivots: No");
     var saved = LogitCostFile.saveParameterTable(
         LogitCostFile.target(source, output).keepingDestination(), "calibrated_params", settings);
     assertEquals("5", saved.properties.getProperty("mv.1,1"));

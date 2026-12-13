@@ -41,19 +41,21 @@ import javax.swing.SwingUtilities;
 /**
  * Assignment-time logit using modal constants and common or mode-specific cost coefficients.
  *
- * <p>Utilities use the cost and optional transit time of the cheapest admissible route in each mode.
- * Either variable can enter in natural logs. Modal probabilities are the softmax of these utilities. A common
- * utility shift avoids exponential overflow. Unavailable modes are omitted from the denominator,
- * and a single available mode receives all demand. Within a mode, its flow is split in proportion
- * to inverse route cost; this second-stage rule is not estimated from modal OD matrices.
+ * <p>Utilities use the cost and optional transit time of the cheapest admissible route in each
+ * mode. Either variable can enter in natural logs. Modal probabilities are the softmax of these
+ * utilities. A common utility shift avoids exponential overflow. Unavailable modes are omitted
+ * from the denominator, and a single available mode receives all demand. Within a mode, its flow
+ * is split in proportion to inverse route cost; this second-stage rule is not estimated from modal
+ * OD matrices.
  *
  * <p>When {@code @paramTable} names a database table, coefficients and optional pivots are read
  * from its {@code param_key,param_value} rows. Otherwise legacy cost-file coefficients are read per
  * commodity group from {@code (intercept).mode.group}, {@code log(cost).mode.group} and {@code
  * mnl.reference.group}. Coefficients may differ by mode. Legacy saved coefficients of either sign
- * remain readable; new logit estimates constrain cost slopes to be nonpositive. The reference intercept must
- * be zero. For older R demo files, the smallest mode with a slope is the default reference and its
- * missing intercept defaults to zero. Incomplete or invalid saved coefficients are errors.
+ * remain readable; new logit estimates constrain cost slopes to be nonpositive. The reference
+ * intercept must be zero. For older R demo files, the smallest mode with a slope is the default
+ * reference and its missing intercept defaults to zero. Incomplete or invalid saved coefficients
+ * are errors.
  *
  * <p>If this model has no parameters at all for a group, assignment warns once and uses {@code V =
  * -C}: cost factor one and zero modal constants. This preserves the former built-in MNL, including
@@ -150,29 +152,29 @@ public class MultinomialLogit extends ModalSplitMethod {
     super.initializeGroup(group);
     Properties costs = choiceParameters;
     intercepts = null;
-    TreeSet<Integer> modes = new TreeSet<>();
-    String suffix = "." + group;
+    final TreeSet<Integer> modes = new TreeSet<>();
+    final String suffix = "." + group;
     String metadata = ModalParameterTable.modelPrefix(getName());
     costLambda = ModalTransform.savedLambda(costs, metadata + "boxCoxCost." + group);
     timeLambda = ModalTransform.savedLambda(costs, metadata + "boxCoxTime." + group);
     String timeValuePrefix = metadata + GeneralizedCostEstimate.TIME_VALUE;
     Double sharedTimeValue = GeneralizedCostEstimate.savedTimeValue(costs, timeValuePrefix + group);
-    TreeSet<Integer> timeValueModes = new TreeSet<>();
+    final TreeSet<Integer> timeValueModes = new TreeSet<>();
     String timeDefinitionKey = metadata + ModalTransitTime.DEFINITION + group;
     transitTime = ModalTransitTime.load(costs, timeDefinitionKey);
-    String logCostPrefix = coefficientPrefix() + "log(cost).";
-    String rawCostPrefix = metadata + "cost.";
+    final String logCostPrefix = coefficientPrefix() + "log(cost).";
+    final String rawCostPrefix = metadata + "cost.";
     String logTimePrefix = metadata + "logTime.";
     String rawTimePrefix = metadata + "time.";
     boolean sharedLogTime = costs.containsKey(logTimePrefix + group);
-    boolean sharedRawTime = costs.containsKey(rawTimePrefix + group);
-    boolean hasRawTime = sharedRawTime;
+    final boolean sharedRawTime = costs.containsKey(rawTimePrefix + group);
     logTime = sharedLogTime;
     TreeSet<Integer> timeModes = new TreeSet<>();
     calibrated = costLambda != null || sharedTimeValue != null
         || costs.containsKey(referenceKey() + group);
     boolean hasRawCost = false;
     logCost = false;
+    boolean hasRawTime = sharedRawTime;
     for (String key : costs.stringPropertyNames()) {
       if (!key.endsWith(suffix)) {
         continue;
@@ -199,7 +201,7 @@ public class MultinomialLogit extends ModalSplitMethod {
         timeValueModes.add(parameterMode(key, timeValuePrefix, suffix));
       }
     }
-    boolean generalized = sharedTimeValue != null || !timeValueModes.isEmpty();
+    final boolean generalized = sharedTimeValue != null || !timeValueModes.isEmpty();
     if (logCost && (hasRawCost || costLambda != null)) {
       throw new IllegalArgumentException("Conflicting cost parameters for group " + group);
     }
@@ -208,7 +210,8 @@ public class MultinomialLogit extends ModalSplitMethod {
       throw new IllegalArgumentException("Conflicting transit-time parameters for group " + group);
     }
     if (timeLambda != null && !hasRawTime) {
-      throw new IllegalArgumentException("Box–Cox transit time requires a time coefficient in group " + group);
+      throw new IllegalArgumentException(
+          "Box–Cox transit time requires a time coefficient in group " + group);
     }
     if (costs.containsKey(timeDefinitionKey) && !generalized && !hasRawTime && !logTime) {
       throw new IllegalArgumentException(
@@ -217,13 +220,15 @@ public class MultinomialLogit extends ModalSplitMethod {
     if (generalized
         && (hasRawTime || logTime || timeLambda != null
             || !CostParser.hasDurationFunctions(getAssignmentParameters().getCostFunctions()))) {
-      throw new IllegalArgumentException("Invalid generalized-cost specification in group " + group);
+      throw new IllegalArgumentException(
+          "Invalid generalized-cost specification in group " + group);
     }
     generalizedTimeValues = new double[0];
     if (!timeValueModes.isEmpty()) {
       if (sharedTimeValue != null || !timeValueModes.equals(modes)) {
         throw new IllegalArgumentException(
-            "Generalized cost requires either one shared value of time or one for each mode in group "
+            "Generalized cost requires either one shared value of time or one"
+                + " for each mode in group "
                 + group);
       }
       generalizedTimeValues = new double[NodusC.MAXMM];
@@ -297,7 +302,8 @@ public class MultinomialLogit extends ModalSplitMethod {
               mode == reference ? "0" : null);
     }
     if (generalized && !conditional) {
-      throw new IllegalArgumentException("Generalized cost requires a common coefficient in group " + group);
+      throw new IllegalArgumentException(
+          "Generalized cost requires a common coefficient in group " + group);
     }
     if (intercepts[reference] != 0) {
       throw new IllegalArgumentException(
@@ -435,8 +441,9 @@ public class MultinomialLogit extends ModalSplitMethod {
     double baseCost =
         calibrated && conditional ? modalCostFeature(first, modes.get(0).loadingMode) : 0;
     boolean sharedTime = timeCoefficients.length == 1;
-    double baseTime =
-        sharedTime ? LogCostChoiceEstimate.timeFeature(transitTime.duration(first), logTime, timeLambda) : 0;
+    double baseTime = sharedTime
+        ? LogCostChoiceEstimate.timeFeature(transitTime.duration(first), logTime, timeLambda)
+        : 0;
     for (PathsForMode mode : modes) {
       int id = mode.loadingMode;
       if (id <= 0 || id >= intercepts.length || !Double.isFinite(intercepts[id])) {

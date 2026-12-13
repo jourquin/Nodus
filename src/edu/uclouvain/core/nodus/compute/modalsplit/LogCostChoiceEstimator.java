@@ -61,6 +61,11 @@ final class LogCostChoiceEstimator {
   private static final int MAX_ITERATIONS = 200;
   private static final double TOLERANCE = 1e-8;
 
+  /** Reuses the solver's scaled coefficients between nearby fits of the same specification. */
+  static final class WarmStart {
+    private double[] parameters;
+  }
+
   private LogCostChoiceEstimator() {}
 
   /**
@@ -117,7 +122,8 @@ final class LogCostChoiceEstimator {
       boolean probit,
       boolean conditional) {
     return estimate(
-        costs, null, quantities, referenceMode, continueEstimation, probit, conditional, true, false, false);
+        costs, null, quantities, referenceMode, continueEstimation, probit, conditional,
+        true, false, false);
   }
 
   static LogCostChoiceEstimate estimate(
@@ -151,11 +157,6 @@ final class LogCostChoiceEstimator {
       boolean parallel, WarmStart warmStart) {
     return estimate(costs, times, quantities, referenceMode, proceed, probit, false, conditional,
         logCost, logTime, conditionalTime, costLambda, timeLambda, parallel, warmStart);
-  }
-
-  /** Reuses the solver's scaled coefficients between nearby fits of the same specification. */
-  static final class WarmStart {
-    private double[] parameters;
   }
 
   /**
@@ -199,8 +200,8 @@ final class LogCostChoiceEstimator {
     int timeSlopes = !withTime ? 0 : conditionalTime ? 1 : modes;
     int slopes = costSlopes + timeSlopes;
     int costIndex = modes - 1;
-    int timeIndex = costIndex + costSlopes;
-    int size = costIndex + slopes;
+    final int timeIndex = costIndex + costSlopes;
+    final int size = costIndex + slopes;
     final boolean bounded = !proportional;
     if (referenceMode < 0 || referenceMode >= modes) {
       throw new IllegalArgumentException("Reference mode must be a zero-based column index");
@@ -360,7 +361,8 @@ final class LogCostChoiceEstimator {
       // Begin with negative slopes for both variables. At zero slopes the shares are uniform.
       java.util.Arrays.fill(parameters, costIndex, size, -1);
     }
-    Evaluation current = evaluate(observations, parameters, continueEstimation, probit, modes, tasks);
+    Evaluation current =
+        evaluate(observations, parameters, continueEstimation, probit, modes, tasks);
     double nullLogLikelihood = -(proportional ? current.loss : equalSharesLoss) * totalQuantity;
     if (!Double.isFinite(nullLogLikelihood)) {
       throw new IllegalArgumentException(
@@ -420,7 +422,8 @@ final class LogCostChoiceEstimator {
           fraction *= 0.5;
           continue;
         }
-        Evaluation next = evaluate(observations, candidate, continueEstimation, probit, modes, tasks);
+        Evaluation next =
+            evaluate(observations, candidate, continueEstimation, probit, modes, tasks);
         double roundoff = 1e-14 * Math.max(1, current.loss);
         if (Double.isFinite(next.loss)
             && next.loss <= current.loss - 1e-4 * predictedImprovement + roundoff) {

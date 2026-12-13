@@ -54,7 +54,8 @@ final class BoxCoxProfile {
 
   static LogCostChoiceEstimate estimate(boolean costs, boolean times, int limit,
       BiFunction<Double, Double, LogCostChoiceEstimate> fit) {
-    return costs || times ? new BoxCoxProfile(costs, times, limit, fit).search() : fit.apply(null, null);
+    return costs || times
+        ? new BoxCoxProfile(costs, times, limit, fit).search() : fit.apply(null, null);
   }
 
   static int validateLimit(int limit) {
@@ -91,7 +92,8 @@ final class BoxCoxProfile {
       }
     }
     if (step >= RESOLUTION) {
-      throw new IllegalStateException("Box–Cox profile did not converge; check model identification");
+      throw new IllegalStateException(
+          "Box–Cox profile did not converge; check model identification");
     }
     return best.estimate;
   }

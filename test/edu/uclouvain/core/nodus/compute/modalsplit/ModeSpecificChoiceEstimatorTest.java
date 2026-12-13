@@ -224,7 +224,8 @@ class ModeSpecificChoiceEstimatorTest {
           observed[row][mode] = 100 * shares[mode];
         }
       }
-      var fit = GeneralizedCostEstimate.estimate(costs, times, observed, 1, () -> true, probit, false,
+      var fit = GeneralizedCostEstimate.estimate(
+          costs, times, observed, 1, () -> true, probit, false,
           ModalTransform.LOG, BoxCoxProfile.DEFAULT_LIMIT);
       assertArrayEquals(timeValues, fit.getTimeValues(), 2e-5);
       assertEquals(0, fit.getTimeValues()[1]);

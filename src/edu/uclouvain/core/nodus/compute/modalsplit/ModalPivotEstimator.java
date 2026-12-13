@@ -50,7 +50,8 @@ final class ModalPivotEstimator {
       this(group, origin, destination, costs, null, quantities);
     }
 
-    Row(int group, int origin, int destination, double[] costs, double[] times, double[] quantities) {
+    Row(int group, int origin, int destination,
+        double[] costs, double[] times, double[] quantities) {
       this.group = group;
       this.origin = origin;
       this.destination = destination;
@@ -95,7 +96,7 @@ final class ModalPivotEstimator {
       }
       Row first = cell.get(0);
       LogCostChoiceEstimate behavioral = fitted.get(first.group);
-      double[][] utilities = utilities(cell, behavioral);
+      final double[][] utilities = utilities(cell, behavioral);
       final double[] correction = new double[modes.length];
       double[] observed = new double[modes.length];
       for (Row row : cell) {
@@ -294,7 +295,8 @@ final class ModalPivotEstimator {
         double cost =
             behavioral.costFeature(row.costs[mode], row.times == null ? 0 : row.times[mode], mode);
         double time = behavioral.hasTransitTime()
-            ? LogCostChoiceEstimate.timeFeature(row.times[mode], behavioral.isLogTransitTime(), behavioral.getTimeLambda()) : 0;
+            ? LogCostChoiceEstimate.timeFeature(
+                row.times[mode], behavioral.isLogTransitTime(), behavioral.getTimeLambda()) : 0;
         if (first) {
           baseCost = behavioral.isConditional() ? cost : 0;
           baseTime = sharedTime ? time : 0;

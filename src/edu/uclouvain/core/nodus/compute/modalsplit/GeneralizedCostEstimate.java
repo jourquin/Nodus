@@ -67,7 +67,8 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
     int[] timeIndices = IntStream.range(0, profile.scales.length)
         .filter(i -> profile.informativeTimes[i]).toArray();
     int[] active = transform == ModalTransform.BOX_COX
-        ? IntStream.concat(Arrays.stream(timeIndices), IntStream.of(profile.scales.length)).toArray()
+        ? IntStream.concat(Arrays.stream(timeIndices), IntStream.of(profile.scales.length))
+            .toArray()
         : timeIndices;
     Point best = profile.alongDiagonal(timeIndices, 0, 0.5);
     // At each starting exponent, explore a common normalized time weight before joint refinement.
@@ -79,7 +80,8 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
       double exponent = startingExponents[i];
       Point seed = i == 0 ? best : profile.alongDiagonal(timeIndices, 0, exponent);
       for (int step = 1; step <= lastStep; step++) {
-        seed = better(seed, profile.alongDiagonal(timeIndices, (double) step / GRID_INTERVALS, exponent));
+        seed = better(seed,
+            profile.alongDiagonal(timeIndices, (double) step / GRID_INTERVALS, exponent));
       }
       startingPoints[i] = seed;
       best = better(best, seed);
@@ -89,14 +91,17 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
           "Cannot identify a generalized-cost model for these observations");
     }
     if (active.length > 0) {
-      best = active.length == 1 ? refineOne(profile, best, active[0]) : refineMany(profile, best, active);
+      best = active.length == 1
+          ? refineOne(profile, best, active[0]) : refineMany(profile, best, active);
     }
-    if (transform == ModalTransform.BOX_COX && timeIndices.length > 1 && nearBound(best, timeIndices)) {
+    if (transform == ModalTransform.BOX_COX && timeIndices.length > 1
+        && nearBound(best, timeIndices)) {
       // Try other exponents when clipping can trap the joint search at a zero or time-only weight.
       Point firstFit = best;
       for (Point seed : startingPoints) {
         if (Double.isFinite(seed.score)
-            && Math.abs(seed.weights[profile.scales.length] - firstFit.weights[profile.scales.length])
+            && Math.abs(seed.weights[profile.scales.length]
+                - firstFit.weights[profile.scales.length])
                 >= 0.125) {
           for (int i : timeIndices) {
             seed = better(better(seed, profile.withWeight(seed, i, 0)),
@@ -124,7 +129,8 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
       if (weight == 1 || (!conditionalTime && transform != ModalTransform.LOG
           && 1 - weight <= MIN_COST_WEIGHT)) {
         throw new IllegalStateException(
-            "The generalized-cost fit favors the time-only limit. No finite value of time was found");
+            "The generalized-cost fit favors the time-only limit."
+                + " No finite value of time was found");
       }
       timeValues[i] = weight / (1 - weight) * profile.scales[i];
       if (!Double.isFinite(timeValues[i])) {
@@ -135,7 +141,8 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
     LogCostChoiceEstimate fit = Arrays.equals(timeValues, zeros) ? baseline
         : profile.fit(timeValues, lambda, true, null);
     if (fit == null) {
-      throw new IllegalStateException("Cannot fit the generalized-cost model in the selected units");
+      throw new IllegalStateException(
+          "Cannot fit the generalized-cost model in the selected units");
     }
     return new GeneralizedCostEstimate(fit, probit, timeValues, profile.informativeTimes,
         costsOnlyLikelihood);
@@ -210,7 +217,8 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
     for (int i = 0; i < active.length; i++) {
       int index = active[i];
       double current = best.weights[index];
-      simplex[i + 1] = profile.withWeight(best, index, current + (current > 1 - step ? -step : step));
+      simplex[i + 1] = profile.withWeight(best, index,
+          current + (current > 1 - step ? -step : step));
     }
     Comparator<Point> higherScoreFirst = Comparator.comparingDouble((Point point) -> point.score)
         .reversed();

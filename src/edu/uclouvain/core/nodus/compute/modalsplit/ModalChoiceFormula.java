@@ -112,7 +112,7 @@ final class ModalChoiceFormula extends JLabel {
   void setMethod(String method, boolean pivots, int referenceMode, boolean conditional,
       ModalTransform costTransform, boolean withTime, ModalTransform timeTransform,
       boolean conditionalTime, boolean generalizedCost, boolean hours) {
-    boolean probit = "MNP".equals(method);
+    final boolean probit = "MNP".equals(method);
     boolean proportional = "Proportional".equals(method);
     String cost = variable("C", "i", costTransform);
     String utility = proportional
@@ -208,6 +208,7 @@ final class ModalChoiceFormula extends JLabel {
     }
     setToolTipText(tooltip);
   }
+
   private static String variable(String symbol, String index, ModalTransform transform) {
     return transform(symbol + "<sub>" + index + "</sub>", symbol, transform);
   }

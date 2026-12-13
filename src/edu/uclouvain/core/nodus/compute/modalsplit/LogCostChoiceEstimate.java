@@ -153,7 +153,8 @@ public class LogCostChoiceEstimate {
       boolean probit,
       double[][] covariance) {
     this(intercepts, interceptStandardErrors, costCoefficients, costStandardErrors, false,
-        true, false, new double[0], new double[0], null, null, logLikelihood, nullLogLikelihood, totalQuantity, observations,
+        true, false, new double[0], new double[0], null, null, logLikelihood,
+        nullLogLikelihood, totalQuantity, observations,
         iterations, probit, covariance);
   }
 
@@ -204,7 +205,8 @@ public class LogCostChoiceEstimate {
   protected LogCostChoiceEstimate(LogCostChoiceEstimate source) {
     this(source.intercepts, source.interceptStandardErrors, source.costCoefficients,
         source.costStandardErrors, source.conditional, source.logCost,
-        source.logTime, source.timeCoefficients, source.timeStandardErrors, source.costLambda, source.timeLambda,
+        source.logTime, source.timeCoefficients, source.timeStandardErrors,
+        source.costLambda, source.timeLambda,
         source.logLikelihood,
         source.nullLogLikelihood, source.totalQuantity, source.observations, source.iterations,
         source.probit, source.coefficientCovariance);
@@ -215,8 +217,8 @@ public class LogCostChoiceEstimate {
    *
    * <p>Rows and columns contain all mode intercepts (including the fixed reference), followed
    * by the cost coefficients and then the transit-time coefficients when included. Shared
-   * coefficients appear once. Mode-specific coefficients follow input mode order. Fixed parameters have
-   * zero rows and columns. Proportional estimates use internal -ln(k) intercepts and a fixed
+   * coefficients appear once. Mode-specific coefficients follow input mode order. Fixed parameters
+   * have zero rows and columns. Proportional estimates use internal -ln(k) intercepts and a fixed
    * cost coefficient; use their factor covariance for reporting k. Returns null for snapshots
    * constructed with marginal errors only. This matrix is not robust or clustered.
    *
@@ -304,17 +306,29 @@ public class LogCostChoiceEstimate {
     return costStandardErrors.clone();
   }
 
-  /** Whether cost is log-transformed before entering the model. */
+  /**
+   * Indicates whether the model takes the natural logarithm of cost.
+   *
+   * @return true if the cost uses the natural-log transformation
+   */
   public boolean isLogCost() {
     return logCost;
   }
 
-  /** Whether the utility includes transit time. */
+  /**
+   * Indicates whether the utility includes transit time as a separate variable.
+   *
+   * @return true if the utility includes a transit-time coefficient
+   */
   public boolean hasTransitTime() {
     return timeCoefficients.length > 0;
   }
 
-  /** Whether transit time has one common coefficient across modes. */
+  /**
+   * Indicates whether the model shares the transit-time coefficient across modes.
+   *
+   * @return true if transit time has one common coefficient across modes
+   */
   public boolean isConditionalTime() {
     return timeCoefficients.length == 1;
   }
@@ -323,12 +337,21 @@ public class LogCostChoiceEstimate {
     return timeCoefficients.length;
   }
 
-  /** Whether the transit-time variable is log-transformed. */
+  /**
+   * Indicates whether the model takes the natural logarithm of transit time.
+   *
+   * @return true if transit time uses the natural-log transformation
+   */
   public boolean isLogTransitTime() {
     return logTime;
   }
 
-  /** Returns the common time coefficient, or zero when transit time is excluded. */
+  /**
+   * Returns the common transit-time coefficient.
+   *
+   * @return the common coefficient, or zero when transit time is excluded
+   * @throws IllegalStateException for a mode-specific result; use {@link #getTimeCoefficients()}
+   */
   public double getTimeCoefficient() {
     if (timeCoefficients.length > 1) {
       throw new IllegalStateException("This estimate has mode-specific transit-time coefficients");
@@ -336,7 +359,12 @@ public class LogCostChoiceEstimate {
     return hasTransitTime() ? timeCoefficients[0] : 0;
   }
 
-  /** Returns the common time coefficient's standard error, or zero when excluded. */
+  /**
+   * Returns the standard error of the common transit-time coefficient.
+   *
+   * @return the standard error, or zero when transit time is excluded
+   * @throws IllegalStateException for a mode-specific result; use {@link #getTimeStandardErrors()}
+   */
   public double getTimeStandardError() {
     if (timeCoefficients.length > 1) {
       throw new IllegalStateException("This estimate has mode-specific transit-time coefficients");
@@ -344,22 +372,39 @@ public class LogCostChoiceEstimate {
     return hasTransitTime() ? timeStandardErrors[0] : 0;
   }
 
-  /** Returns zero, one shared, or one time coefficient per mode in input order. */
+  /**
+   * Returns the fitted transit-time coefficients.
+   *
+   * @return a copy of the coefficients, empty if transit time is excluded, with one entry for a
+   *     shared coefficient or one entry per mode in input order
+   */
   public double[] getTimeCoefficients() {
     return timeCoefficients.clone();
   }
 
-  /** Returns the standard errors in the same order as the time coefficients. */
+  /**
+   * Returns the standard errors of the fitted transit-time coefficients.
+   *
+   * @return a copy of the standard errors in {@link #getTimeCoefficients()} order
+   */
   public double[] getTimeStandardErrors() {
     return timeStandardErrors.clone();
   }
 
-  /** Fitted Box–Cox cost exponent, or null for a fixed transformation. */
+  /**
+   * Returns the exponent of the fitted Box–Cox cost transformation.
+   *
+   * @return the fitted Box–Cox cost exponent, or null if Box–Cox was not used for cost
+   */
   public Double getCostLambda() {
     return costLambda;
   }
 
-  /** Fitted Box–Cox transit-time exponent, or null for a fixed transformation. */
+  /**
+   * Returns the exponent of the fitted Box–Cox transit-time transformation.
+   *
+   * @return the fitted Box–Cox transit-time exponent, or null if Box–Cox was not used for time
+   */
   public Double getTimeLambda() {
     return timeLambda;
   }
@@ -373,11 +418,13 @@ public class LogCostChoiceEstimate {
   }
 
   boolean isCostLambdaIdentified() {
-    return costLambda != null && java.util.Arrays.stream(costCoefficients).anyMatch(value -> value < 0);
+    return costLambda != null
+        && java.util.Arrays.stream(costCoefficients).anyMatch(value -> value < 0);
   }
 
   boolean isTimeLambdaIdentified() {
-    return timeLambda != null && java.util.Arrays.stream(timeCoefficients).anyMatch(value -> value < 0);
+    return timeLambda != null
+        && java.util.Arrays.stream(timeCoefficients).anyMatch(value -> value < 0);
   }
 
   double costFeature(double cost) {

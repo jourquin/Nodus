@@ -18,8 +18,11 @@ package edu.uclouvain.core.nodus.compute.modalsplit;
 
 /** Transformation of a quantitative modal-choice variable before multiplying by its slope. */
 public enum ModalTransform {
+  /** Use the variable on its original scale. */
   NONE,
+  /** Take the natural logarithm of the variable. */
   LOG,
+  /** Apply a Box–Cox transformation with an estimated exponent. */
   BOX_COX;
 
   static ModalTransform fromLog(boolean log) {

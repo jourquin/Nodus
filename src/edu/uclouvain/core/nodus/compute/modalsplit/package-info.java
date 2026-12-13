@@ -43,9 +43,9 @@
  * <p>When a group has no parameters for the selected logit or probit model, assignment warns once
  * and uses {@code V = -C}, with cost factor one and zero constants. Default MNL retains its former
  * modal probabilities and exponential route allocation; default probit uses the same utility and
- * route allocation with normal modal-choice errors. Saved models use their selected utility specification and
- * inverse-cost route allocation. Incomplete saved coefficients remain errors; defaults are never
- * written into cost files.
+ * route allocation with normal modal-choice errors. Saved models use their selected utility
+ * specification and inverse-cost route allocation. Incomplete saved coefficients remain errors;
+ * defaults are never written into cost files.
  *
  * <p>The numerical estimators consume one commodity group's cost/quantity matrices in {@code [OD
  * row][mode column]} order. Their reference arguments are zero-based column indices, whereas
@@ -66,15 +66,16 @@
  *
  * <p>{@link edu.uclouvain.core.nodus.compute.modalsplit.LogitCalibration} connects these numerical
  * APIs to a project: it reads observed modal matrices, builds scratch demand, routes once per
- * mode/means, retains the cheapest admissible modal costs and their durations, and fits each commodity group. Scratch
- * tables are removed on close; routing does not publish scenario result tables. Only after all
- * groups succeed are coefficients and optional OD/group pivots written to the named database table.
+ * mode/means, retains the cheapest admissible modal costs and their durations, and fits each
+ * commodity group. Scratch tables are removed on close; routing does not publish scenario result
+ * tables. Only after all groups succeed are coefficients and optional OD/group pivots written to
+ * the named database table.
  * The source file supplies transport costs. The output receives the {@code @paramTable} pointer in
  * a separate copy when a destination is entered, or in the source file when the field is blank.
  * The parameter table and HTML report are named after the output file. Existing destination files
  * and parameter tables require confirmation before replacement. The keep option preserves the
- * destination's cost definitions and updates the estimation settings above its table pointer. Older cost files
- * with embedded coefficients remain readable when they have no table pointer.
+ * destination's cost definitions and updates the estimation settings above its table pointer.
+ * Older cost files with embedded coefficients remain readable when they have no table pointer.
  *
  * <p>{@link edu.uclouvain.core.nodus.compute.modalsplit.ModalChoiceEstimationDlg} owns the Swing
  * workflow and its background worker. Parameter estimation and assignment are separate operations;

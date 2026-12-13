@@ -78,9 +78,10 @@ import java.util.function.BooleanSupplier;
  * <p>Each commodity group is fitted separately, pooling its OD classes while retaining their
  * class-specific route costs. The dialog stores successful estimates in a database parameter table,
  * writes an HTML report named {@code <cost-file-stem>_params.html}, and records the estimation
- * settings above the {@code @paramTable} link in the output cost file. The earlier cost-file overloads remain available for
- * existing scripted callers. A successful in-place save also refreshes the caller's in-memory cost
- * properties. The caller's assignment OD selection, scenario and routing controls remain unchanged.
+ * settings above the {@code @paramTable} link in the output cost file. The earlier cost-file
+ * overloads remain available for existing scripted callers. A successful in-place save also
+ * refreshes the caller's in-memory cost properties. The caller's assignment OD selection, scenario
+ * and routing controls remain unchanged.
  * Exclusions apply only to estimation and never filter a subsequent assignment's demand.
  *
  * <p>Use a fresh instance for one estimation and close it in a try-with-resources block. The class
@@ -154,7 +155,13 @@ public final class LogitCalibration implements AutoCloseable {
     setVariables(ModalTransform.fromLog(logCost), withTime, ModalTransform.fromLog(logTime));
   }
 
-  /** Selects the variables and how their values enter the modal model. */
+  /**
+   * Selects the variables and how their values enter the modal model.
+   *
+   * @param cost transformation of transport cost
+   * @param withTime whether to include a separate transit-time term
+   * @param time transformation of transit time when included as a separate term
+   */
   public void setVariables(ModalTransform cost, boolean withTime, ModalTransform time) {
     this.costTransform = java.util.Objects.requireNonNull(cost);
     this.withTime = withTime;
@@ -189,7 +196,11 @@ public final class LogitCalibration implements AutoCloseable {
     generalizedCost = enabled;
   }
 
-  /** Selects the transformation of generalized cost after adding the value-of-time charge. */
+  /**
+   * Selects the transformation of generalized cost.
+   *
+   * @param transform transformation applied after adding the value-of-time charge
+   */
   public void setGeneralizedCostTransform(ModalTransform transform) {
     generalizedCostTransform = java.util.Objects.requireNonNull(transform);
   }
@@ -198,12 +209,20 @@ public final class LogitCalibration implements AutoCloseable {
     return withTime || generalizedCost;
   }
 
-  /** Whether any fitted cost or transit-time slope reached the zero upper bound. */
+  /**
+   * Indicates whether a cost or transit-time coefficient hit its upper bound during estimation.
+   *
+   * @return true if any fitted cost or transit-time slope reached the zero upper bound
+   */
   public boolean hasNonNegativeCoefficients() {
     return nonNegativeCoefficients;
   }
 
-  /** Whether any fitted generalized-cost value of time reached the zero lower bound. */
+  /**
+   * Indicates whether a generalized-cost value of time hit its lower bound during estimation.
+   *
+   * @return true if any fitted generalized-cost value of time reached the zero lower bound
+   */
   public boolean hasNonPositiveTimeValues() {
     return nonPositiveTimeValues;
   }
@@ -392,7 +411,8 @@ public final class LogitCalibration implements AutoCloseable {
     if ("MNP".equals(method)) {
       report.append("# Probit errors: independent N(0,1); deterministic normal integration.\n");
     } else if ("Proportional".equals(method)) {
-      report.append("# Modal shares proportional to 1/(k*transformed cost); reference factor k=1.\n")
+      report.append("# Modal shares proportional to 1/(k*transformed cost)"
+          + "; reference factor k=1.\n")
           .append("# Cost transform: ").append(costTransform).append('\n');
       report.append("# Positive modal cost factors; inverse-weight exponent fixed at -1.\n");
     }
@@ -705,7 +725,8 @@ public final class LogitCalibration implements AutoCloseable {
   /** Shares the worker pool between groups and likelihood batches within large groups. */
   private Map<Integer, GroupFit> fitGroups(
       Map<Integer, List<Observation>> groups, Properties fitted) throws Exception {
-    int workers = Math.max(1, Math.min(parameters.getThreads(), Runtime.getRuntime().availableProcessors()));
+    int workers = Math.max(1,
+        Math.min(parameters.getThreads(), Runtime.getRuntime().availableProcessors()));
     ForkJoinPool pool = new ForkJoinPool(workers);
     ExecutorCompletionService<GroupFit> completed = new ExecutorCompletionService<>(pool);
     AtomicBoolean active = new AtomicBoolean(true);
@@ -806,7 +827,8 @@ public final class LogitCalibration implements AutoCloseable {
           groupReport.toString(),
           pivots,
           ModalEstimationReport.group(
-              group, method, modes, settings.getReferenceMode(), behavioral, transitTime, boxCoxLimit),
+              group, method, modes, settings.getReferenceMode(), behavioral,
+              transitTime, boxCoxLimit),
           pivotHtml,
           behavioral.hasNonNegativeCost() || behavioral.hasNonNegativeTime(),
           behavioral instanceof GeneralizedCostEstimate
@@ -890,16 +912,18 @@ public final class LogitCalibration implements AutoCloseable {
           timeTransform == ModalTransform.BOX_COX,
           boxCoxLimit,
           (costLambda, timeLambda) -> proportional
-              ? ProportionalEstimator.estimate(costs, quantities, reference, proceed, logCost, costLambda)
+              ? ProportionalEstimator.estimate(
+                  costs, quantities, reference, proceed, logCost, costLambda)
               : LogCostChoiceEstimator.estimate(
-                  costs, times, quantities, reference, proceed, probit, conditional, logCost, logTime,
-                  conditionalTime, costLambda, timeLambda, true, null));
+                  costs, times, quantities, reference, proceed, probit, conditional,
+                  logCost, logTime, conditionalTime, costLambda, timeLambda, true, null));
     }
     String referenceKey = proportional ? Proportional.REFERENCE_PREFIX
         : probit ? "probit.reference." : "mnl.reference.";
     fitted.load(new java.io.StringReader(result.toCostFileEntries(modes, group)));
     if (usesTransitTime() && transitTime != ModalTransitTime.COMPLETE_SECONDS) {
-      fitted.setProperty(ModalParameterTable.modelPrefix(method) + ModalTransitTime.DEFINITION + group,
+      fitted.setProperty(
+          ModalParameterTable.modelPrefix(method) + ModalTransitTime.DEFINITION + group,
           transitTime.name());
     }
     fitted.setProperty(referenceKey + group, Integer.toString(settings.getReferenceMode()));
@@ -961,7 +985,8 @@ public final class LogitCalibration implements AutoCloseable {
           .append(", SEs: ").append(Arrays.toString(result.getTimeStandardErrors())).append('\n');
     }
     if (result.isConditional()) {
-      report.append("# ").append(costLabel).append(" SE=").append(result.getCostStandardError()).append('\n');
+      report.append("# ").append(costLabel).append(" SE=")
+          .append(result.getCostStandardError()).append('\n');
     } else {
       report
           .append("# ").append(costLabel).append(" coef. (modes ")
@@ -975,7 +1000,8 @@ public final class LogitCalibration implements AutoCloseable {
           .append('\n');
     }
     appendBoundReport(report, "Cost", result.getCostCoefficients(), result.isConditional());
-    appendBoundReport(report, "Transit-time", result.getTimeCoefficients(), result.isConditionalTime());
+    appendBoundReport(report, "Transit-time", result.getTimeCoefficients(),
+        result.isConditionalTime());
     return result;
   }
 
@@ -1023,7 +1049,7 @@ public final class LogitCalibration implements AutoCloseable {
 
   private List<String> estimationSettings(boolean exact, LogitCostFile.Target target) {
     List<String> description = new ArrayList<>();
-    boolean proportional = "Proportional".equals(method);
+    final boolean proportional = "Proportional".equals(method);
     String modelName = "MNL".equals(method) ? "Multinomial logit (MNL)"
         : "MNP".equals(method) ? "Multinomial probit (MNP)" : "Proportional";
     description.add("Modal-choice method: " + modelName);
@@ -1040,7 +1066,8 @@ public final class LogitCalibration implements AutoCloseable {
     description.add("Merged OD table: " + (mergedTable.isEmpty() ? "None" : mergedTable));
     if (generalizedCost) {
       description.add("Generalized cost: Monetary cost + value of time * route duration");
-      description.add("Generalized-cost transformation: " + transformDescription(generalizedCostTransform));
+      description.add("Generalized-cost transformation: "
+          + transformDescription(generalizedCostTransform));
       description.add("Generalized-cost coefficient: Shared across modes, upper bound 0");
       description.add("Transit-time definition: " + transitTime.scope());
       description.add("Transit-time unit: " + transitTime.units());
@@ -1050,7 +1077,8 @@ public final class LogitCalibration implements AutoCloseable {
       description.add("Cost coefficients: " + (proportional ? "Modal cost factors"
           : conditional ? "Conditional (shared across modes)" : "Mode-specific"));
       description.add("Cost transformation: " + transformDescription(costTransform));
-      description.add("Include transit time: " + (withTime ? "Yes (" + transitTime.units() + ")" : "No"));
+      description.add("Include transit time: "
+          + (withTime ? "Yes (" + transitTime.units() + ")" : "No"));
       if (withTime) {
         description.add("Transit-time definition: " + transitTime.scope());
         description.add("Transit-time coefficients: "
@@ -1289,7 +1317,8 @@ public final class LogitCalibration implements AutoCloseable {
         Observation row =
             observations.computeIfAbsent(
                 key,
-                value -> new Observation(group, origin, destination, odClass, modes.length, usesTransitTime()));
+                value -> new Observation(
+                    group, origin, destination, odClass, modes.length, usesTransitTime()));
         row.quantities[column] += quantity;
         if (!Double.isFinite(row.total())) {
           throw new IllegalArgumentException("Observed quantities overflow in " + name);

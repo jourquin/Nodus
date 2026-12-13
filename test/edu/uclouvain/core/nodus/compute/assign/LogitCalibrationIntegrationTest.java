@@ -128,7 +128,8 @@ class LogitCalibrationIntegrationTest {
           double railCost = 1 << row;
           double railTime = 100 + 25 * railCost * railCost;
           double costDifference = probit ? Math.log(railCost) : railCost - 1;
-          double timeDifference = probit ? (railTime - 100) / 3600 : Math.log((railTime + 120) / 160);
+          double timeDifference = probit
+              ? (railTime - 100) / 3600 : Math.log((railTime + 120) / 160);
           double railUtility = 0.3 - 0.25 * costDifference + timeCoefficient * timeDifference;
           double railShare = probit
               ? probitRailShares[row]
@@ -139,7 +140,8 @@ class LogitCalibrationIntegrationTest {
           project.execute("UPDATE observed_rail SET qty=" + (100 * railShare) + where);
         }
         project.panel.prepareRun(2);
-        try (LogitCalibration calibration = new LogitCalibration(parameters, settings(parameters))) {
+        try (LogitCalibration calibration =
+            new LogitCalibration(parameters, settings(parameters))) {
           calibration.setVariables(probit, true, !probit);
           calibration.setConditionalTime(true);
           calibration.setTransitTimeOptions(probit, probit);
@@ -160,7 +162,8 @@ class LogitCalibrationIntegrationTest {
         assertTrue(output.contains("# Include transit time: Yes (" + units + ")"));
         String report = Files.readString(directory.resolve("model_params.html"));
         assertTrue(report.contains("Transit-time definition</td><td>" + scope));
-        assertTrue(report.contains("duration in " + units) || report.contains("Duration in " + units));
+        assertTrue(report.contains("duration in " + units)
+            || report.contains("Duration in " + units));
         assertEquals(probit ? 2 : 0, project.number(
             "SELECT COUNT(*) FROM bivariate_params WHERE PARAM_KEY LIKE '%timeDefinition.%'"));
         // Any estimated pivot is within the calibration tolerance for these exact observations.
@@ -192,9 +195,11 @@ class LogitCalibrationIntegrationTest {
       links[2 * row + 1] = new double[] {11 + 2 * row, origin, origin + 1, railCosts[row], 0};
     }
     // Independent normal CDF of the binary utility difference divided by sqrt(2).
-    double[] probitRailShares = {0.11150867381473588, 0.44669217132386807, 0.1032755243512222, 0.5467822895826111, 0.36697147535925811};
+    double[] probitRailShares = {0.11150867381473588, 0.44669217132386807, 0.1032755243512222,
+        0.5467822895826111, 0.36697147535925811};
     for (boolean probit : new boolean[] {false, true}) {
-      try (AssignmentTestProject project = new AssignmentTestProject(directory, links.length, links)) {
+      try (AssignmentTestProject project =
+          new AssignmentTestProject(directory, links.length, links)) {
         project.execute("CREATE TABLE observed_road (grp INT,org INT,dst INT,qty DOUBLE)");
         project.execute("CREATE TABLE observed_rail (grp INT,org INT,dst INT,qty DOUBLE)");
         double roadSlope = probit ? -0.4 : -0.001;
@@ -221,7 +226,8 @@ class LogitCalibrationIntegrationTest {
         parameters.setModalSplitMethodName(probit ? "MNP" : "MNL");
         parameters.setThreads(1);
         project.panel.prepareRun(1);
-        try (LogitCalibration calibration = new LogitCalibration(parameters, settings(parameters))) {
+        try (LogitCalibration calibration =
+            new LogitCalibration(parameters, settings(parameters))) {
           calibration.setVariables(false, true, probit);
           assertTrue(calibration.estimateToTable(probit, "mode_time_params", true));
         }
@@ -259,7 +265,8 @@ class LogitCalibrationIntegrationTest {
   }
 
   @Test
-  void generalizedLogitReusesTheSelectedDurationAndUnitInEstimationAndAssignment() throws Exception {
+  void generalizedLogitReusesTheSelectedDurationAndUnitInEstimationAndAssignment()
+      throws Exception {
     for (boolean movingOnly : new boolean[] {false, true}) {
       for (boolean hours : new boolean[] {false, true}) {
         verifyGeneralizedCost(false, true, movingOnly, hours, ModalTransform.LOG);
@@ -289,13 +296,15 @@ class LogitCalibrationIntegrationTest {
       links[2 * row] = new double[] {10 + 2 * row, origin, origin + 1, roadCosts[row], 0};
       links[2 * row + 1] = new double[] {11 + 2 * row, origin, origin + 1, railCosts[row], 0};
     }
-    try (AssignmentTestProject project = new AssignmentTestProject(directory, links.length, links)) {
+    try (AssignmentTestProject project =
+        new AssignmentTestProject(directory, links.length, links)) {
       project.execute("CREATE TABLE observed_road (grp INT,org INT,dst INT,qty DOUBLE)");
       project.execute("CREATE TABLE observed_rail (grp INT,org INT,dst INT,qty DOUBLE)");
       double roadValue = shared ? 0.008 : 0;
       double railValue = shared ? 0.008 : 0.013;
       double lambda = 0.65;
-      double slope = transform == ModalTransform.LOG ? -1.2 : transform == ModalTransform.NONE ? -0.09 : -0.3;
+      double slope = transform == ModalTransform.LOG
+          ? -1.2 : transform == ModalTransform.NONE ? -0.09 : -0.3;
       // Binary probit with independent unit-variance errors gives p(rail) = Φ(railUtility / √2).
       double[] probitRailShares = movingOnly
           ? new double[] {0.041502731376446333, 0.3726215652962025, 0.06552290847136494,
@@ -344,13 +353,14 @@ class LogitCalibrationIntegrationTest {
       String select = "SELECT CAST(PARAM_VALUE AS DOUBLE) FROM generalized_params WHERE PARAM_KEY=";
       String modelPrefix = probit ? "@nodus.mnp." : "@nodus.mnl.";
       String timeKey = modelPrefix + "generalizedTimeValue.";
-      String scope = movingOnly ? "Moving time only" : "Complete route duration";
-      String units = hours ? "hours" : "seconds";
+      final String scope = movingOnly ? "Moving time only" : "Complete route duration";
+      final String units = hours ? "hours" : "seconds";
       String definition = (movingOnly ? "MOVING_" : "COMPLETE_") + (hours ? "HOURS" : "SECONDS");
       String storedTimeDefinition = "SELECT COUNT(*) FROM generalized_params WHERE PARAM_KEY='"
           + modelPrefix + "timeDefinition.0'";
       if (movingOnly || hours) {
-        assertEquals(1, project.number(storedTimeDefinition + " AND PARAM_VALUE='" + definition + "'"));
+        assertEquals(
+            1, project.number(storedTimeDefinition + " AND PARAM_VALUE='" + definition + "'"));
       } else {
         assertEquals(0, project.number(storedTimeDefinition));
       }
@@ -361,12 +371,14 @@ class LogitCalibrationIntegrationTest {
             project.number(select + "'" + timeKey + "2.0'"), 2e-6 * unitScale);
       }
       String coefficientPrefix = probit ? "probit." : "";
-      String slopeKey = transform == ModalTransform.LOG ? coefficientPrefix + "log(cost)." : modelPrefix + "cost.";
+      String slopeKey = transform == ModalTransform.LOG
+          ? coefficientPrefix + "log(cost)." : modelPrefix + "cost.";
       assertEquals(slope, project.number(select + "'" + slopeKey + "1.0'"), 1e-4);
       if (transform == ModalTransform.BOX_COX) {
         assertEquals(lambda, project.number(select + "'" + modelPrefix + "boxCoxCost.0'"), 1e-4);
       }
-      assertEquals(0.25, project.number(select + "'" + coefficientPrefix + "(intercept).2.0'"), 1e-4);
+      assertEquals(
+          0.25, project.number(select + "'" + coefficientPrefix + "(intercept).2.0'"), 1e-4);
       assertEquals(0, project.number(
           "SELECT COUNT(*) FROM generalized_params WHERE PARAM_KEY LIKE 'pivot.%'"
               + " AND ABS(CAST(PARAM_VALUE AS DOUBLE)) > 1e-5"));
@@ -417,7 +429,8 @@ class LogitCalibrationIntegrationTest {
         }
         AssignmentParameters parameters = parameters(project);
         project.panel.prepareRun(2);
-        try (LogitCalibration calibration = new LogitCalibration(parameters, settings(parameters))) {
+        try (LogitCalibration calibration =
+            new LogitCalibration(parameters, settings(parameters))) {
           calibration.setVariables(ModalTransform.BOX_COX, false, ModalTransform.NONE);
           if (limit != 4) {
             calibration.setBoxCoxLimit(limit);

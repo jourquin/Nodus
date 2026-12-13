@@ -108,7 +108,8 @@ final class ModalEstimationReport {
           .append("</td></tr>");
       html.append("<tr><td>Transit-time variable</td><td>")
           .append(estimate.getTimeLambda() != null ? "Box–Cox of " + duration
-              : estimate.isLogTransitTime() ? "ln(" + duration + ")" : "Duration in " + transitTime.units())
+              : estimate.isLogTransitTime()
+                  ? "ln(" + duration + ")" : "Duration in " + transitTime.units())
           .append("</td></tr>");
     }
     if (generalized != null) {
@@ -167,13 +168,15 @@ final class ModalEstimationReport {
     }
     for (int i = 0; i < timeValues.length; i++) {
       String status = estimate.hasNonNegativeCost() ? "Unidentified at zero cost slope"
-          : !generalized.isTimeValueIdentified(i) ? "Unidentified: no independent transit-time variation"
+          : !generalized.isTimeValueIdentified(i)
+              ? "Unidentified: no independent transit-time variation"
           : timeValues[i] == 0 ? "At zero lower bound" : "Profiled";
       String name = "Value of time θ (" + transitTime.timeValueUnits() + ")";
       parameter(html, generalized.isTimeValueShared() ? name : name + ", mode " + modes[i],
           timeValues[i], Double.NaN, status, false);
     }
-    lambda(html, generalized != null ? "Generalized-cost Box–Cox lambda (λ)" : "Cost Box–Cox lambda (λ)",
+    lambda(html, generalized != null ? "Generalized-cost Box–Cox lambda (λ)"
+        : "Cost Box–Cox lambda (λ)",
         estimate.getCostLambda(),
         estimate.isCostLambdaIdentified(), boxCoxLimit);
     lambda(html, "Transit-time Box–Cox lambda (λ)", estimate.getTimeLambda(),
@@ -188,7 +191,8 @@ final class ModalEstimationReport {
     }
     if (generalized != null) {
       html.append("<p>Coefficient standard errors and correlations are conditional on ")
-          .append(generalized.isTimeValueShared() ? "the fitted value of time." : "the fitted values of time.")
+          .append(generalized.isTimeValueShared() ? "the fitted value of time."
+              : "the fitted values of time.")
           .append("</p>");
     }
     appendCorrelations(html, modes, reference, estimate);
@@ -286,7 +290,8 @@ final class ModalEstimationReport {
         ? ((GeneralizedCostEstimate) estimate).coefficientLabel()
         : estimate.getCostLambda() != null ? "Box–Cox cost"
         : estimate.isLogCost() ? "Log-cost" : "Cost";
-    return estimate.isConditional() ? "Common " + variable.toLowerCase(java.util.Locale.ROOT) + " coef."
+    return estimate.isConditional()
+        ? "Common " + variable.toLowerCase(java.util.Locale.ROOT) + " coef."
         : variable + " coef., mode " + mode;
   }
 

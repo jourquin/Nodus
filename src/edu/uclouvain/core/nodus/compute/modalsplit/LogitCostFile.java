@@ -337,7 +337,8 @@ final class LogitCostFile {
     String metadata = ModalParameterTable.modelPrefix(method);
     if (key.startsWith(metadata)
         && key.substring(metadata.length()).matches(
-            "(?:cost\\.\\d+|(?:logTime|time|generalizedTimeValue)(?:\\.\\d+)?|boxCoxCost|boxCoxTime|timeDefinition)\\.\\d+")) {
+            "(?:cost\\.\\d+|(?:logTime|time|generalizedTimeValue)(?:\\.\\d+)?"
+                + "|boxCoxCost|boxCoxTime|timeDefinition)\\.\\d+")) {
       return true;
     }
     if ("MNP".equals(method)) {
