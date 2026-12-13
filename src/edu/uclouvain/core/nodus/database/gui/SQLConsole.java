@@ -50,6 +50,8 @@ import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.ImportProgress;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
+import edu.uclouvain.core.nodus.database.gui.SQLConsoleMetadata.TableNode;
+import edu.uclouvain.core.nodus.database.gui.SQLConsoleOperations.TableAction;
 import edu.uclouvain.core.nodus.swing.GUIUtils;
 import edu.uclouvain.core.nodus.swing.GridSwing;
 import edu.uclouvain.core.nodus.swing.TableSorter;
@@ -72,6 +74,8 @@ import java.awt.event.ActionListener;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
 import java.io.File;
@@ -88,6 +92,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Vector;
+import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -121,6 +126,7 @@ import javax.swing.text.StyledDocument;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.MutableTreeNode;
+import javax.swing.tree.TreePath;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.Theme;
 import org.fife.ui.rtextarea.RTextScrollPane;
@@ -672,9 +678,14 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
    * @return True on success
    */
   boolean execute(boolean batch) {
+    return execute(!batch && scriptFileName == null, getSqlCommandsText());
+  }
+
+  /** Executes editor text or a menu command with the caller's overwrite policy. */
+  private boolean execute(boolean promptForOverwrite, String sqlCommandsText) {
     labelsNeedRefresh = false;
     try {
-      return executeCommands(batch);
+      return executeCommands(promptForOverwrite, sqlCommandsText);
     } finally {
       if (labelsNeedRefresh && locationLayer != null) {
         SwingUtilities.invokeLater(
@@ -687,11 +698,10 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     }
   }
 
-  private boolean executeCommands(boolean batch) {
+  private boolean executeCommands(boolean promptForOverwrite, String sqlCommandsText) {
     setBusy(true);
 
     // Validate the complete batch before executing even its first command.
-    final String sqlCommandsText = getSqlCommandsText();
     final SQLConsoleScript.ParsedSQLCommands parsed;
     final SQLConsoleScript.Syntax syntax;
     try {
@@ -716,7 +726,7 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     if (parsed.batchFile) {
       menuResultInText_actionPerformed(null);
     }
-    final boolean confirmOverwrite = !batch && scriptFileName == null && !parsed.multipleCommands;
+    final boolean confirmOverwrite = promptForOverwrite && !parsed.multipleCommands;
     Vector<String> sqlCommands = parsed.commands;
 
     // Limit the output length of a single line query
@@ -1159,11 +1169,13 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
             .anyMatch(keyword -> SQLConsoleScript.startsWithCommand(command, keyword));
   }
 
-  /**
-   * Creates at thread in which the SQL statements are executed. Refresh the tree if needed and play
-   * a sound if the query execution time was a longer than 5 seconds.
-   */
+  /** Starts background execution of the current selection or script in the SQL editor. */
   private void executeSQLStatements() {
+    executeInBackground(() -> execute(false), true);
+  }
+
+  /** Runs a command off the EDT and refreshes the table tree after schema changes. */
+  private void executeInBackground(Callable<Boolean> command, boolean fromEditor) {
     if (executingCommands) {
       return;
     }
@@ -1176,7 +1188,14 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
         new SwingWorker<Boolean, Void>() {
           @Override
           protected Boolean doInBackground() {
-            return SQLConsole.this.execute(false);
+            try {
+              return command.call();
+            } catch (Exception failure) {
+              setBusy(false);
+              displayMessageInResult(
+                  i18n.get(SQLConsole.class, "Error", "Error"), failure.getMessage());
+              return false;
+            }
           }
 
           @Override
@@ -1184,21 +1203,23 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
             executingCommands = false;
             gridResultArea.fireTableChanged(null);
 
-            // Deselect commands
-            int end = sqlCommandsArea.getSelectionEnd();
-            sqlCommandsArea.setSelectionStart(end);
-            sqlCommandsArea.setSelectionEnd(end);
-            sqlCommandsArea.setCaretPosition(pos);
-            sqlCommandsArea.moveCaretPosition(pos);
+            if (fromEditor) {
+              // Deselect commands executed from the editor.
+              int end = sqlCommandsArea.getSelectionEnd();
+              sqlCommandsArea.setSelectionStart(end);
+              sqlCommandsArea.setSelectionEnd(end);
+              sqlCommandsArea.setCaretPosition(pos);
+              sqlCommandsArea.moveCaretPosition(pos);
+            }
 
             // Play a sound if query was long
             long stop = System.currentTimeMillis();
             long duration = (stop - start) / 1000;
-            if (duration >= 5) {
+            if (duration >= 5 && nodusMapPanel != null) {
               nodusMapPanel.getSoundPlayer().play(SoundPlayer.SOUND_DING);
             }
 
-            if (treeMustBeRefreshed) {
+            if (treeMustBeRefreshed && window != null && window.isDisplayable()) {
               refreshTree();
             }
           }
@@ -1426,6 +1447,18 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     rootNode = new DefaultMutableTreeNode("Connection");
     treeModel = new DefaultTreeModel(rootNode);
     tree = new JTree(treeModel);
+    tree.addMouseListener(
+        new MouseAdapter() {
+          @Override
+          public void mousePressed(MouseEvent event) {
+            showTableMenu(event);
+          }
+
+          @Override
+          public void mouseReleased(MouseEvent event) {
+            showTableMenu(event);
+          }
+        });
     treeScrollPane = new JScrollPane(tree);
 
     treeScrollPane.setPreferredSize(new Dimension(120, 400));
@@ -1438,6 +1471,132 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
     ewSplitPane.setContinuousLayout(true);
 
     contentPane.add(ewSplitPane, BorderLayout.CENTER);
+  }
+
+  /** Uses the row under the pointer, even when a different row was selected. */
+  private void showTableMenu(MouseEvent event) {
+    if (!event.isPopupTrigger()) {
+      return;
+    }
+    TreePath path = tree.getPathForLocation(event.getX(), event.getY());
+    if (path == null || !(path.getLastPathComponent() instanceof TableNode)) {
+      return;
+    }
+    tree.setSelectionPath(path);
+    JPopupMenu menu = createTableMenu((TableNode) path.getLastPathComponent());
+    if (menu != null) {
+      menu.show(tree, event.getX(), event.getY());
+    }
+  }
+
+  /** Offers exports for all table rows and protects layer tables from rename and drop. */
+  private JPopupMenu createTableMenu(TableNode table) {
+    if (!isCurrentTable(table)) {
+      return null;
+    }
+    JPopupMenu menu = new JPopupMenu();
+    menu.add(createTableExportMenu(table));
+    JMenuItem copy = new JMenuItem(i18n.get(SQLConsole.class, "Copy_table", "Copy table…"));
+    copy.addActionListener(event -> promptTableName(table, TableAction.COPY, copy.getText()));
+    menu.add(copy);
+    if (!operations.isLayerTable(table.name())) {
+      JMenuItem rename = new JMenuItem(i18n.get(SQLConsole.class, "Rename_table", "Rename table…"));
+      rename.addActionListener(
+          event -> promptTableName(table, TableAction.RENAME, rename.getText()));
+      menu.add(rename);
+      JMenuItem drop = new JMenuItem(i18n.get(SQLConsole.class, "Drop_table", "Drop table…"));
+      drop.addActionListener(event -> promptDropTable(table, drop.getText()));
+      menu.add(drop);
+    }
+    return menu;
+  }
+
+  /** Lists the formats supported by the console's export commands. */
+  private JMenu createTableExportMenu(TableNode table) {
+    JMenu menu = new JMenu(i18n.get(SQLConsole.class, "Export_table", "Export"));
+    addExportItem(menu, table, EXPORTDBF, "DBF");
+    addExportItem(menu, table, EXPORTCSV, i18n.get(SQLConsole.class, "Export_csv", "CSV"));
+    addExportItem(
+        menu,
+        table,
+        EXPORTCSVH,
+        i18n.get(SQLConsole.class, "Export_csv_headers", "CSV with column names"));
+    addExportItem(menu, table, EXPORTXLS, "Excel (.xls)");
+    addExportItem(menu, table, EXPORTXLSX, "Excel (.xlsx)");
+    addExportItem(menu, table, EXPORTODS, "OpenDocument (.ods)");
+    addExportItem(menu, table, EXPORTPARQUET, "Parquet");
+    return menu;
+  }
+
+  /** Connects a format choice to the export command for the selected table. */
+  private void addExportItem(JMenu menu, TableNode table, String operation, String label) {
+    JMenuItem item = new JMenuItem(label);
+    item.addActionListener(
+        event -> {
+          if (isCurrentTable(table)) {
+            executeInBackground(
+                () -> execute(
+                    true, operations.tableExportCommand(jdbcConnection, table, operation)),
+                false);
+          }
+        });
+    menu.add(item);
+  }
+
+  /** Runs a table action without replacing or executing the text in the editor. */
+  private void executeTableAction(TableNode table, TableAction action, String newName) {
+    executeInBackground(
+        () -> {
+          String command = operations.tableActionSql(jdbcConnection, table, action, newName);
+          return command == null || execute(true, command);
+        },
+        false);
+  }
+
+  private boolean isCurrentTable(TableNode table) {
+    return !executingCommands && table.getParent() == rootNode;
+  }
+
+  private void promptTableName(TableNode table, TableAction action, String title) {
+    boolean copy = action == TableAction.COPY;
+    String message =
+        copy
+            ? i18n.get(SQLConsole.class, "Copy_table_name", "Enter a name for the copy of {0}.")
+            : i18n.get(SQLConsole.class, "New_table_name", "Enter a new name for {0}.");
+    String prompt = MessageFormat.format(message, table.qualifiedLabel());
+    String suggested = copy ? table.name() + "_copy" : table.name();
+    Object name =
+        JOptionPane.showInputDialog(
+            window, prompt, title, JOptionPane.QUESTION_MESSAGE, null, null, suggested);
+    if (name != null && isCurrentTable(table)) {
+      executeTableAction(table, action, name.toString().strip());
+    }
+  }
+
+  private void promptDropTable(TableNode table, String title) {
+    String prompt =
+        MessageFormat.format(
+            i18n.get(
+                SQLConsole.class,
+                "Confirm_drop_table",
+                "Drop table {0}? Its data will be permanently deleted."),
+            table.qualifiedLabel());
+    Object[] options = {
+      i18n.get(SQLConsole.class, "Drop", "Drop"), i18n.get(SQLConsole.class, "Cancel", "Cancel")
+    };
+    int choice =
+        JOptionPane.showOptionDialog(
+            window,
+            prompt,
+            title,
+            JOptionPane.YES_NO_OPTION,
+            JOptionPane.WARNING_MESSAGE,
+            null,
+            options,
+            options[1]);
+    if (choice == JOptionPane.YES_OPTION && isCurrentTable(table)) {
+      executeTableAction(table, TableAction.DROP, null);
+    }
   }
 
   /** Creates the GUI. */
@@ -1891,6 +2050,9 @@ public class SQLConsole implements ActionListener, WindowListener, KeyListener {
 
   /** Clear all existing nodes from the tree model and rebuild from scratch. */
   private void refreshTree() {
+    if (executingCommands) {
+      return;
+    }
 
     final Cursor oldC = treeScrollPane.getCursor();
     rootNode.removeAllChildren();

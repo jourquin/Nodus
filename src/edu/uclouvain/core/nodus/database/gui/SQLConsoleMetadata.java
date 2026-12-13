@@ -29,7 +29,8 @@ import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.MessageFormat;
-import java.util.Vector;
+import java.util.ArrayList;
+import java.util.List;
 import javax.swing.tree.DefaultMutableTreeNode;
 
 /** Builds a detached database metadata tree without touching the visible Swing model. */
@@ -39,6 +40,34 @@ final class SQLConsoleMetadata {
 
   private SQLConsoleMetadata() {}
 
+  /** A base table and its exact namespace as reported by the JDBC driver. */
+  static final class TableNode extends DefaultMutableTreeNode {
+    private static final long serialVersionUID = 1L;
+    /** Catalog containing the table, when reported by the driver. */
+    final String catalog;
+    /** Schema containing the table, when reported by the driver. */
+    final String schema;
+
+    TableNode(String name, String catalog, String schema) {
+      super(name);
+      this.catalog = catalog;
+      this.schema = schema;
+    }
+
+    String name() {
+      return (String) getUserObject();
+    }
+
+    String namespace() {
+      return schema != null ? schema : catalog;
+    }
+
+    String qualifiedLabel() {
+      String namespace = namespace();
+      return namespace == null ? name() : namespace + "." + name();
+    }
+  }
+
   static DefaultMutableTreeNode build(Connection jdbcConnection, DatabaseMetaData metaData) {
     DefaultMutableTreeNode rebuiltRoot = new DefaultMutableTreeNode("");
 
@@ -47,41 +76,26 @@ final class SQLConsoleMetadata {
       // Start by naming the root node from its URL:
       rebuiltRoot.setUserObject(metaData.getURL());
 
-      String schema = null;
-
-      // For H2 (version 2), specify that only the "PUBLIC" schema must be displayed
-      if (JDBCUtils.getDbEngine() == JDBCUtils.DB_H2) {
-        schema = "PUBLIC";
-      }
-
-      String catalog = null;
-      if (JDBCUtils.getDbEngine() == JDBCUtils.DB_MYSQL) {
-        catalog = "";
-      }
-
-      Vector<String> tables = new Vector<>();
-      Vector<String> remarks = new Vector<>();
-
+      List<TableNode> tables = new ArrayList<>();
       try (ResultSet result = JDBCUtils.getTables()) {
-        String s;
         while (result.next()) {
-          s = result.getString(3);
-          if (s.indexOf("$") == -1) {
-            tables.addElement(s);
-            remarks.addElement(result.getString(5));
+          String name = result.getString("TABLE_NAME");
+          if (name.indexOf('$') >= 0) {
+            continue;
+          }
+          TableNode table =
+              new TableNode(name, result.getString("TABLE_CAT"), result.getString("TABLE_SCHEM"));
+          tables.add(table);
+          rebuiltRoot.add(table);
+          String remark = result.getString("REMARKS");
+          if (remark != null && !remark.isBlank()) {
+            makeDetachedNode(remark, table);
           }
         }
       }
 
-      for (int i = 0; i < tables.size(); i++) {
-        String name = tables.elementAt(i);
-        DefaultMutableTreeNode tableNode = makeDetachedNode(name, rebuiltRoot);
-        String remark = remarks.elementAt(i);
-
-        if (remark != null && !remark.trim().equals("")) {
-          makeDetachedNode(remark, tableNode);
-        }
-
+      for (TableNode tableNode : tables) {
+        String name = tableNode.name();
         try (ResultSet col = JDBCUtils.getExistingColumns(jdbcConnection, name)) {
           while (col.next()) {
             String c = col.getString(4);
@@ -106,7 +120,8 @@ final class SQLConsoleMetadata {
 
         // The tree shows index definitions. Exact cardinality and page counts can scan large
         // indexes and are unused here.
-        try (ResultSet ind = metaData.getIndexInfo(catalog, schema, name, false, true)) {
+        try (ResultSet ind =
+            metaData.getIndexInfo(tableNode.catalog, tableNode.schema, name, false, true)) {
           String oldiname = null;
           DefaultMutableTreeNode indexNode = null;
 

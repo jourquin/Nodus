@@ -25,11 +25,16 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.DatabaseFixture;
 import edu.uclouvain.core.nodus.database.ImportProgress;
+import edu.uclouvain.core.nodus.database.gui.SQLConsoleMetadata.TableNode;
+import edu.uclouvain.core.nodus.database.gui.SQLConsoleOperations.TableAction;
 import edu.uclouvain.core.nodus.swing.GridSwing;
 import edu.uclouvain.core.nodus.swing.TableSorter;
 import java.awt.BorderLayout;
@@ -39,6 +44,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -49,10 +55,15 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JTable;
@@ -413,6 +424,207 @@ class SQLConsoleComponentsTest {
       assertTrue(indexColumns.contains("ID"));
       assertTrue(indexColumns.contains("LABEL"));
     }
+  }
+
+  @Test
+  void tableMenuCanCopyLayerTablesAndOnlyRenamesOrDropsNonLayerTables() throws Exception {
+    for (boolean hsql : new boolean[] {false, true}) {
+      try (DatabaseFixture database = new DatabaseFixture(directory, hsql)) {
+        database.execute("CREATE TABLE network_layer (ID INT)");
+        database.execute("INSERT INTO network_layer VALUES (81)");
+        database.execute("CREATE TABLE \"Ordinary-Matrix\" (ID INT PRIMARY KEY)");
+        database.execute("INSERT INTO \"Ordinary-Matrix\" VALUES (42)");
+        database.execute("CREATE VIEW matrix_view AS SELECT ID FROM \"Ordinary-Matrix\"");
+        DefaultMutableTreeNode root =
+            SQLConsoleMetadata.build(database.connection, database.connection.getMetaData());
+        assertTrue(
+            Collections.list(root.children()).stream()
+                .filter(TableNode.class::isInstance)
+                .noneMatch(node -> "MATRIX_VIEW".equals(node.toString())));
+        database.execute("DROP VIEW matrix_view");
+
+        NodusEsriLayer layer =
+            new NodusEsriLayer() {
+              private static final long serialVersionUID = 1L;
+
+              @Override
+              public String getTableName() {
+                return "network_layer";
+              }
+            };
+        layer.setName("Ordinary-Matrix");
+        NodusProject project =
+            new NodusProject(null) {
+              @Override
+              public NodusEsriLayer[] getLinkLayers() {
+                return new NodusEsriLayer[] {layer};
+              }
+
+              @Override
+              public Connection getMainJDBCConnection() {
+                return database.connection;
+              }
+
+              @Override
+              public String getLocalProperty(String key) {
+                return database.project.getLocalProperty(key);
+              }
+            };
+        SQLConsole console = new SQLConsole(project, false);
+        field(console, "rootNode", root, true);
+        TableNode matrix = tableNode(root, "Ordinary-Matrix", "PUBLIC");
+        JPopupMenu menu =
+            assertInstanceOf(
+                JPopupMenu.class,
+                invoke(console, "createTableMenu", new Class<?>[] {TableNode.class}, matrix));
+        assertEquals(4, menu.getComponentCount());
+        assertEquals(7, assertInstanceOf(JMenu.class, menu.getComponent(0)).getItemCount());
+        TableNode layerTable = tableNode(root, "NETWORK_LAYER", "PUBLIC");
+        JPopupMenu layerMenu =
+            assertInstanceOf(
+                JPopupMenu.class,
+                invoke(console, "createTableMenu", new Class<?>[] {TableNode.class}, layerTable));
+        assertEquals(2, layerMenu.getComponentCount());
+        assertEquals(7, assertInstanceOf(JMenu.class, layerMenu.getComponent(0)).getItemCount());
+        assertEquals(
+            ((JMenuItem) menu.getComponent(1)).getText(),
+            ((JMenuItem) layerMenu.getComponent(1)).getText());
+
+        SQLConsoleOperations operations = new SQLConsoleOperations(console, project, false);
+        assertThrows(
+            SQLException.class,
+            () ->
+                operations.tableActionSql(database.connection, layerTable, TableAction.DROP, null));
+        assertThrows(
+            SQLException.class,
+            () ->
+                operations.tableActionSql(
+                    database.connection, matrix, TableAction.RENAME, "NETWORK_layer"));
+
+        var editor = (RSyntaxTextArea) field(console, "sqlCommandsArea", null, false);
+        editor.setText("SELECT ID FROM network_layer");
+        String copy =
+            operations.tableActionSql(
+                database.connection, layerTable, TableAction.COPY, "layer_copy");
+        String rename =
+            operations.tableActionSql(
+                database.connection, matrix, TableAction.RENAME, "renamed_matrix");
+        assertEquals(
+            Boolean.TRUE,
+            invoke(console, "execute", new Class<?>[] {boolean.class, String.class}, false, copy));
+        assertEquals(
+            Boolean.TRUE,
+            invoke(
+                console, "execute", new Class<?>[] {boolean.class, String.class}, false, rename));
+        assertEquals("SELECT ID FROM network_layer", editor.getText());
+        assertThrows(SQLException.class, () -> database.execute(copy));
+        try (Statement query = database.connection.createStatement();
+            ResultSet copyRows = query.executeQuery("SELECT ID FROM layer_copy")) {
+          assertTrue(copyRows.next());
+          assertEquals(81, copyRows.getInt(1));
+        }
+        try (Statement query = database.connection.createStatement();
+            ResultSet rows = query.executeQuery("SELECT ID FROM renamed_matrix")) {
+          assertTrue(rows.next());
+          assertEquals(42, rows.getInt(1));
+        }
+        DefaultMutableTreeNode refreshed =
+            SQLConsoleMetadata.build(database.connection, database.connection.getMetaData());
+        TableNode renamed = tableNode(refreshed, "RENAMED_MATRIX", "PUBLIC");
+        assertTrue(
+            console.runBatch(new String[] {
+              operations.tableActionSql(database.connection, renamed, TableAction.DROP, null)
+            }));
+        assertThrows(SQLException.class, () -> database.execute("SELECT ID FROM renamed_matrix"));
+        database.execute("SELECT ID FROM network_layer");
+        matrix.removeFromParent();
+        assertNull(invoke(console, "createTableMenu", new Class<?>[] {TableNode.class}, matrix));
+        console.windowClosing(null);
+      }
+    }
+  }
+
+  @Test
+  void exportMenuUsesTheSelectedTableAndConfirmsReplacementEvenWithAScriptOpen() throws Exception {
+    try (DatabaseFixture database = new DatabaseFixture(directory)) {
+      database.execute("CREATE TABLE \"flow; details\" (ID INT)");
+      database.execute("INSERT INTO \"flow; details\" VALUES (42)");
+      Path output = directory.resolve("flow; details.csv");
+      Files.writeString(output, "Existing export");
+      DefaultMutableTreeNode root =
+          SQLConsoleMetadata.build(database.connection, database.connection.getMetaData());
+      CountDownLatch finished = new CountDownLatch(1);
+      AtomicInteger prompts = new AtomicInteger();
+      SQLConsole console =
+          new SQLConsole(database.project, false) {
+            @Override
+            protected int showOverwriteDialog(String message) {
+              prompts.incrementAndGet();
+              return JOptionPane.YES_OPTION;
+            }
+
+            @Override
+            void displayMessageInResult(String head, String message) {
+              super.displayMessageInResult(head, message);
+              finished.countDown();
+            }
+          };
+      try {
+        field(console, "rootNode", root, true);
+        field(console, "scriptFileName", "queries.sql", true);
+        console.getSqlCommandArea().setText("SELECT 99");
+        TableNode source = tableNode(root, "flow; details", "PUBLIC");
+        JPopupMenu menu =
+            assertInstanceOf(
+                JPopupMenu.class,
+                invoke(console, "createTableMenu", new Class<?>[] {TableNode.class}, source));
+        JMenuItem csvWithHeaders = assertInstanceOf(JMenu.class, menu.getComponent(0)).getItem(2);
+        SwingUtilities.invokeAndWait(() -> csvWithHeaders.doClick(0));
+        assertTrue(finished.await(5, TimeUnit.SECONDS), "Export did not finish");
+        assertEquals(1, prompts.get());
+        assertEquals(List.of("ID", "42"), Files.readAllLines(output));
+        assertEquals("SELECT 99", console.getSqlCommandArea().getText());
+      } finally {
+        console.windowClosing(null);
+      }
+    }
+  }
+
+  @Test
+  void tableMenuUsesTheSelectedSchemaWhenNamesRepeat() throws Exception {
+    try (DatabaseFixture database = new DatabaseFixture(directory, true)) {
+      database.execute("CREATE SCHEMA other");
+      database.execute("CREATE TABLE matrix (ID INT)");
+      database.execute("CREATE TABLE other.matrix (ID INT)");
+      DefaultMutableTreeNode root =
+          SQLConsoleMetadata.build(database.connection, database.connection.getMetaData());
+      TableNode matrix = tableNode(root, "MATRIX", "OTHER");
+      assertEquals("OTHER.MATRIX", matrix.qualifiedLabel());
+      SQLConsole console = new SQLConsole(database.project, false);
+      SQLConsoleOperations operations = new SQLConsoleOperations(console, database.project, false);
+      assertThrows(
+          SQLException.class,
+          () -> operations.tableExportCommand(database.connection, matrix, "EXPORTCSV"));
+      assertTrue(
+          console.runBatch(new String[] {
+            operations.tableActionSql(database.connection, matrix, TableAction.COPY, "copied"),
+            operations.tableActionSql(database.connection, matrix, TableAction.RENAME, "renamed")
+          }));
+      database.execute("SELECT ID FROM matrix");
+      database.execute("SELECT ID FROM other.renamed");
+      database.execute("SELECT ID FROM other.copied");
+      assertThrows(SQLException.class, () -> database.execute("SELECT ID FROM other.matrix"));
+      console.windowClosing(null);
+    }
+  }
+
+  private static TableNode tableNode(DefaultMutableTreeNode root, String name, String schema) {
+    return Collections.list(root.children()).stream()
+        .filter(TableNode.class::isInstance)
+        .map(TableNode.class::cast)
+        .filter(table -> name.equals(table.name()) && schema.equals(table.schema))
+        .findFirst()
+        .orElseThrow();
   }
 
   @Test

@@ -34,9 +34,11 @@ import edu.uclouvain.core.nodus.database.csv.ExportCSV;
 import edu.uclouvain.core.nodus.database.csv.ImportCSV;
 import edu.uclouvain.core.nodus.database.dbf.ExportDBF;
 import edu.uclouvain.core.nodus.database.dbf.ImportDBF;
+import edu.uclouvain.core.nodus.database.gui.SQLConsoleMetadata.TableNode;
 import edu.uclouvain.core.nodus.database.xls.ExportXLS;
 import edu.uclouvain.core.nodus.database.xls.ImportXLS;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.text.MessageFormat;
@@ -45,6 +47,12 @@ import java.util.regex.Pattern;
 
 /** Nodus data commands, overwrite checks, and safeguards for layer tables. */
 final class SQLConsoleOperations {
+  enum TableAction {
+    COPY,
+    RENAME,
+    DROP
+  }
+
   static final String CLEARSCENARIO = "CLEARSCENARIO";
 
   static final String EXPORTPARQUET = "EXPORTPARQUET";
@@ -106,6 +114,97 @@ final class SQLConsoleOperations {
       // The original SQL error is still available when metadata cannot supply a suggestion.
       return null;
     }
+  }
+
+  /** Checks the actual shapefile basename used as a table name by each node or link layer. */
+  boolean isLayerTable(String name) {
+    for (NodusEsriLayer[] layers :
+        new NodusEsriLayer[][] {nodusProject.getNodeLayers(), nodusProject.getLinkLayers()}) {
+      if (layers == null) {
+        continue;
+      }
+      for (NodusEsriLayer layer : layers) {
+        if (layer != null && name.equalsIgnoreCase(layer.getTableName())) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Builds a command using the exact source name and the project's naming convention. */
+  String tableActionSql(Connection connection, TableNode table, TableAction action, String newName)
+      throws SQLException {
+    String target = JDBCUtils.getCompliantIdentifier(newName);
+    if ((action != TableAction.COPY && isLayerTable(table.name()))
+        || (target != null && isLayerTable(target))) {
+      throw new SQLException(
+          i18n.get(
+              SQLConsole.class,
+              "Layer_table_change_forbidden",
+              "A layer table name must match its shapefile."));
+    }
+    String namespace = table.namespace();
+    String qualifier =
+        namespace == null ? "" : JDBCUtils.quoteIdentifier(connection, namespace) + ".";
+    String source = qualifier + JDBCUtils.quoteIdentifier(connection, table.name());
+    if (action == TableAction.DROP) {
+      return "DROP TABLE " + source;
+    }
+    int engine = JDBCUtils.getDbEngine();
+    validateTableName(connection, target, engine);
+    if (action == TableAction.RENAME && target.equals(table.name())) {
+      return null;
+    }
+    String destination = JDBCUtils.quoteIdentifier(connection, target);
+    if (action == TableAction.COPY) {
+      String select = "SELECT * FROM " + source;
+      return "CREATE TABLE " + qualifier + destination + " AS "
+          + (engine == JDBCUtils.DB_HSQLDB ? "(" + select + ") WITH DATA" : select);
+    }
+    // MySQL-family renames can move a table across catalogs unless both names are qualified.
+    return "ALTER TABLE " + source + " RENAME TO "
+        + (engine == JDBCUtils.DB_MYSQL ? qualifier : "") + destination;
+  }
+
+  private static void validateTableName(Connection connection, String name, int engine)
+      throws SQLException {
+    if (name != null && !name.isBlank() && name.indexOf(0) < 0) {
+      int maximum = connection.getMetaData().getMaxTableNameLength();
+      // PostgreSQL silently truncates names at its byte limit, including quoted names.
+      int length =
+          engine == JDBCUtils.DB_POSTGRESQL
+              ? name.getBytes(StandardCharsets.UTF_8).length
+              : name.length();
+      if (maximum <= 0 || length <= maximum) {
+        return;
+      }
+    }
+    throw new SQLException(
+        i18n.get(SQLConsole.class, "Invalid_new_table_name", "Enter a valid table name."));
+  }
+
+  /** Builds an export command after checking that its basename identifies the selected table. */
+  String tableExportCommand(Connection connection, TableNode table, String operation)
+      throws SQLException {
+    // Export commands use one unqualified name for both the source table and the output basename.
+    if ((table.catalog != null && !table.catalog.equals(connection.getCatalog()))
+        || (table.schema != null && !table.schema.equals(connection.getSchema()))) {
+      throw new SQLException(
+          i18n.get(
+              SQLConsole.class,
+              "Export_active_schema",
+              "Select the table's database and schema before exporting it."));
+    }
+    String name = table.name();
+    if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) {
+      throw new SQLException(
+          i18n.get(
+              SQLConsole.class,
+              "Export_invalid_basename",
+              "The table name cannot be used as an export filename."));
+    }
+    return operation + " \"" + name.replace("\"", "\"\"") + "\"";
   }
 
   /**
