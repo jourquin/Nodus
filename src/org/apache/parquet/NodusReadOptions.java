@@ -29,7 +29,7 @@ import org.apache.parquet.filter2.compat.FilterCompat;
 import org.apache.parquet.format.converter.ParquetMetadataConverter;
 
 /**
- * Local read options for the pinned Parquet 1.16.0 library, without Hadoop's input-format builder.
+ * Local read options for the pinned Parquet 1.18.2 library, without Hadoop's input-format builder.
  *
  * <p>This bridge lives in Parquet's package to call its package-private constructor. The public
  * builder loads ParquetInputFormat (and Hadoop MapReduce) even with plain configuration. Keeping

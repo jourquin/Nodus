@@ -13,7 +13,7 @@
 		<appsubpath>Nodus9</appsubpath>
 		<uninstaller write="false" />
 		<writeinstallationinformation>false</writeinstallationinformation>
-		<javaversion>11</javaversion>
+		<javaversion>17</javaversion>
 	</info>
 
 	<!-- The gui preferences -->

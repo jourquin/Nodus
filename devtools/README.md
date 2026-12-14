@@ -2,7 +2,7 @@
 
 This directory contains the formatter, lexer generator, Checkstyle configuration,
 Ant XML schema, installer libraries and test annotations used by the project.
-Run the Ant commands below from the repository root, using a JDK 11 or later and a full Apache Ant 1.10.6+
+Run the Ant commands below from the repository root, using a JDK 17 or later and a full Apache Ant 1.10.6+
 installation. The [test guide](../test/README.md) covers Ant and Eclipse setup.
 
 ## Build and test targets
@@ -63,7 +63,7 @@ The ordinary build uses the existing Java scanner and does not regenerate it.
 
 ## Installer libraries
 
-[IzPack/](IzPack/) contains **IzPack 5.2.4** and its bundled dependencies. The
+[IzPack/](IzPack/) contains **IzPack 5.2.7** and its bundled dependencies. The
 `Installer` target uses these libraries with
 [installer.xml](../installer/installer.xml). The
 [local XML schemas](IzPack/schema/README.md) support offline validation of the

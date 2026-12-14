@@ -4,7 +4,7 @@
 export CLASSPATH=../../nodus9.jar:../../lib/*:../../lib/groovy/*:../../lib/groovy/extras-jaxb/*
 
 # Compile the source code of the plugin
-javac --release 11 MLogit.java
+javac --release 17 MLogit.java
 
 # Create the JAR file
 jar cf MLogit.jar MLogit.class

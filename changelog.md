@@ -635,4 +635,7 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Record estimation settings above `@paramTable` in the output cost file
 - Estimate Logit, Probit and Proportional models jointly across commodity groups
 - Organize the modal-choice estimation dialog into Data and routing and Model specification tabs
+- Update the database drivers, Parquet, spreadsheet and logging dependencies, charts, Py4J,
+  SQL editor, and installer tooling. Retain Guava 19 for JUNG.
+- Require Java 17 or later and upgrade to Groovy 6.0.1 and Apache POI 6.0.1.
 

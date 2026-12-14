@@ -1,6 +1,6 @@
 # Parquet build and test dependencies
 
-Hadoop client API/runtime 3.4.2 are retained here, outside `lib/`, so they are
+Hadoop client API/runtime 3.4.3 are retained here, outside `lib/`, so they are
 excluded from the installer and normal runtime classpath. The API is needed by
 `javac` to resolve overloads in Apache Parquet's public API. The client runtime is
 needed by the standard Apache Parquet reader used in tests.
@@ -13,7 +13,7 @@ Apache reader as an independent check of Nodus exports.
 Nodus exports use `PlainParquetConfiguration` and a JDK GZIP codec, without loading
 Hadoop or parquet-floor at runtime. Imports use `LocalInputFile`, Parquet's row-group
 reader, and local GZIP/Snappy/uncompressed decoders. `NodusReadOptions` is a small
-bridge in `org.apache.parquet`: Parquet 1.16.0's public options builder unconditionally
+bridge in `org.apache.parquet`: Parquet 1.18.2's public options builder unconditionally
 loads its Hadoop input-format class, so the bridge calls the package-private
 constructor directly. Keep the dependency pinned and compile/run the isolation
 test when upgrading; constructor incompatibilities fail at compilation. The regression test launches a separate JVM

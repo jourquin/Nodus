@@ -2,7 +2,7 @@
 
 ## Running with Ant
 
-Use the dedicated `build-tests.xml` from the repository root, with JDK 11 or later
+Use the dedicated `build-tests.xml` from the repository root, with JDK 17 or later
 and a full Apache Ant 1.10.6+ installation (including `ant-junitlauncher.jar` in
 Ant's `lib` directory):
 
@@ -16,7 +16,7 @@ Platform libraries to avoid mixing incompatible versions.
 
 The default target is `Test`; `ant -f build-tests.xml Test` is equivalent. It clears
 the previous test classes and reports, copies application resources through `init`,
-and compiles the application and tests with `--release 11`. It then runs JUnit
+and compiles the application and tests with `--release 17`. It then runs JUnit
 Jupiter in a separate JVM with `java.awt.headless=true` and UTF-8 file encoding.
 The complete forked suite has a five-minute timeout, configurable in milliseconds
 with `-Dtest.timeout=300000`.
@@ -80,14 +80,11 @@ The default target of `build.xml` is `build`: it compiles application and test s
 but does not execute tests. Select its `Test` target explicitly, or use
 `build-tests.xml` with its default `Test` target.
 
-Eclipse's Ant launcher can require a newer Java runtime than Nodus itself. If an Ant
-launch exits with no console output, open **Run As > Ant Build... > JRE** and select
-a compatible installed JDK under **Separate JRE**. The Eclipse launcher used here
-requires Java 17 or later; GraalVM 25 has been verified. Launching it with Java 11
-causes a startup failure and an `Accept timed out` entry in Eclipse's Error Log.
-The project compiler setting and the Ant launch runtime are separate settings.
-The application and tests still compile for Java 11, while the forked tests use
-Ant's runtime. Standalone `ant -f build-tests.xml` can still run under JDK 11.
+If an Eclipse Ant launch exits with no console output, open
+**Run As > Ant Build... > JRE** and select an installed JDK 17 or later under
+**Separate JRE**. An incompatible JDK can cause an `Accept timed out` entry in
+Eclipse's Error Log. The project compiler targets Java 17, and forked tests
+run on the JDK that starts Ant.
 
 Eclipse also recognizes `test/` as a test source folder with a separate output
 directory. To use Eclipse's test results view, select the folder or a test class
@@ -98,7 +95,7 @@ so completion dialogs do not appear even without `-Djava.awt.headless=true`.
 ## Build-file arrangement
 
 `build-tests.xml` imports the application build for its classpath and resource-copying
-`init` target. It compiles with `release="11"` independently of Eclipse's generated
+`init` target. It compiles with `release="17"` independently of Eclipse's generated
 `build-project` target. `build-user.xml` contains forwarding targets, preserving `ant Test` and
 `ant CleanTests` even after Eclipse regenerates `build.xml`. The forwarding targets
 also work when launched directly from `build-user.xml`, which has no default target.
@@ -124,8 +121,8 @@ The JUnit execution and reports still use the dedicated `build-tests.xml` approa
 ## Continuous integration on GitHub
 
 [The Tests workflow](https://github.com/jourquin/Nodus/blob/master/.github/workflows/tests.yml) runs the complete suite on
-pushes and pull requests, with separate jobs for Temurin JDK 11, 25 and 27 on Ubuntu.
-All jobs compile for Java 11 and execute the tests on their selected runtime.
+pushes and pull requests, with separate jobs for Temurin JDK 17, 25 and 27 on Ubuntu.
+All jobs compile for Java 17 and execute the tests on their selected runtime.
 The workflow downloads the full Apache Ant 1.10.18 distribution from Apache's CDN,
 falls back to the release archive, verifies its pinned SHA-512 checksum, and checks
 that `ant-junitlauncher.jar` is present. Failed or corrupt downloads are discarded.
@@ -142,14 +139,14 @@ No custom secrets or database setup are required.
 
 Open the repository's **Actions** tab and select **Tests** to inspect runs.
 Compilation errors or failing tests make the corresponding check fail. The run's
-**Artifacts** section contains `test-reports-java-11`, `test-reports-java-25` and
+**Artifacts** section contains `test-reports-java-17`, `test-reports-java-25` and
 `test-reports-java-27`,
 with the text and JUnit XML reports retained for 14 days. Reports are uploaded
 even after test failures; a failure before test execution may leave no reports.
 After the workflow is on the default branch, **Actions > Tests > Run workflow**
 also allows a manual run.
 
-For CI to prevent merging a failing pull request, add **Tests (Java 11)**,
+For CI to prevent merging a failing pull request, add **Tests (Java 17)**,
 **Tests (Java 25)** and **Tests (Java 27)** as required status checks in the default
 branch's ruleset or branch protection rule after the first run. Running CI alone does not require
 those checks to pass before merging.

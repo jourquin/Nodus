@@ -51,7 +51,7 @@ the [demo project](https://github.com/jourquin/Nodus/tree/master/demo).
 ## Installation and use
 
 Download the [Nodus installer](https://github.com/jourquin/Nodus/releases).
-Nodus requires Java 11 or later (a full JRE or JDK, not a headless installation).
+Nodus requires **Java 17 or later** (a full JRE or JDK with desktop support).
 Depending on your system, double-click `Nodus9-install.jar` or run it from a terminal:
 
 ```sh
@@ -89,7 +89,7 @@ see [memory allocation in the advanced guide](ADVANCED.md#memory-allocation-and-
 
 ## Building from source
 
-You need a Java Development Kit (JDK) version 11 or later and a full
+You need a Java Development Kit (JDK) version 17 or later and a full
 [Apache Ant](https://ant.apache.org/) 1.10.6+ installation, including
 `ant-junitlauncher.jar` in Ant's `lib` directory. Set `JAVA_HOME` to your JDK
 and make sure `ant` is on your system's `PATH`.

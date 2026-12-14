@@ -22,38 +22,42 @@ projects. This index does not replace those texts.
 
 | Component / JAR family | Bundled version | License |
 | --- | --- | --- |
-| [Apache Commons][commons] `commons-codec-*` | 1.18.0 | Apache-2.0 |
-| Apache Commons `commons-collections4-*` | 4.5.0-M2 | Apache-2.0 |
-| Apache Commons `commons-compress-*` | 1.26.2 | Apache-2.0 |
-| Apache Commons `commons-csv-*` | 1.14.0 | Apache-2.0 |
-| Apache Commons `commons-io-*` | 2.19.0 | Apache-2.0 |
-| [Apache HttpComponents][http] `httpclient5-*` | 5.4.1 | Apache-2.0 |
-| Apache HttpComponents `httpcore5-*`, `httpcore5-h2-*` | 5.3.1 | Apache-2.0 |
+| [Apache Commons][commons] `commons-codec-*` | 1.23.0 | Apache-2.0 |
+| Apache Commons `commons-collections4-*` | 4.6.0 | Apache-2.0 |
+| Apache Commons `commons-compress-*` | 1.28.0 | Apache-2.0 |
+| Apache Commons `commons-csv-*` | 1.14.1 | Apache-2.0 |
+| Apache Commons `commons-io-*` | 2.22.0 | Apache-2.0 |
+| Apache Commons `commons-lang3-*` | 3.22.0 | Apache-2.0 |
+| Apache Commons `commons-math3-*` | 3.6.1 | Apache-2.0 |
+| [CurvesAPI](https://github.com/virtuald/curvesapi) `curvesapi-*` | 1.08 | [BSD-3-Clause](BSD-CurvesAPI.license) |
+| [SparseBitSet](https://github.com/brettwooldridge/SparseBitSet) `SparseBitSet-*` | 1.3 | Apache-2.0 |
+| [Apache HttpComponents][http] `httpclient5-*` | 5.6.5 | Apache-2.0 |
+| Apache HttpComponents `httpcore5-*`, `httpcore5-h2-*` | 5.4.4 | Apache-2.0 |
 | [Guava][guava] `guava-*` | 19.0 | Apache-2.0 |
 | [J4R][j4r] `j4r-*` | 1.1.1 | LGPL-3.0 |
 | [JavaDBF4Nodus][javadbf] `javadbf4nodus-*` | 1.12.4 | LGPL-3.0 |
 | [JCheckList][jchecklist] `JCheckList.jar` | Unversioned filename | Apache-2.0 |
-| [JFreeChart][jfreechart] `jfreechart-*` | 1.5.3 | LGPL-2.1-or-later |
+| [JFreeChart][jfreechart] `jfreechart-*` | 1.5.6 | LGPL-2.1-or-later |
 | [json-simple][json-simple] `json-simple-*` | 1.1.1 | Apache-2.0 |
 | [JResourcesMonitor][monitor] `JResourcesMonitor.jar` | Unversioned filename | Apache-2.0 |
 | [JUNG][jung] `jung-*` | 2.1.1 | BSD-3-Clause |
-| [Apache Log4j][log4j] `log4j-api-*` | 2.17.2 | Apache-2.0 |
-| Apache Log4j `log4j-to-slf4j-*` | 2.18.0 | Apache-2.0 |
+| [Apache Log4j][log4j] `log4j-api-*` | 2.25.6 | Apache-2.0 |
+| Apache Log4j `log4j-to-slf4j-*` | 2.25.6 | Apache-2.0 |
 | [OpenMap][openmap] `openmap-*` | 6.0 | OpenMap Software License Agreement |
 | [parsii][parsii] `parsii-*` | 5.0.1 | MIT |
-| [Apache POI][poi] `poi-*`, `poi-ooxml-*`, `poi-ooxml-full-*` | 5.5.1 | Apache-2.0 |
-| [Py4J][py4j] `py4j*.jar` | 0.10.9.2 | BSD-3-Clause |
-| [RSyntaxTextArea][rsyntax] `rsyntaxtextarea-*` | 3.4.0 | BSD-3-Clause |
-| [SLF4J][slf4j] `slf4j-api-*`, `slf4j-nop-*` | 1.7.35 | MIT |
-| [XChart][xchart] `xchart-*` | 3.8.8 | Apache-2.0 |
-| [Apache XMLBeans][xmlbeans] `xmlbeans-*` | 5.1.1 | Apache-2.0 |
+| [Apache POI][poi] `poi-*`, `poi-ooxml-*`, `poi-ooxml-full-*` | 6.0.1 | Apache-2.0 |
+| [Py4J][py4j] `py4j-*.jar` | 0.10.9.9 | BSD-3-Clause |
+| [RSyntaxTextArea][rsyntax] `rsyntaxtextarea-*` | 4.0.2 | BSD-3-Clause |
+| [SLF4J][slf4j] `slf4j-nop-*` | 2.0.20 | MIT |
+| [XChart][xchart] `xchart-*` | 4.0.4 | Apache-2.0 |
+| [Apache XMLBeans][xmlbeans] `xmlbeans-*` | 5.4.1 | Apache-2.0 |
 
 ## Parquet dependencies
 
 | Component | Bundled version | Distribution license |
 | --- | --- | --- |
-| [Apache Parquet](https://github.com/apache/parquet-java/tree/apache-parquet-1.16.0), `parquet-hadoop-bundle` | 1.16.0 | Apache-2.0; see [Parquet component terms and notices](Parquet-NOTICES.txt) |
-| [Apache Hadoop](https://hadoop.apache.org/releases.html), `hadoop-client-api`, `hadoop-client-runtime` in `devtools/parquet/` (build/test only) | 3.4.2 | Apache-2.0; see [Hadoop component terms and notices](../devtools/parquet/NOTICE.txt) |
+| [Apache Parquet](https://github.com/apache/parquet-java/tree/apache-parquet-1.18.2), `parquet-hadoop-bundle` | 1.18.2 | Apache-2.0; see [Parquet component terms and notices](Parquet-NOTICES.txt) |
+| [Apache Hadoop](https://hadoop.apache.org/releases.html), `hadoop-client-api`, `hadoop-client-runtime` in `devtools/parquet/` (build/test only) | 3.4.3 | Apache-2.0; see [Hadoop component terms and notices](../devtools/parquet/NOTICE.txt) |
 | [JTS Topology Suite](https://github.com/locationtech/jts/blob/1.20.0/LICENSES.md), `jts-core` | 1.20.0 | EDL-1.0 (BSD-3-Clause option), see [license](JTS-EDL-1.0.license) |
 
 These licenses permit redistribution with GPL-3.0-or-later Nodus.
@@ -65,7 +69,7 @@ Additional Parquet component terms and notices are consolidated in
 license and notice files remain inside every unmodified JAR.
 The installer includes both `lib/` and `licenses/`. ODS support uses the JDK ZIP/XML
 APIs and existing Apache POI dependencies, without an additional library.
-Parquet 1.16.0 retains Nodus's Java 11 baseline. Exports use plain Parquet
+Exports use plain Parquet
 configuration and the JDK GZIP implementation; imports use local read options
 and GZIP/Snappy/uncompressed decoding: no Hadoop JARs or parquet-floor
 are installed. The Parquet bundle and JTS total about 9 MiB. Hadoop API classes
@@ -76,12 +80,12 @@ the independent reader in the test suite. Both are development dependencies only
 
 Unmodified Maven Central artifacts bundled in `lib/` (runtime) and `devtools/parquet/` (build/test only). SHA-256 hashes:
 
-- [parquet-hadoop-bundle-1.16.0.jar](https://repo.maven.apache.org/maven2/org/apache/parquet/parquet-hadoop-bundle/1.16.0/parquet-hadoop-bundle-1.16.0.jar)
-  SHA-256: `957e18ceaf78fa71f05082f9908e8d770c097657823902a2bafdd2e24c3cf28d`
-- [hadoop-client-api-3.4.2.jar](https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-api/3.4.2/hadoop-client-api-3.4.2.jar)
-  SHA-256: `607c0299f4df33013bd0a0f37c8cf255c635bbaddd247b8fec68c210cc17d19f`
-- [hadoop-client-runtime-3.4.2.jar](https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-runtime/3.4.2/hadoop-client-runtime-3.4.2.jar)
-  SHA-256: `18d071c7f72f8a946677b398a57af9c7afa2dd41a81023c310f99373fec200b3`
+- [parquet-hadoop-bundle-1.18.2.jar](https://repo.maven.apache.org/maven2/org/apache/parquet/parquet-hadoop-bundle/1.18.2/parquet-hadoop-bundle-1.18.2.jar)
+  SHA-256: `d2dd293c2d13f66db0d04313860190ab74801571f0ca300d12fa14ffbcb960be`
+- [hadoop-client-api-3.4.3.jar](https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-api/3.4.3/hadoop-client-api-3.4.3.jar)
+  SHA-256: `6443332781f26a7199009d9517cd1eb013fbf54ca1c9759a2a9e487542b1d52a`
+- [hadoop-client-runtime-3.4.3.jar](https://repo.maven.apache.org/maven2/org/apache/hadoop/hadoop-client-runtime/3.4.3/hadoop-client-runtime-3.4.3.jar)
+  SHA-256: `bd20267b0555766ae84697dd888f074ca326d8e2ec3c0008928a6ac2966c67de`
 - [jts-core-1.20.0.jar](https://repo.maven.apache.org/maven2/org/locationtech/jts/jts-core/1.20.0/jts-core-1.20.0.jar)
   SHA-256: `6a783d8f9dba3d3cf7265435f134402f63c05838aa6cbcc4297ad3a5b2842baf`
 
@@ -116,10 +120,10 @@ in `jdbcDrivers/`.
 
 | Component / JAR family | Bundled version | License |
 | --- | --- | --- |
-| [H2][h2] `h2-*` | 2.4.240 | MPL-2.0 OR EPL-1.0 |
+| [H2][h2] `h2-*` | 2.5.252 | MPL-2.0 OR EPL-1.0 |
 | [HSQLDB][hsqldb] `hsqldb-*` | 2.7.4 | HSQLDB BSD-style license |
-| [MariaDB Connector/J][mariadb] `mariadb-java-client-*` | 3.5.3 | LGPL-2.1-or-later |
-| [PostgreSQL JDBC][postgresql] `postgresql-*` | 42.7.3 | BSD-2-Clause |
+| [MariaDB Connector/J][mariadb] `mariadb-java-client-*` | 3.5.11 | LGPL-2.1-or-later |
+| [PostgreSQL JDBC][postgresql] `postgresql-*` | 42.7.15 | BSD-2-Clause |
 
 The PostgreSQL JAR also includes BSD-2-Clause notices for its embedded SCRAM and
 string-preparation dependencies.
@@ -132,20 +136,23 @@ Some of these libraries serve optional Groovy modules rather than Nodus's main c
 
 | Component / JAR family | Bundled version | License |
 | --- | --- | --- |
-| [Apache Groovy][groovy] `groovy-*` | 5.1.3 | Apache-2.0 |
-| [Apache Ant][ant] `ant-*` | 1.10.17 | Apache-2.0 |
+| [Apache Groovy][groovy] `groovy-*` | 6.0.1 | Apache-2.0 |
+| [Apache Ant][ant] `ant-*` | 1.10.18 | Apache-2.0 |
 | [Apache Commons CLI][commons] `commons-cli-*` | 1.11.0 | Apache-2.0 |
+| [commonmark-java](https://github.com/commonmark/commonmark-java) `commonmark-*` | 0.33.0 | BSD-2-Clause |
+| [FlatLaf](https://www.formdev.com/flatlaf/) `flatlaf-*`, `flatlaf-extras-*` | 3.8 | Apache-2.0 |
 | [GPars][gpars] `gpars-*` | 1.2.1 | Apache-2.0 |
 | [Hamcrest][hamcrest] `hamcrest-core-*` | 1.3 | BSD-3-Clause |
 | [Apache Ivy][ivy] `ivy-*` | 2.6.0 | Apache-2.0 |
-| [Jackson][jackson] `jackson-annotations-*` | 2.22 | Apache-2.0 |
-| Jackson `jackson-core-*`, `jackson-databind-*`, `jackson-dataformat-*` | 2.22.2 | Apache-2.0 |
-| [JLine][jline] `jline-*`, `jansi-*` | 3.30.16 | BSD-3-Clause |
+| [Jackson][jackson] `jackson-annotations-*` | 2.23 | Apache-2.0 |
+| Jackson `jackson-core-*`, `jackson-databind-*`, `jackson-dataformat-*`, `jackson-datatype-jsr310-*` | 2.23.0 | Apache-2.0 |
+| [JLine][jline] `jline-*`, `jansi-*` | 4.7.0 | [BSD-3-Clause](BSD-JLine.license) |
 | [JavaParser][javaparser] `javaparser-core-*` | 3.28.2 | Apache-2.0 OR LGPL-3.0 |
 | [JCommander][jcommander] `jcommander-*` | 1.83 | Apache-2.0 |
 | [JNA][jna] `jna-*` | 5.19.1 | Apache-2.0 OR LGPL-2.1-or-later |
 | [jQuery][jquery] `jquery-*` | 3.7.1 | MIT |
 | [JSR166y][jsr166] `jsr166y-*` | 1.7.0 | Public domain |
+| [JSVG](https://github.com/weisJ/jsvg) `jsvg-*` | 2.2.0 | MIT |
 | [JUnit 4][junit4] `junit-4*` | 4.13.2 | EPL-1.0 |
 | [JUnit 5][junit5] `junit-jupiter-*` | 5.14.4 | EPL-2.0 |
 | JUnit Platform `junit-platform-*` | 1.14.4 | EPL-2.0 |
@@ -154,14 +161,13 @@ Some of these libraries serve optional Groovy modules rather than Nodus's main c
 | [OpenTest4J][opentest4j] `opentest4j-*` | 1.3.0 | Apache-2.0 |
 | [abego TreeLayout][treelayout] `org.abego.treelayout.core-*` | 1.0.3 | BSD-3-Clause |
 | [QDox][qdox] `qdox-*` | 2.2.0 | Apache-2.0 |
-| [SLF4J][slf4j] `slf4j-api-*` | 2.0.18 | MIT |
-| [SnakeYAML][snakeyaml] `snakeyaml-*` | 2.5 | Apache-2.0 |
+| [SLF4J][slf4j] `slf4j-api-*` | 2.0.20 | MIT |
+| [SnakeYAML][snakeyaml] `snakeyaml-*` | 2.7 | Apache-2.0 |
 | [TestNG][testng] `testng-*` | 7.12.0 | Apache-2.0 |
 | [XStream][xstream] `xstream-*` | 1.4.21 | BSD-3-Clause |
 
 Groovy's embedded `META-INF/LICENSE` and `META-INF/NOTICE` also describe incorporated
-code and documentation assets under additional licenses. The JLine distribution's
-`jansi-3.30.16.jar` declares BSD-3-Clause in its manifest.
+code and documentation assets under additional licenses.
 
 MXParser's bundled license requires this acknowledgement:
 
@@ -174,10 +180,12 @@ MXParser's bundled license requires this acknowledgement:
 | --- | --- | --- |
 | [google-java-format][formatter] Eclipse plugin | 1.6.0 | Apache-2.0; see embedded tools below |
 | [JFlex][jflex] `JFlex.jar` | 1.4.1 | GPL; predates the BSD-licensed releases |
-| [IzPack][izpack] `IzPack/izpack-*` | 5.2.4 | Apache-2.0 |
-| Apache Commons `IzPack/commons-compress-*` | 1.27.1 | Apache-2.0 |
-| Apache Commons `IzPack/commons-io-*` | 2.18.0 | Apache-2.0 |
-| Apache Commons `IzPack/commons-lang3-*` | 3.17.0 | Apache-2.0 |
+| [IzPack][izpack] `IzPack/izpack-*` | 5.2.7 | Apache-2.0 |
+| Apache Commons `IzPack/commons-compress-*` | 1.28.0 | Apache-2.0 |
+| Apache Commons `IzPack/commons-io-*` | 2.21.0 | Apache-2.0 |
+| Apache Commons `IzPack/commons-lang3-*` | 3.22.0 | Apache-2.0 |
+| [JDOM](https://www.jdom.org/) `IzPack/jdom2-*` | 2.0.6.1 | JDOM license |
+| [jsoup](https://jsoup.org/) `IzPack/jsoup-*` | 1.22.2 | MIT |
 | [JLine][jline] `IzPack/jline-*` | 2.14.6 | BSD-3-Clause |
 | [PicoContainer][pico] `IzPack/picocontainer-*` | 2.15.2 | BSD-style license |
 | [XZ for Java][xz] `IzPack/xz-*` | 1.10 | 0BSD |
@@ -216,11 +224,11 @@ installation; the Ant companion JARs bundled with Groovy are listed separately.
 [slf4j]: https://www.slf4j.org/license.html
 [xchart]: https://github.com/knowm/XChart
 [xmlbeans]: https://xmlbeans.apache.org/
-[h2]: https://github.com/h2database/h2database/blob/version-2.4.240/LICENSE.txt
+[h2]: https://github.com/h2database/h2database/blob/version-2.5.252/LICENSE.txt
 [hsqldb]: https://hsqldb.org/web/hsqlLicense.html
 [mariadb]: https://github.com/mariadb-corporation/mariadb-connector-j
-[postgresql]: https://github.com/pgjdbc/pgjdbc/blob/REL42.7.3/LICENSE
-[groovy]: https://github.com/apache/groovy/blob/GROOVY_5_1_3/LICENSE
+[postgresql]: https://github.com/pgjdbc/pgjdbc/blob/REL42.7.15/LICENSE
+[groovy]: https://github.com/apache/groovy/blob/GROOVY_6_0_1/LICENSE
 [ant]: https://ant.apache.org/license.html
 [gpars]: https://www.gpars.org/
 [hamcrest]: https://github.com/hamcrest/JavaHamcrest

@@ -29,6 +29,6 @@ Nodus 8.x preserves compatibility with projects developed for Nodus 7.x, but cus
 
 Nodus 9.x introduces a further package change for modal-choice plugins. Source code requires updated imports; eligible Nodus 8.x plugin JARs can be converted by Nodus without recompilation. See the [modal-choice migration guide](doc/modal-choice-migration.md).
 
-Nodus requires Java 11 or later. Older projects using H2 version 1 require a database migration when moving to H2 version 2. Groovy scripts written for earlier runtimes may also require minor adjustments.
+Nodus requires Java 17 or later and bundles Groovy 6. Older projects using H2 version 1 require a database migration when moving to H2 version 2. Groovy scripts written for earlier runtimes may also require adjustments.
 
 See the [changelog](changelog.md) for the detailed build history.

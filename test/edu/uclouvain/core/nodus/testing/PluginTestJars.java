@@ -47,7 +47,7 @@ public final class PluginTestJars {
   private final Path classes;
   public final Path initializationMarker;
 
-  /** Builds all fixtures once with Java 11 bytecode and the actual application's dependencies. */
+  /** Builds all fixtures once with Java 17 bytecode and the actual application's dependencies. */
   public PluginTestJars(Path directory) throws Exception {
     Files.createDirectories(directory);
     classes = Files.createDirectory(directory.resolve("plugin-classes"));
@@ -262,7 +262,7 @@ public final class PluginTestJars {
         new ArrayList<>(
             List.of(
                 "--release",
-                "11",
+                "17",
                 "-encoding",
                 "UTF-8",
                 "-classpath",

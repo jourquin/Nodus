@@ -192,7 +192,7 @@ tables, session settings and pending transactions unchanged. The warning does no
 
 ## Tests and continuous integration
 
-Use JDK 11 or later and a full Apache Ant 1.10.6+ installation, including
+Use JDK 17 or later and a full Apache Ant 1.10.6+ installation, including
 `ant-junitlauncher.jar` in Ant's `lib` directory. From the repository root, run:
 
 ```sh
@@ -227,7 +227,7 @@ build file, so `ant Test` also runs the suite. `ant Installer` runs the suite be
 packaging and aborts if it fails.
 
 [GitHub Actions](https://github.com/jourquin/Nodus/blob/master/.github/workflows/tests.yml) runs the full suite on Ubuntu with
-Temurin Java 11, 25 and 27 for pushes and pull requests, and saves the reports as downloadable
+Temurin Java 17, 25 and 27 for pushes and pull requests, and saves the reports as downloadable
 artifacts. See the [test guide](https://github.com/jourquin/Nodus/blob/master/test/README.md) for coverage, Eclipse runtime setup
 and guidelines for adding tests, and its
 [CI instructions](https://github.com/jourquin/Nodus/blob/master/test/README.md#continuous-integration-on-github) for activation

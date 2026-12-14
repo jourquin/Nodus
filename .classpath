@@ -24,7 +24,7 @@
 	<classpathentry kind="lib" path="lib/guava-19.0.jar"/>
 	<classpathentry kind="lib" path="lib/j4r-1.1.1.jar"/>
 	<classpathentry kind="lib" path="lib/JCheckList.jar"/>
-	<classpathentry kind="lib" path="lib/jfreechart-1.5.3.jar"/>
+	<classpathentry kind="lib" path="lib/jfreechart-1.5.6.jar"/>
 	<classpathentry kind="lib" path="lib/JResourcesMonitor.jar"/>
 	<classpathentry kind="lib" path="lib/jung-algorithms-2.1.1.jar"/>
 	<classpathentry kind="lib" path="lib/jung-api-2.1.1.jar"/>
@@ -32,92 +32,104 @@
 	<classpathentry kind="lib" path="lib/jung-visualization-2.1.1.jar"/>
 	<classpathentry kind="lib" path="lib/openmap-6.0.jar" sourcepath="/Users/jourquinb/git/openmap"/>
 	<classpathentry kind="lib" path="lib/parsii-5.0.1.jar"/>
-	<classpathentry kind="lib" path="lib/py4j0.10.9.2.jar"/>
-	<classpathentry kind="lib" path="lib/log4j-api-2.17.2.jar"/>
-	<classpathentry kind="lib" path="lib/log4j-to-slf4j-2.18.0.jar"/>
-	<classpathentry kind="lib" path="lib/xmlbeans-5.1.1.jar"/>
-	<classpathentry kind="lib" path="jdbcDrivers/postgresql-42.7.3.jar"/>
-	<classpathentry kind="lib" path="lib/commons-collections4-4.5.0-M2.jar"/>
-	<classpathentry kind="lib" path="lib/commons-compress-1.26.2.jar"/>
-	<classpathentry kind="lib" path="lib/rsyntaxtextarea-3.4.0.jar"/>
-	<classpathentry kind="lib" path="lib/xchart-3.8.8.jar"/>
+	<classpathentry kind="lib" path="lib/py4j-0.10.9.9.jar"/>
+	<classpathentry kind="lib" path="lib/log4j-api-2.25.6.jar"/>
+	<classpathentry kind="lib" path="lib/log4j-to-slf4j-2.25.6.jar"/>
+	<classpathentry kind="lib" path="lib/xmlbeans-5.4.1.jar"/>
+	<classpathentry kind="lib" path="jdbcDrivers/postgresql-42.7.15.jar"/>
+	<classpathentry kind="lib" path="lib/commons-collections4-4.6.0.jar"/>
+	<classpathentry kind="lib" path="lib/commons-compress-1.28.0.jar"/>
+	<classpathentry kind="lib" path="lib/commons-lang3-3.22.0.jar"/>
+	<classpathentry kind="lib" path="lib/commons-math3-3.6.1.jar"/>
+	<classpathentry kind="lib" path="lib/SparseBitSet-1.3.jar"/>
+	<classpathentry kind="lib" path="lib/curvesapi-1.08.jar"/>
+	<classpathentry kind="lib" path="lib/rsyntaxtextarea-4.0.2.jar"/>
+	<classpathentry kind="lib" path="lib/xchart-4.0.4.jar"/>
 	<classpathentry kind="lib" path="lib/json-simple-1.1.1.jar" sourcepath="lib/json-simple-1.1.1-sources.jar"/>
-	<classpathentry kind="lib" path="lib/httpclient5-5.4.1.jar"/>
-	<classpathentry kind="lib" path="lib/httpcore5-5.3.1.jar"/>
-	<classpathentry kind="lib" path="lib/httpcore5-h2-5.3.1.jar"/>
-	<classpathentry kind="lib" path="lib/commons-csv-1.14.0.jar"/>
-	<classpathentry kind="lib" path="lib/commons-codec-1.18.0.jar"/>
-	<classpathentry kind="lib" path="lib/commons-io-2.19.0.jar"/>
-	<classpathentry kind="lib" path="jdbcDrivers/mariadb-java-client-3.5.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/ant-1.10.17.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/ant-antlr-1.10.17.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/ant-junit-1.10.17.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/ant-launcher-1.10.17.jar"/>
+	<classpathentry kind="lib" path="lib/httpclient5-5.6.5.jar"/>
+	<classpathentry kind="lib" path="lib/httpcore5-5.4.4.jar"/>
+	<classpathentry kind="lib" path="lib/httpcore5-h2-5.4.4.jar"/>
+	<classpathentry kind="lib" path="lib/commons-csv-1.14.1.jar"/>
+	<classpathentry kind="lib" path="lib/commons-codec-1.23.0.jar"/>
+	<classpathentry kind="lib" path="lib/commons-io-2.22.0.jar"/>
+	<classpathentry kind="lib" path="jdbcDrivers/mariadb-java-client-3.5.11.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/ant-1.10.18.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/ant-antlr-1.10.18.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/ant-junit-1.10.18.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/ant-launcher-1.10.18.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/commons-cli-1.11.0.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-ant-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-astbuilder-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-cli-commons-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-cli-picocli-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-console-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-contracts-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-datetime-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-dateutil-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-docgenerator-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-ginq-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-groovydoc-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-groovysh-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-jmx-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-json-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-jsr223-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-macro-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-macro-library-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-nio-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-servlet-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-sql-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-swing-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-templates-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-test-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-test-junit5-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-testng-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-toml-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-typecheckers-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-xml-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/groovy-yaml-5.1.3.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jackson-annotations-2.22.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jackson-core-2.22.2.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jackson-databind-2.22.2.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jackson-dataformat-toml-2.22.2.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jackson-dataformat-yaml-2.22.2.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jansi-3.30.16.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/commonmark-0.33.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/flatlaf-3.8.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/flatlaf-extras-3.8.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-callsite-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-grape-ivy-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jackson-datatype-jsr310-2.23.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jline-console-ui-4.7.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jline-shell-4.7.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jsvg-2.2.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-ant-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-astbuilder-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-cli-commons-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-cli-picocli-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-console-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-contracts-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-datetime-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-dateutil-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-docgenerator-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-ginq-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-groovydoc-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-groovysh-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-jmx-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-json-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-jsr223-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-macro-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-macro-library-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-nio-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-servlet-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-sql-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-swing-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-templates-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-test-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-test-junit5-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-testng-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-toml-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-typecheckers-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-xml-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/groovy-yaml-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jackson-annotations-2.23.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jackson-core-2.23.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jackson-databind-2.23.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jackson-dataformat-toml-2.23.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jackson-dataformat-yaml-2.23.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jansi-4.7.0.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/javaparser-core-3.28.2.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jline-builtins-3.30.16.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jline-console-3.30.16.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jline-native-3.30.16.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jline-reader-3.30.16.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jline-style-3.30.16.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jline-terminal-3.30.16.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jline-terminal-jansi-3.30.16.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/jline-terminal-jna-3.30.16.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jline-builtins-4.7.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jline-console-4.7.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jline-native-4.7.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jline-reader-4.7.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jline-style-4.7.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jline-terminal-4.7.0.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/jline-terminal-jni-4.7.0.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/jline-terminal-jni-3.30.16.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/junit-jupiter-api-5.14.4.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/junit-jupiter-engine-5.14.4.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/junit-platform-commons-1.14.4.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/junit-platform-engine-1.14.4.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/junit-platform-launcher-1.14.4.jar"/>
-	<classpathentry kind="lib" path="lib/groovy/snakeyaml-2.5.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/snakeyaml-2.7.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/testng-7.12.0.jar"/>
-	<classpathentry kind="lib" path="lib/h2-2.4.240.jar"/>
-	<classpathentry kind="lib" path="lib/slf4j-api-1.7.35.jar"/>
-	<classpathentry kind="lib" path="lib/slf4j-nop-1.7.35.jar"/>
+	<classpathentry kind="lib" path="lib/h2-2.5.252.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/slf4j-api-2.0.20.jar"/>
+	<classpathentry kind="lib" path="lib/slf4j-nop-2.0.20.jar"/>
 	<classpathentry kind="lib" path="lib/hsqldb-2.7.4.jar"/>
 	<classpathentry kind="lib" path="lib/javadbf4nodus-1.12.4.jar"/>
-	<classpathentry kind="lib" path="lib/poi-5.5.1.jar"/>
-	<classpathentry kind="lib" path="lib/poi-ooxml-5.5.1.jar"/>
-	<classpathentry kind="lib" path="lib/poi-ooxml-full-5.5.1.jar"/>
-	<classpathentry kind="lib" path="lib/parquet-hadoop-bundle-1.16.0.jar"/>
-	<classpathentry kind="lib" path="devtools/parquet/hadoop-client-api-3.4.2.jar"/>
-	<classpathentry kind="lib" path="devtools/parquet/hadoop-client-runtime-3.4.2.jar">
+	<classpathentry kind="lib" path="lib/poi-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/poi-ooxml-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/poi-ooxml-full-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/parquet-hadoop-bundle-1.18.2.jar"/>
+	<classpathentry kind="lib" path="devtools/parquet/hadoop-client-api-3.4.3.jar"/>
+	<classpathentry kind="lib" path="devtools/parquet/hadoop-client-runtime-3.4.3.jar">
 		<attributes><attribute name="test" value="true"/></attributes>
 	</classpathentry>
 	<classpathentry kind="lib" path="lib/jts-core-1.20.0.jar"/>

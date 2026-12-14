@@ -3,7 +3,7 @@
 This guide covers bridge setup and client connections. For running Groovy scripts,
 general lifecycle hooks and example limitations, see the [scripting guide](README.md).
 
-Nodus bundles the Java server libraries `lib/py4j0.10.9.2.jar` and
+Nodus bundles the Java server libraries `lib/py4j-0.10.9.9.jar` and
 `lib/j4r-1.1.1.jar`, plus the R client archive **1.1.1-228**. Install the matching
 client in your Python or R environment as described below. These are bundled
 versions; the examples have not been tested with every Python or R release.
@@ -144,7 +144,7 @@ before running the examples, particularly the R record-indexing limitation.
 Install the client matching the bundled Py4J server version:
 
 ```sh
-python3 -m pip install py4j==0.10.9.2
+python3 -m pip install py4j==0.10.9.9
 ```
 
 With Nodus, its project and the bridge running, execute this from the repository root:

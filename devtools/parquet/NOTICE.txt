@@ -1,4 +1,4 @@
-Apache Hadoop client API/runtime 3.4.2: licenses and notices
+Apache Hadoop client API/runtime 3.4.3: licenses and notices
 
 Apache License 2.0: ../../licenses/ApacheV2.license
 The common Apache terms are supplied once in that file. All additional
@@ -7,7 +7,7 @@ The unmodified JARs also retain their embedded license and notice files.
 
 
 ==============================================================================
-Source: hadoop-client-api-3.4.2-META-INF_LICENSE.txt
+Source: hadoop-client-api-3.4.3-META-INF_LICENSE.txt
 ==============================================================================
 
 --------------------------------------------------------------------------------
@@ -92,7 +92,7 @@ THE SOFTWARE.
 
 
 ==============================================================================
-Source: hadoop-client-api-3.4.2-META-INF_NOTICE.txt
+Source: hadoop-client-api-3.4.3-META-INF_NOTICE.txt
 ==============================================================================
 
 Apache Hadoop
@@ -132,7 +132,7 @@ cryptography APIs written by the Legion of the Bouncy Castle Inc.
 
 
 ==============================================================================
-Source: hadoop-client-runtime-3.4.2-META-INF_NOTICE-binary
+Source: hadoop-client-runtime-3.4.3-META-INF_NOTICE-binary
 ==============================================================================
 
 Apache Hadoop Third-party Libs
@@ -143,7 +143,7 @@ The Apache Software Foundation (http://www.apache.org/).
 
 
 ==============================================================================
-Source: hadoop-client-runtime-3.4.2-META-INF_NOTICE.md
+Source: hadoop-client-runtime-3.4.3-META-INF_NOTICE.md
 ==============================================================================
 
 # Notices for Eclipse Project for JAF
@@ -182,7 +182,7 @@ JUnit (4.12)
 
 
 ==============================================================================
-Source: hadoop-client-runtime-3.4.2-META-INF_licenses-binary_LICENSE.protobuf.txt
+Source: hadoop-client-runtime-3.4.3-META-INF_licenses-binary_LICENSE.protobuf.txt
 ==============================================================================
 
 Copyright 2008 Google Inc.  All rights reserved.

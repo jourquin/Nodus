@@ -5,7 +5,7 @@ rem Add the Nodus main jar and libs to the classpath
 set CLASSPATH=../../nodus9.jar;../../lib/*;../../lib/groovy/*;../../lib/groovy/extras-jaxb/*
 
 rem Compile the source code of the plugin
-javac --release MLogit.java 
+javac --release 17 MLogit.java
 
 rem Create the JAR file
 jar cf MLogit.jar MLogit.class

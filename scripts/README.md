@@ -122,7 +122,7 @@ when trying them for the first time.
 
 ## Bundled versions and documentation
 
-The current repository bundles **Groovy 5.1.3**. Python and R bridge versions and
+The current repository bundles **Groovy 6.0.1**. Python and R bridge versions and
 client installation instructions are in the [bridge guide](Python_and_R_bridges.md).
 See the [license inventory](../licenses/LICENSES.md) for bundled library licenses.
 

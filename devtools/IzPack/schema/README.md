@@ -1,7 +1,7 @@
 # Local IzPack schemas
 
 These schemas come from `schema/5.0/` in the bundled
-`../izpack-compiler-5.2.4.jar`. The installer definition and its English and French
+`../izpack-compiler-5.2.7.jar`. The installer definition and its English and French
 language packs reference these files so XML editors can validate them without
 downloading external resources.
 

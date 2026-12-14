@@ -1,7 +1,7 @@
 # Nodus plugins
 
 The installer includes the plugin source and compile scripts. To build either plugin, use a
-JDK 11 or newer with `javac` and `jar` on your PATH and keep `nodus9.jar` and `lib/` in the Nodus
+JDK 17 or newer with `javac` and `jar` on your PATH and keep `nodus9.jar` and `lib/` in the Nodus
 root directory. The scripts place their JARs in this directory. Restart Nodus to load them.
 
 
