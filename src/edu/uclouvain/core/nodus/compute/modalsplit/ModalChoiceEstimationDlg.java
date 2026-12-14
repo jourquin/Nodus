@@ -34,11 +34,14 @@ import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import edu.uclouvain.core.nodus.utils.HardwareUtils;
 import edu.uclouvain.core.nodus.utils.SoundPlayer;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.FlowLayout;
+import java.awt.GraphicsConfiguration;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -56,7 +59,9 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingWorker;
@@ -100,12 +105,16 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   private static final String PREFIX = "modalChoiceEstimation.";
   /** Stable model identifiers in the same order as the translated selector entries. */
   private static final String[] METHODS = {"MNL", "MNP", "Proportional"};
+  private static final int DATA_TAB = 0;
+  private static final int MODEL_TAB = 1;
   /** Translation service for labels, tooltips and estimation messages. */
   private final I18n i18n = Environment.getI18n();
   /** Main window providing progress, cancellation, assignment access and sounds. */
   private final NodusMapPanel mapPanel;
   /** Open project supplying observed tables, cost files and saved estimation preferences. */
   private final NodusProject project;
+  /** Keeps data and model controls in separate pages above the shared actions. */
+  private final JTabbedPane tabs = new JTabbedPane();
   /** Model selector whose index maps to the stable identifiers in {@link #METHODS}. */
   private final JComboBox<String> method = new JComboBox<>();
   /** Existing project file supplying transport costs. */
@@ -304,6 +313,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
       panel.showAssignmentMessage(failure.getMessage(), JOptionPane.WARNING_MESSAGE);
     }
     observations = new LogitCalibrationPanel(ODReader.getValidODTables(project), settings);
+    observations.setPreferredVisibleRows(5);
     observations.addReferenceChangeListener(event -> updateFormula());
     readTimeAvailability();
     updateModel();
@@ -337,9 +347,6 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         "threads",
         "<html>Set the number of workers used for route costs and"
             + " commodity-group parameter fitting.</html>");
-    JPanel controls = new JPanel(new GridLayout(0, 2, 12, 8));
-    addControl(controls, text("Method", "Modal-choice method:"), method);
-    addControl(controls, text("Costs", "Source cost functions:"), costFile);
     destinationCosts.setText(project.getLocalProperty(PREFIX + "destinationCosts", ""));
     tooltip(
         destinationCosts,
@@ -347,52 +354,84 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         "<html>Enter a file name to save a calibrated copy in the project folder."
             + "<br>The destination name also names the parameter table and report."
             + "<br>Leave blank to update the source cost file.</html>");
-    addControl(
-        controls,
-        text("DestinationCosts", "Destination cost functions (optional):"),
-        destinationCosts);
     mergedMatrix.setText(project.getLocalProperty(PREFIX + "mergedMatrix", ""));
     tooltip(
         mergedMatrix,
         "mergedMatrix",
         "<html>Optional OD table containing summed quantities by group, origin and destination."
             + "<br>Leave blank to skip merging. Select this table later in Assignment.</html>");
+    tabs.addTab(text("DataAndRouting", "Data and routing"), scrollTab(dataPage()));
+    tabs.addTab(text("Specification", "Model specification"), scrollTab(modelPage()));
+    JPanel content = new JPanel(new BorderLayout(0, 8));
+    content.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+    content.add(tabs, BorderLayout.CENTER);
+    content.add(actions(), BorderLayout.SOUTH);
+    setContentPane(content);
+    packToScreen(panel);
+  }
+
+  private JPanel dataPage() {
+    JPanel controls = new JPanel(new GridLayout(0, 2, 12, 4));
+    addControl(controls, text("Costs", "Source cost functions:"), costFile);
+    addControl(controls, text("DestinationCosts", "Destination cost functions (optional):"),
+        destinationCosts);
     addControl(controls, text("MergedMatrix", "Merged OD table (optional):"), mergedMatrix);
-    addControl(controls, text("PivotMaxAbs", "Maximum absolute pivot:"), pivotMaxAbs);
     addControl(controls, text("Routing", "Route-cost computation:"), routing);
     addControl(controls, text("Detour", "Maximum detour ratio (0 = unlimited):"), detour);
     addControl(controls, text("Threads", "Worker threads:"), threads);
-    JPanel content = new JPanel(new BorderLayout(0, 16));
-    content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-    content.add(controls, BorderLayout.NORTH);
-    content.add(observations, BorderLayout.CENTER);
-    JPanel specification = new JPanel(new BorderLayout(0, 6));
-    specification.setBorder(
-        BorderFactory.createTitledBorder(text("Specification", "Model specification")));
-    specification.add(formula, BorderLayout.CENTER);
+    JPanel data = new JPanel(new BorderLayout(0, 12));
+    data.add(controls, BorderLayout.NORTH);
+    data.add(observations, BorderLayout.CENTER);
+    return data;
+  }
+
+  private JPanel modelPage() {
     JPanel options = new JPanel(new GridBagLayout());
-    JLabel commodityLabel = new JLabel(text("CommodityEstimation", "Commodity-group estimation"));
-    commodityLabel.setLabelFor(commodityEstimation);
-    addModelOption(options, commodityLabel, 0, 0);
-    addModelOption(options, commodityEstimation, 0, 1);
-    addModelOption(options, conditional, 1, 0);
-    addModelOption(options, costTransform, 1, 1);
-    addModelOption(options, includeTime, 2, 0);
-    addModelOption(options, conditionalTime, 3, 0);
-    addModelOption(options, timeTransform, 3, 1);
-    addModelOption(options, movingTimeOnly, 4, 0);
-    addModelOption(options, timeInHours, 4, 1);
+    addModelOption(options, controlLabel(text("Method", "Modal-choice method:"), method), 0, 0);
+    addModelOption(options, method, 0, 1);
+    JLabel commodityLabel = controlLabel(
+        text("CommodityEstimation", "Commodity-group estimation"), commodityEstimation);
+    addModelOption(options, commodityLabel, 1, 0);
+    addModelOption(options, commodityEstimation, 1, 1);
+    addModelOption(options, conditional, 2, 0);
+    addModelOption(options, costTransform, 2, 1);
+    addModelOption(options, includeTime, 3, 0);
+    addModelOption(options, conditionalTime, 4, 0);
+    addModelOption(options, timeTransform, 4, 1);
+    addModelOption(options, movingTimeOnly, 5, 0);
+    addModelOption(options, timeInHours, 5, 1);
     JPanel boxCoxRangeRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     boxCoxRangeRow.add(boxCoxRangeLabel);
     boxCoxRangeRow.add(javax.swing.Box.createHorizontalStrut(8));
     boxCoxRangeRow.add(boxCoxRange);
-    addModelOption(options, generalizedCost, 5, 0);
-    addModelOption(options, generalizedCostTransform, 5, 1);
-    addModelOption(options, estimatePivots, 6, 0);
-    addModelOption(options, boxCoxRangeRow, 6, 1);
+    addModelOption(options, generalizedCost, 6, 0);
+    addModelOption(options, generalizedCostTransform, 6, 1);
+    addModelOption(options, estimatePivots, 7, 0);
+    addModelOption(options, boxCoxRangeRow, 7, 1);
+    addModelOption(options,
+        controlLabel(text("PivotMaxAbs", "Maximum absolute pivot:"), pivotMaxAbs), 8, 0);
+    addModelOption(options, pivotMaxAbs, 8, 1);
+    JPanel formulaPreview = new JPanel(new BorderLayout());
+    formulaPreview.setBorder(
+        BorderFactory.createTitledBorder(text("Specification", "Model specification")));
+    formulaPreview.add(formula, BorderLayout.CENTER);
+    JPanel specification = new JPanel(new BorderLayout(0, 8));
     specification.add(options, BorderLayout.NORTH);
-    JPanel bottom = new JPanel(new BorderLayout(0, 10));
-    bottom.add(specification, BorderLayout.CENTER);
+    specification.add(formulaPreview, BorderLayout.SOUTH);
+    JPanel model = new JPanel(new BorderLayout());
+    model.add(specification, BorderLayout.NORTH);
+    return model;
+  }
+
+  private static JScrollPane scrollTab(JPanel page) {
+    page.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+    JScrollPane scroll = new JScrollPane(page);
+    scroll.setBorder(BorderFactory.createEmptyBorder());
+    scroll.getVerticalScrollBar().setUnitIncrement(page.getFontMetrics(page.getFont()).getHeight());
+    return scroll;
+  }
+
+  private JPanel actions() {
     final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
     JButton cancel = new JButton(text("Cancel", "Cancel"));
     JButton estimate = new JButton(text("Estimate", "Estimate"));
@@ -415,12 +454,24 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     JPanel actions = new JPanel(new BorderLayout());
     actions.add(displayReport, BorderLayout.WEST);
     actions.add(buttons, BorderLayout.EAST);
-    bottom.add(actions, BorderLayout.SOUTH);
-    content.add(bottom, BorderLayout.SOUTH);
-    setContentPane(content);
     getRootPane().setDefaultButton(estimate);
+    return actions;
+  }
+
+  private void packToScreen(Component owner) {
     pack();
-    setLocationRelativeTo(panel);
+    GraphicsConfiguration display = getGraphicsConfiguration();
+    Rectangle screen = display.getBounds();
+    Insets insets = getToolkit().getScreenInsets(display);
+    screen.x += insets.left;
+    screen.y += insets.top;
+    screen.width -= insets.left + insets.right;
+    screen.height -= insets.top + insets.bottom;
+    setSize(Math.min(getWidth(), screen.width), Math.min(getHeight(), screen.height));
+    setLocationRelativeTo(owner);
+    setLocation(
+        Math.max(screen.x, Math.min(getX(), screen.x + screen.width - getWidth())),
+        Math.max(screen.y, Math.min(getY(), screen.y + screen.height - getHeight())));
   }
 
   private boolean isProportional() {
@@ -541,12 +592,16 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   /**
    * Adds a label/control pair and makes the control's explanatory tooltip available on its label.
    */
-  private void addControl(JPanel controls, String text, JComponent component) {
+  private static void addControl(JPanel controls, String text, JComponent component) {
+    controls.add(controlLabel(text, component));
+    controls.add(component);
+  }
+
+  private static JLabel controlLabel(String text, JComponent component) {
     JLabel label = new JLabel(text);
     label.setLabelFor(component);
     label.setToolTipText(component.getToolTipText());
-    controls.add(label);
-    controls.add(component);
+    return label;
   }
 
   /** Uses Nodus's localized tooltip keys, including the editable part of a spinner. */
@@ -693,16 +748,12 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     final LogitCostFile.Target requestedTarget;
     final double maxAbs;
     final String mergedTable;
+    int validationTab = DATA_TAB;
     try {
       settings = observations.getSettings();
       for (JSpinner spinner : new JSpinner[] {detour, threads}) {
         spinner.commitEdit();
       }
-      if (pivots) {
-        pivotMaxAbs.commitEdit();
-      }
-      maxAbs =
-          ModalParameterTable.validatePivotMaxAbs(((Number) pivotMaxAbs.getValue()).doubleValue());
       parameters.setModalSplitMethodName(selectedMethod());
       selectedCostFile = costFile.getSelectedItem().toString();
       parameters.setCostFunctions(selectedCostFile);
@@ -713,7 +764,14 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
               mergedMatrix.getText(), settings.getTables().values(), table);
       parameters.setMaxDetourRatio(((Number) detour.getValue()).doubleValue());
       parameters.setThreads(((Number) threads.getValue()).intValue());
+      validationTab = MODEL_TAB;
+      if (pivots) {
+        pivotMaxAbs.commitEdit();
+      }
+      maxAbs =
+          ModalParameterTable.validatePivotMaxAbs(((Number) pivotMaxAbs.getValue()).doubleValue());
     } catch (Exception failure) {
+      tabs.setSelectedIndex(validationTab);
       JOptionPane.showMessageDialog(
           this, failure.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
       return;
@@ -732,6 +790,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
           !mergedTable.isEmpty()
               && ModalMatrixMerge.exists(project.getMainJDBCConnection(), mergedTable);
     } catch (Exception failure) {
+      tabs.setSelectedIndex(DATA_TAB);
       JOptionPane.showMessageDialog(
           this, failure.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
       return;

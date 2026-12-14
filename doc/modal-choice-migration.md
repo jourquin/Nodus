@@ -50,10 +50,13 @@ of the package move.
 
 ## Estimate modal choice
 
-Open **Project > Modal choice estimation**.
-Choose **Multinomial logit**, **Multinomial probit**, or **Proportional**. Select a mode row
-and use **OD table for selected mode** below the grid to choose its observed matrix. Choose the
-reference mode and select the source cost functions file. Calibration uses the cheapest admissible
+Open **Project > Modal choice estimation**. In **Data and routing**, select the source cost
+functions file. Select each mode row and use **OD table for selected mode** below the grid to
+choose its observed matrix, then choose the reference mode. In **Model specification**, select
+**Multinomial logit**, **Multinomial probit**, or **Proportional** and set its options.
+**Estimate** is available from either tab.
+
+Calibration uses the cheapest admissible
 route per OD pair and mode, from one search per mode and means without cost markup. It uses base
 cost functions and any applicable commodity and OD-class overrides.
 

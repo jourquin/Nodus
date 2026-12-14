@@ -177,6 +177,13 @@ public final class LogitCalibrationPanel extends JPanel {
     setMethod(method);
   }
 
+  /** Sets the displayed row count before the containing dialog is packed. */
+  void setPreferredVisibleRows(int rows) {
+    Dimension viewport = table.getPreferredScrollableViewportSize();
+    table.setPreferredScrollableViewportSize(
+        new Dimension(viewport.width, rows * table.getRowHeight()));
+  }
+
   /** Binds a standard Swing combo box below the grid to the currently selected mode. */
   private JPanel createTableSelector(List<String> tables) {
     String noTable = text("NoTable", "No OD table");

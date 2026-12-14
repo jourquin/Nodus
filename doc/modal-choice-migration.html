@@ -215,15 +215,17 @@ classpath.</p>
 properties or cost-file parameter keys. No model needs re-estimation
 solely because of the package move.</p>
 <h2 id="estimate-modal-choice">Estimate modal choice</h2>
-<p>Open <strong>Project &gt; Modal choice estimation</strong>. Choose
+<p>Open <strong>Project &gt; Modal choice estimation</strong>. In
+<strong>Data and routing</strong>, select the source cost functions
+file. Select each mode row and use <strong>OD table for selected
+mode</strong> below the grid to choose its observed matrix, then choose
+the reference mode. In <strong>Model specification</strong>, select
 <strong>Multinomial logit</strong>, <strong>Multinomial probit</strong>,
-or <strong>Proportional</strong>. Select a mode row and use <strong>OD
-table for selected mode</strong> below the grid to choose its observed
-matrix. Choose the reference mode and select the source cost functions
-file. Calibration uses the cheapest admissible route per OD pair and
-mode, from one search per mode and means without cost markup. It uses
-base cost functions and any applicable commodity and OD-class
-overrides.</p>
+or <strong>Proportional</strong> and set its options.
+<strong>Estimate</strong> is available from either tab.</p>
+<p>Calibration uses the cheapest admissible route per OD pair and mode,
+from one search per mode and means without cost markup. It uses base
+cost functions and any applicable commodity and OD-class overrides.</p>
 <p><strong>Worker threads</strong> sets the worker budget. In Logit and
 Probit, independent commodity groups and the likelihood calculations for
 large fits can share those workers. The status shows how many commodity
