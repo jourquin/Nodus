@@ -79,9 +79,9 @@
  * destination's cost definitions and updates the estimation settings above its table pointer.
  * Older cost files with embedded coefficients remain readable when they have no table pointer.
  *
- * <p>{@link edu.uclouvain.core.nodus.compute.modalsplit.ModalChoiceEstimationDlg} owns the Swing
- * workflow and its background worker. Parameter estimation and assignment are separate operations;
- * estimation never changes the demand selected for a later assignment. Historical names beginning
+ * <p>{@link edu.uclouvain.core.nodus.compute.modalsplit.gui.ModalChoiceEstimationDlg} owns
+ * the Swing workflow and its background worker. Parameter estimation runs separately from
+ * assignment and never changes the demand selected for a later run. Historical names beginning
  * with {@code LogitCalibration} now cover all three supported estimation methods.
  */
 package edu.uclouvain.core.nodus.compute.modalsplit;

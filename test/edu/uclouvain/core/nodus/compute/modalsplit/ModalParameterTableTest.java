@@ -85,14 +85,18 @@ class ModalParameterTableTest {
         parameters.setModalSplitMethodName("MNL");
         parameters.setCostFunctions(source.getFileName().toString());
         Path output = directory.resolve("calibrated.costs");
-        LogitCostFile.Target target = LogitCostFile.target(source, output);
-        assertEquals(hsql, target.requiresConfirmation());
-        String table = ModalParameterTable.nameForCostFile(output.getFileName().toString());
+        LogitCalibrationSettings settings =
+            new LogitCalibrationSettings(1, Map.of(1, "road", 2, "rail"));
+        ModalEstimationOutput selection =
+            ModalEstimationOutput.prepare(source, output, "", settings);
+        assertEquals(hsql, selection.requiresConfirmation());
+        assertEquals("calibrated_params", selection.parameterTable());
+        assertFalse(selection.parameterTableExists(project.getMainJDBCConnection()));
+        assertFalse(selection.mergedTableExists(project.getMainJDBCConnection()));
+        //String table = selection.parameterTable();
         project.prepareRun(1);
-        try (LogitCalibration estimation =
-            new LogitCalibration(
-                parameters, new LogitCalibrationSettings(1, Map.of(1, "road", 2, "rail")))) {
-          assertTrue(estimation.estimateToTable(false, table, false, 8, "", false, target));
+        try (LogitCalibration estimation = new LogitCalibration(parameters, settings)) {
+          assertTrue(estimation.estimateToTable(false, false, 8, false, false, selection));
         }
         assertEquals(original, Files.readString(source));
         assertEquals(original

@@ -28,7 +28,7 @@
  * assignment implementation.
  *
  * <p>The available controls depend on the selected procedure. Modal-choice parameter estimation has
- * its own dialog in {@link edu.uclouvain.core.nodus.compute.modalsplit}; this package configures
- * the subsequent assignment.
+ * its own dialog in {@link edu.uclouvain.core.nodus.compute.modalsplit.gui}. The assignment dialog
+ * configures the subsequent assignment.
  */
 package edu.uclouvain.core.nodus.compute.assign.gui;

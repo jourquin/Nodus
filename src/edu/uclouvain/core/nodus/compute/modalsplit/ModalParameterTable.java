@@ -50,7 +50,8 @@ public final class ModalParameterTable {
   static final String METHOD = "@nodus.method";
   static final String PIVOTS = "@nodus.estimatePivots";
   static final String PIVOT_MAX_ABS = "@nodus.pivotMaxAbs";
-  static final double DEFAULT_PIVOT_MAX_ABS = 8;
+  /** Default maximum absolute value of an estimated pivot. */
+  public static final double DEFAULT_PIVOT_MAX_ABS = 8;
   // Fewer JDBC bulk calls for short pivot rows, with a cap on each batch's payload.
   private static final int MAX_BATCH_ROWS = 5000;
   private static final int MAX_BATCH_CHARS = 512 * 1024;
@@ -68,8 +69,13 @@ public final class ModalParameterTable {
     return "@nodus." + method.toLowerCase(java.util.Locale.ROOT) + ".";
   }
 
-  /** Uses the selected cost file's stem so its parameter table has a predictable name. */
-  static String nameForCostFile(String fileName) {
+  /**
+   * Uses the selected cost file's stem so its parameter table has a predictable name.
+   *
+   * @param fileName file name ending in .costs
+   * @return the validated parameter table name
+   */
+  public static String nameForCostFile(String fileName) {
     if (fileName == null
         || fileName.length() <= ".costs".length()
         || !fileName.endsWith(".costs")) {
@@ -272,7 +278,13 @@ public final class ModalParameterTable {
     }
   }
 
-  static double validatePivotMaxAbs(double maxAbs) {
+  /**
+   * Checks the requested upper bound on the magnitude of an estimated pivot.
+   *
+   * @param maxAbs finite positive pivot bound
+   * @return the validated bound
+   */
+  public static double validatePivotMaxAbs(double maxAbs) {
     if (!Double.isFinite(maxAbs) || maxAbs <= 0) {
       throw new IllegalArgumentException(
           "Pivot maximum absolute value must be finite and positive");

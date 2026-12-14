@@ -25,6 +25,7 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.compute.assign.Assignment;
 import edu.uclouvain.core.nodus.compute.assign.AssignmentParameters;
 import edu.uclouvain.core.nodus.compute.costs.CostParser;
+import edu.uclouvain.core.nodus.compute.modalsplit.gui.ModalChoiceEstimationDlg;
 import edu.uclouvain.core.nodus.compute.od.ODCell;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.io.ByteArrayInputStream;
@@ -98,6 +99,13 @@ import java.util.function.BooleanSupplier;
  * Closing after success, failure or cancellation removes the scratch demand table.
  */
 public final class LogitCalibration implements AutoCloseable {
+  /** Smallest allowed symmetric bound for Box–Cox exponents. */
+  public static final int MIN_BOX_COX_LIMIT = BoxCoxProfile.MIN_LIMIT;
+  /** Default symmetric bound for Box–Cox exponents. */
+  public static final int DEFAULT_BOX_COX_LIMIT = BoxCoxProfile.DEFAULT_LIMIT;
+  /** Largest allowed symmetric bound for Box–Cox exponents. */
+  public static final int MAX_BOX_COX_LIMIT = BoxCoxProfile.MAX_LIMIT;
+
   private final AssignmentParameters parameters;
   private final LogitCalibrationSettings settings;
   private final Connection connection;
@@ -608,6 +616,24 @@ public final class LogitCalibration implements AutoCloseable {
         mergedMatrix,
         overwrite,
         LogitCostFile.target(source, source));
+  }
+
+  /**
+   * Fits the model and saves its parameters using the output prepared before confirmation.
+   *
+   * @param exact whether to use exact multi-flow routing
+   * @param pivots whether to estimate OD/group pivot constants
+   * @param maxAbs maximum absolute value of an estimated pivot
+   * @param merge whether to save the requested merged matrix
+   * @param overwrite whether an existing merged matrix may be replaced
+   * @param output the confirmed output selection
+   * @return false when every observed OD record was skipped because of missing routes
+   * @throws Exception if validation, routing, estimation or saving fails, or on cancellation
+   */
+  public boolean estimateToTable(boolean exact, boolean pivots, double maxAbs, boolean merge,
+      boolean overwrite, ModalEstimationOutput output) throws Exception {
+    return estimateToTable(exact, output.parameterTable(), pivots, maxAbs,
+        merge ? output.mergedTable() : "", overwrite, output.target);
   }
 
   /** Saves table-backed estimates using the source and the confirmed output snapshot. */

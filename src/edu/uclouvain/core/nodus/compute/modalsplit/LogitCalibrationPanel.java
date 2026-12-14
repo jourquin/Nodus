@@ -95,7 +95,7 @@ public final class LogitCalibrationPanel extends JPanel {
    * @param tables table names accepted by the OD reader
    * @param settings previously saved observed-table mapping and reference mode
    */
-  LogitCalibrationPanel(List<String> tables, LogitCalibrationSettings settings) {
+  public LogitCalibrationPanel(List<String> tables, LogitCalibrationSettings settings) {
     super(new BorderLayout(0, 8));
     model =
         new DefaultTableModel(
@@ -177,8 +177,12 @@ public final class LogitCalibrationPanel extends JPanel {
     setMethod(method);
   }
 
-  /** Sets the displayed row count before the containing dialog is packed. */
-  void setPreferredVisibleRows(int rows) {
+  /**
+   * Sets the displayed row count before the containing dialog is packed.
+   *
+   * @param rows preferred number of visible mode rows
+   */
+  public void setPreferredVisibleRows(int rows) {
     Dimension viewport = table.getPreferredScrollableViewportSize();
     table.setPreferredScrollableViewportSize(
         new Dimension(viewport.width, rows * table.getRowHeight()));
@@ -277,7 +281,7 @@ public final class LogitCalibrationPanel extends JPanel {
    *
    * @param value short model name, MNL, MNP or Proportional
    */
-  void setMethod(String value) {
+  public void setMethod(String value) {
     method = value;
     reference.setEnabled(LogitCalibrationSettings.supportsMethod(method));
     referenceLabel.setEnabled(reference.isEnabled());
@@ -297,13 +301,21 @@ public final class LogitCalibrationPanel extends JPanel {
     referenceLabel.setToolTipText(reference.getToolTipText());
   }
 
-  /** Returns the reference mode currently selected in the draft. */
-  int getReferenceMode() {
+  /**
+   * Reads the current reference-mode selection.
+   *
+   * @return the reference mode ID selected in the draft
+   */
+  public int getReferenceMode() {
     return ((Number) reference.getValue()).intValue();
   }
 
-  /** Notifies the enclosing dialog when the reference mode changes. */
-  void addReferenceChangeListener(ChangeListener listener) {
+  /**
+   * Notifies the enclosing dialog when the reference mode changes.
+   *
+   * @param listener listener to notify
+   */
+  public void addReferenceChangeListener(ChangeListener listener) {
     reference.addChangeListener(listener);
   }
 
@@ -313,7 +325,7 @@ public final class LogitCalibrationPanel extends JPanel {
    * @return settings independent of every assignment scenario and OD selection
    * @throws IllegalArgumentException when a mode is repeated or inputs are incomplete
    */
-  LogitCalibrationSettings getSettings() {
+  public LogitCalibrationSettings getSettings() {
     Map<Integer, String> mapping = getTableMapping();
     if (reference.isEnabled()) {
       try {

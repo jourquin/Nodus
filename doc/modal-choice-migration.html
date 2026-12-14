@@ -159,11 +159,13 @@ deprecated package aliases</a></li>
 </nav>
 <h1 id="modal-choice-plugins-in-nodus-9.0">Modal-choice estimation and
 plugin migration in Nodus</h1>
-<p>All modal-choice implementations, estimators and their dialog now
-live in <code>edu.uclouvain.core.nodus.compute.modalsplit</code>,
-alongside <code>compute.assign</code>. The previous
-<code>compute.assign.modalsplit</code> package was removed in Nodus
-9.0.</p>
+<p>Modal-choice implementations and estimators live in
+<code>edu.uclouvain.core.nodus.compute.modalsplit</code>, alongside
+<code>compute.assign</code>. The estimation dialog and its formula
+preview live in
+<code>edu.uclouvain.core.nodus.compute.modalsplit.gui</code>. The
+previous <code>compute.assign.modalsplit</code> package was removed in
+Nodus 9.0.</p>
 <h2 id="upgrade-an-existing-plugin-jar">Upgrade an existing plugin
 JAR</h2>
 <p>When a project contains a plugin using the old

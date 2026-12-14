@@ -634,4 +634,6 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
   the same cost transformations
 - Record estimation settings above `@paramTable` in the output cost file
 - Add a "joint across groups" modal choice specification 
+- Reorganize the modal choice estimation GUI
+
 

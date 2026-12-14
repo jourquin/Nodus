@@ -25,7 +25,13 @@ public enum ModalTransform {
   /** Apply a Box–Cox transformation with an estimated exponent. */
   BOX_COX;
 
-  static ModalTransform fromLog(boolean log) {
+  /**
+   * Converts a legacy logarithm preference into a transformation.
+   *
+   * @param log whether to take the natural logarithm
+   * @return the logarithm or identity transformation
+   */
+  public static ModalTransform fromLog(boolean log) {
     return log ? LOG : NONE;
   }
 

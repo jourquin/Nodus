@@ -76,7 +76,7 @@ import com.bbn.openmap.tools.drawing.OMDrawingToolMouseMode;
 import com.bbn.openmap.util.I18n;
 import com.bbn.openmap.util.PropUtils;
 import edu.uclouvain.core.nodus.compute.assign.gui.AssignmentDlg;
-import edu.uclouvain.core.nodus.compute.modalsplit.ModalChoiceEstimationDlg;
+import edu.uclouvain.core.nodus.compute.modalsplit.gui.ModalChoiceEstimationDlg;
 import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
 import edu.uclouvain.core.nodus.compute.results.DetailedPathSelection;
 import edu.uclouvain.core.nodus.compute.results.gui.ResultsDlg;

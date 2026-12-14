@@ -1,7 +1,8 @@
 # Modal-choice estimation and plugin migration in Nodus {#modal-choice-plugins-in-nodus-9.0}
 
-All modal-choice implementations, estimators and their dialog now live in
-`edu.uclouvain.core.nodus.compute.modalsplit`, alongside `compute.assign`.
+Modal-choice implementations and estimators live in
+`edu.uclouvain.core.nodus.compute.modalsplit`, alongside `compute.assign`. The estimation
+dialog and its formula preview live in `edu.uclouvain.core.nodus.compute.modalsplit.gui`.
 The previous `compute.assign.modalsplit` package was removed in Nodus 9.0.
 
 ## Upgrade an existing plugin JAR

@@ -19,7 +19,7 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.compute.modalsplit;
+package edu.uclouvain.core.nodus.compute.modalsplit.gui;
 
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.util.I18n;
@@ -28,6 +28,12 @@ import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.assign.AssignmentParameters;
 import edu.uclouvain.core.nodus.compute.costs.CostParser;
+import edu.uclouvain.core.nodus.compute.modalsplit.LogitCalibration;
+import edu.uclouvain.core.nodus.compute.modalsplit.LogitCalibrationPanel;
+import edu.uclouvain.core.nodus.compute.modalsplit.LogitCalibrationSettings;
+import edu.uclouvain.core.nodus.compute.modalsplit.ModalEstimationOutput;
+import edu.uclouvain.core.nodus.compute.modalsplit.ModalParameterTable;
+import edu.uclouvain.core.nodus.compute.modalsplit.ModalTransform;
 import edu.uclouvain.core.nodus.compute.od.ODReader;
 import edu.uclouvain.core.nodus.helpbrowser.HelpBrowser;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
@@ -281,14 +287,17 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         "Natural-log and Box–Cox transformations require positive route durations.");
     boxCoxRangeLabel.setText(text("BoxCoxRange", "Box–Cox λ range"));
     boxCoxRangeLabel.setLabelFor(boxCoxRange);
-    for (int limit = BoxCoxProfile.MIN_LIMIT; limit <= BoxCoxProfile.MAX_LIMIT; limit++) {
+    for (int limit = LogitCalibration.MIN_BOX_COX_LIMIT;
+        limit <= LogitCalibration.MAX_BOX_COX_LIMIT; limit++) {
       boxCoxRange.addItem("−" + limit + " / +" + limit);
     }
-    int savedLimit = project.getLocalProperty(PREFIX + "boxCoxLimit", BoxCoxProfile.DEFAULT_LIMIT);
-    if (savedLimit < BoxCoxProfile.MIN_LIMIT || savedLimit > BoxCoxProfile.MAX_LIMIT) {
-      savedLimit = BoxCoxProfile.DEFAULT_LIMIT;
+    int savedLimit =
+        project.getLocalProperty(PREFIX + "boxCoxLimit", LogitCalibration.DEFAULT_BOX_COX_LIMIT);
+    if (savedLimit < LogitCalibration.MIN_BOX_COX_LIMIT
+        || savedLimit > LogitCalibration.MAX_BOX_COX_LIMIT) {
+      savedLimit = LogitCalibration.DEFAULT_BOX_COX_LIMIT;
     }
-    boxCoxRange.setSelectedIndex(savedLimit - BoxCoxProfile.MIN_LIMIT);
+    boxCoxRange.setSelectedIndex(savedLimit - LogitCalibration.MIN_BOX_COX_LIMIT);
     tooltip(boxCoxRange, "boxCoxRange", "Use this search range for each fitted Box–Cox exponent.");
     boxCoxRangeLabel.setToolTipText(boxCoxRange.getToolTipText());
     generalizedCost.setText(text("GeneralizedCost", "Generalized cost specification"));
@@ -632,11 +641,11 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     return new JSpinner(new SpinnerNumberModel(saved, min, max, step));
   }
 
-  /** Resolves a project-local destination and snapshots it before any overwrite prompt. */
-  private LogitCostFile.Target outputTarget(Path source) throws IOException {
+  /** Resolves a project-local destination. */
+  private Path outputPath(Path source) throws IOException {
     String name = destinationCosts.getText().strip();
     if (name.isEmpty()) {
-      return LogitCostFile.target(source, source);
+      return source;
     }
     if (!name.endsWith(NodusC.TYPE_COSTS)) {
       name += NodusC.TYPE_COSTS;
@@ -661,12 +670,11 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
       throw new IllegalArgumentException(
           text("LinkedDestinationCosts", "Choose a regular file for the destination."));
     }
-    return LogitCostFile.target(source, output);
+    return output;
   }
 
-  private LogitCostFile.Target confirmOutputs(
-      LogitCostFile.Target target, String table, boolean tableExists) {
-    if (!target.requiresConfirmation()) {
+  private ModalEstimationOutput confirmOutputs(ModalEstimationOutput output, boolean tableExists) {
+    if (!output.requiresConfirmation()) {
       if (tableExists
           && JOptionPane.showConfirmDialog(
                   this,
@@ -674,19 +682,19 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
                           "OverwriteTable",
                           "The parameter table already exists. Replace its contents?")
                       + "\n"
-                      + table,
+                      + output.parameterTable(),
                   getTitle(),
                   JOptionPane.YES_NO_OPTION,
                   JOptionPane.WARNING_MESSAGE)
               != JOptionPane.YES_OPTION) {
         return null;
       }
-      return target;
+      return output;
     }
     String message =
         text("OverwriteCostFile", "The destination cost file already exists.")
             + "\n"
-            + target.file.getFileName();
+            + output.costFile().getFileName();
     if (tableExists) {
       message +=
           "\n\n"
@@ -694,7 +702,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
                   "ReplaceParameterTableContents",
                   "Continuing will replace the contents of this parameter table.")
               + "\n"
-              + table;
+              + output.parameterTable();
     }
     String[] choices = {
       text("Cancel", "Cancel"),
@@ -712,9 +720,9 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
             choices,
             choices[0]);
     if (choice == 1) {
-      return target;
+      return output;
     }
-    return choice == 2 ? target.keepingDestination() : null;
+    return choice == 2 ? output.keepingDestination() : null;
   }
 
   /**
@@ -741,13 +749,11 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     final boolean conditionalTimeFit = conditionalTime.isSelected();
     final boolean movingOnly = movingTimeOnly.isSelected();
     final boolean inHours = timeInHours.isSelected();
-    final int lambdaLimit = BoxCoxProfile.MIN_LIMIT + boxCoxRange.getSelectedIndex();
+    final int lambdaLimit = LogitCalibration.MIN_BOX_COX_LIMIT + boxCoxRange.getSelectedIndex();
     final boolean openReport = displayReport.isSelected();
-    final String table;
     final String selectedCostFile;
-    final LogitCostFile.Target requestedTarget;
+    final ModalEstimationOutput requestedOutput;
     final double maxAbs;
-    final String mergedTable;
     int validationTab = DATA_TAB;
     try {
       settings = observations.getSettings();
@@ -757,11 +763,9 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
       parameters.setModalSplitMethodName(selectedMethod());
       selectedCostFile = costFile.getSelectedItem().toString();
       parameters.setCostFunctions(selectedCostFile);
-      requestedTarget = outputTarget(parameters.getCostFunctionsPath());
-      table = ModalParameterTable.nameForCostFile(requestedTarget.file.getFileName().toString());
-      mergedTable =
-          ModalMatrixMerge.validateName(
-              mergedMatrix.getText(), settings.getTables().values(), table);
+      Path source = parameters.getCostFunctionsPath();
+      requestedOutput = ModalEstimationOutput.prepare(
+          source, outputPath(source), mergedMatrix.getText(), settings);
       parameters.setMaxDetourRatio(((Number) detour.getValue()).doubleValue());
       parameters.setThreads(((Number) threads.getValue()).intValue());
       validationTab = MODEL_TAB;
@@ -782,21 +786,16 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     final boolean tableExists;
     final boolean mergedExists;
     try {
-      tableExists = ModalParameterTable.exists(project.getMainJDBCConnection(), table);
-      if (tableExists) {
-        ModalParameterTable.checkSchema(project.getMainJDBCConnection(), table);
-      }
-      mergedExists =
-          !mergedTable.isEmpty()
-              && ModalMatrixMerge.exists(project.getMainJDBCConnection(), mergedTable);
+      tableExists = requestedOutput.parameterTableExists(project.getMainJDBCConnection());
+      mergedExists = requestedOutput.mergedTableExists(project.getMainJDBCConnection());
     } catch (Exception failure) {
       tabs.setSelectedIndex(DATA_TAB);
       JOptionPane.showMessageDialog(
           this, failure.getMessage(), getTitle(), JOptionPane.ERROR_MESSAGE);
       return;
     }
-    final LogitCostFile.Target target = confirmOutputs(requestedTarget, table, tableExists);
-    if (target == null) {
+    final ModalEstimationOutput output = confirmOutputs(requestedOutput, tableExists);
+    if (output == null) {
       return;
     }
     int mergeChoice = 1;
@@ -809,7 +808,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
               this,
               text("OverwriteMergedMatrix", "The merged OD table already exists.")
                   + "\n"
-                  + mergedTable,
+                  + output.mergedTable(),
               getTitle(),
               JOptionPane.DEFAULT_OPTION,
               JOptionPane.WARNING_MESSAGE,
@@ -821,14 +820,15 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
       }
     }
     // Skipping applies only to this run; retain the requested name for the next estimation.
-    final String mergeOutput = mergedExists && mergeChoice == 2 ? "" : mergedTable;
+    final boolean mergeOutput = mergeChoice != 2;
     final boolean overwriteMerge = mergedExists && mergeChoice == 1;
     project.setLocalProperty(LogitCalibrationSettings.PROPERTY, settings.encode());
-    project.setLocalProperty(PREFIX + "mergedMatrix", mergedTable);
+    project.setLocalProperty(PREFIX + "mergedMatrix", output.mergedTable());
     project.setLocalProperty(PREFIX + "method", selectedMethod());
     project.setLocalProperty(PREFIX + "costFile", selectedCostFile);
     project.setLocalProperty(
-        PREFIX + "destinationCosts", target.isCopy() ? target.file.getFileName().toString() : "");
+        PREFIX + "destinationCosts",
+        output.isCopy() ? output.costFile().getFileName().toString() : "");
     project.setLocalProperty(PREFIX + "exact", exact);
     project.setLocalProperty(PREFIX + "detour", detour.getValue().toString());
     project.setLocalProperty(PREFIX + "threads", threads.getValue().toString());
@@ -866,7 +866,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
           calibration.setTransitTimeOptions(movingOnly, inHours);
           calibration.setBoxCoxLimit(lambdaLimit);
           boolean saved = calibration.estimateToTable(
-              exact, table, pivots, maxAbs, mergeOutput, overwriteMerge, target);
+              exact, pivots, maxAbs, mergeOutput, overwriteMerge, output);
           warnAboutBounds = saved && calibration.hasNonNegativeCoefficients();
           warnAboutTimeValues = saved && calibration.hasNonPositiveTimeValues();
           return saved;
@@ -896,7 +896,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
               mapPanel.showAssignmentMessage(warning.toString(), JOptionPane.WARNING_MESSAGE);
             }
             if (openReport) {
-              new HelpBrowser().launchBrowser(LogitCalibration.reportPath(target.file).toUri());
+              new HelpBrowser().launchBrowser(output.reportFile().toUri());
             }
           } else {
             mapPanel.getSoundPlayer().play(SoundPlayer.SOUND_FAILURE);

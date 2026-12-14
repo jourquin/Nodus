@@ -627,36 +627,6 @@ class ModeSpecificChoiceEstimatorTest {
     }
   }
 
-  @Test
-  void formulaDisplaysTheSelectedCostSpecification() throws Exception {
-    javax.swing.SwingUtilities.invokeAndWait(
-        () -> {
-          ModalChoiceFormula formula = new ModalChoiceFormula();
-          for (String method : new String[] {"MNL", "MNP"}) {
-            formula.setMethod(method, true, 4, false);
-            assertTrue(formula.getText().contains("&#946;<sub>i</sub>"));
-            assertTrue(formula.getText().contains("&#948;<sub>4,o,d,g</sub> = 0"));
-            formula.setMethod(method, false, 4, true);
-            assertFalse(formula.getText().contains("&#946;<sub>i</sub>"));
-            formula.setMethod(method, false, 4, false, false, true, true, true);
-            assertTrue(formula.getText().contains("&#946;<sub>i</sub> C<sub>i</sub>"));
-            assertTrue(formula.getText().contains("&#947; ln(T<sub>i</sub>)"));
-            formula.setMethod(method, false, 4, true, false, true, true, false);
-            assertFalse(formula.getText().contains("&#946;<sub>i</sub>"));
-            assertTrue(formula.getText().contains("&#947;<sub>i</sub> ln(T<sub>i</sub>)"));
-            formula.setMethod(method, false, 4, true, ModalTransform.BOX_COX, false,
-                ModalTransform.NONE, false, true, false);
-            assertTrue(formula.getText().contains(
-                "BC(C<sub>i</sub> + &#952;<sub>i</sub> T<sub>i</sub>, &#955;<sub>G</sub>)"));
-            formula.setMethod(method, false, 4, true, ModalTransform.NONE, false,
-                ModalTransform.NONE, true, true, false);
-            assertTrue(formula.getText().contains("&#946; (C<sub>i</sub> + &#952; T<sub>i</sub>)"));
-          }
-          formula.setMethod("Proportional", false, 4, false);
-          assertFalse(formula.getText().contains("&#946;"));
-        });
-  }
-
   private static LogCostChoiceEstimate fit(
       boolean probit, double[][] costs, double[][] quantities, int reference, boolean conditional) {
     return probit

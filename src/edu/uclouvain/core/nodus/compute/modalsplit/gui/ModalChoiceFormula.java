@@ -19,10 +19,11 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.compute.modalsplit;
+package edu.uclouvain.core.nodus.compute.modalsplit.gui;
 
 import com.bbn.openmap.Environment;
 import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.compute.modalsplit.ModalTransform;
 import java.awt.Dimension;
 import javax.swing.JLabel;
 

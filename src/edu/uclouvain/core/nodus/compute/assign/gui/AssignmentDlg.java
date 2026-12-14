@@ -1505,24 +1505,15 @@ public class AssignmentDlg extends EscapeDialog {
     scriptPanel.setBorder(
         BorderFactory.createTitledBorder(
             i18n.get(AssignmentDlg.class, "Post_assignment_script", "Post-assignment")));
-    GridBagConstraints scriptControlConstraints = new GridBagConstraints();
-    scriptControlConstraints.gridx = 0;
-    scriptControlConstraints.gridy = 0;
-    scriptControlConstraints.weightx = 1.0;
-    scriptControlConstraints.fill = GridBagConstraints.HORIZONTAL;
-    scriptControlConstraints.insets = new Insets(0, 5, 2, 5);
-    scriptPanel.add(postAssignScriptChekbox, scriptControlConstraints);
-    scriptControlConstraints.gridy = 1;
-    scriptControlConstraints.insets = new Insets(0, 5, 5, 5);
-    scriptPanel.add(postAssignmentScriptTextField, scriptControlConstraints);
-    GridBagConstraints sectionConstraints = new GridBagConstraints();
-    sectionConstraints.gridx = 0;
-    sectionConstraints.gridy = 7;
-    sectionConstraints.gridwidth = 4;
-    sectionConstraints.weightx = 1.0;
-    sectionConstraints.fill = GridBagConstraints.HORIZONTAL;
-    sectionConstraints.insets = new Insets(0, 10, 5, 10);
-    mainPanel.add(scriptPanel, sectionConstraints);
+    scriptPanel.add(postAssignScriptChekbox,
+        new GridBagConstraints(0, 0, 1, 1, 1.0, 0.0, GridBagConstraints.CENTER,
+            GridBagConstraints.HORIZONTAL, new Insets(0, 5, 2, 5), 0, 0));
+    scriptPanel.add(postAssignmentScriptTextField,
+        new GridBagConstraints(0, 1, 1, 1, 1.0, 0.0, GridBagConstraints.CENTER,
+            GridBagConstraints.HORIZONTAL, new Insets(0, 5, 5, 5), 0, 0));
+    mainPanel.add(scriptPanel,
+        new GridBagConstraints(0, 7, 4, 1, 1.0, 0.0, GridBagConstraints.CENTER,
+            GridBagConstraints.HORIZONTAL, new Insets(0, 10, 5, 10), 0, 0));
     highlightedAreaCheckBox.setText(
         i18n.get(AssignmentDlg.class, "Limit_to_highlighted_area", "Limit to highlighted area"));
     highlightedAreaCheckBox.setOpaque(false);
@@ -1537,8 +1528,9 @@ public class AssignmentDlg extends EscapeDialog {
     descriptionFieldConstraints.fill = GridBagConstraints.HORIZONTAL;
     descriptionFieldConstraints.insets = new Insets(0, 5, 5, 5);
     descriptionPanel.add(descriptionTextField, descriptionFieldConstraints);
-    sectionConstraints.gridy = 8;
-    mainPanel.add(descriptionPanel, sectionConstraints);
+    mainPanel.add(descriptionPanel,
+        new GridBagConstraints(0, 8, 4, 1, 1.0, 0.0, GridBagConstraints.CENTER,
+            GridBagConstraints.HORIZONTAL, new Insets(0, 10, 5, 10), 0, 0));
 
     GridBagConstraints preferencesButtonConstraints = new GridBagConstraints();
     preferencesButtonConstraints.anchor = GridBagConstraints.SOUTHWEST;
