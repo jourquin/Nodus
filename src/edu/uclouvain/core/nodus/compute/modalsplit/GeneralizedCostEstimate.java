@@ -16,9 +16,11 @@
 
 package edu.uclouvain.core.nodus.compute.modalsplit;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -35,19 +37,23 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
   private static final double WEIGHT_TOLERANCE = 1e-6;
   private static final double MIN_COST_WEIGHT = 1e-8;
   private static final int MAX_CACHED_TRIALS = 4096;
+  private static final double JOINT_SCORE_TOLERANCE = 2e-8;
+  private static final double JOINT_PARAMETER_TOLERANCE = 0.002;
 
   private final String method;
   private final double[] timeValues;
   private final boolean[] informativeTimes;
+  private final boolean jointBoxCoxFit;
   final double costsOnlyLikelihood;
 
   private GeneralizedCostEstimate(LogCostChoiceEstimate fit, boolean probit, double[] timeValues,
-      boolean[] informativeTimes, double costsOnlyLikelihood) {
+      boolean[] informativeTimes, double costsOnlyLikelihood, boolean jointBoxCoxFit) {
     super(fit);
     method = probit ? "MNP" : "MNL";
     this.timeValues = timeValues;
     this.informativeTimes = informativeTimes;
     this.costsOnlyLikelihood = costsOnlyLikelihood;
+    this.jointBoxCoxFit = jointBoxCoxFit;
   }
 
   static GeneralizedCostEstimate estimate(
@@ -62,10 +68,105 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
       double[][] costs, double[][] durations, double[][] quantities, int reference,
       BooleanSupplier proceed, boolean probit, boolean conditionalTime, ModalTransform transform,
       int boxCoxLimit, boolean parallel) {
-    Profile profile = new Profile(costs, durations, quantities, reference, proceed, probit,
+    return (GeneralizedCostEstimate) estimateGroups(costs, durations, quantities, null, reference,
+        proceed, probit, conditionalTime, transform, boxCoxLimit, parallel).get(0);
+  }
+
+  static Map<Integer, LogCostChoiceEstimate> estimateGroups(double[][] costs, double[][] durations,
+      double[][] quantities, int[] groups, int reference, BooleanSupplier proceed, boolean probit,
+      boolean conditionalTime, ModalTransform transform, int boxCoxLimit, boolean parallel) {
+    Profile profile = new Profile(costs, durations, quantities, groups, reference, proceed, probit,
         conditionalTime, transform, boxCoxLimit, parallel);
     int[] timeIndices = IntStream.range(0, profile.scales.length)
         .filter(i -> profile.informativeTimes[i]).toArray();
+    if (transform == ModalTransform.BOX_COX && timeIndices.length > 0) {
+      try {
+        Map<Integer, LogCostChoiceEstimate> joint = fitJointBoxCox(profile, timeIndices);
+        if (joint != null) {
+          return joint;
+        }
+      } catch (CancellationException cancelled) {
+        throw cancelled;
+      } catch (IllegalArgumentException | IllegalStateException numericalFailure) {
+        // The profile can still find a valid fit outside the direct optimizer's starting points.
+      }
+    }
+    return fitProfile(profile, timeIndices);
+  }
+
+  private static Map<Integer, LogCostChoiceEstimate> fitJointBoxCox(Profile profile,
+      int[] timeIndices) {
+    GeneralizedCostOptimizer optimizer = new GeneralizedCostOptimizer(
+        profile.costs, profile.durations, profile.quantities, profile.groups, profile.reference,
+        profile.probit, profile.shared, profile.scales, timeIndices, profile.lambdaLimit,
+        profile.proceed, profile.parallel);
+    final double[] seedExponents = {0, 1, -1};
+    final double[] seedWeights = {0.25, 1, 0.5};
+    List<GeneralizedCostOptimizer.Fit> attempts = new ArrayList<>(seedExponents.length);
+    for (int i = 0; i < seedExponents.length; i++) {
+      final double[] timeValues = new double[profile.scales.length];
+      for (int index : timeIndices) {
+        timeValues[index] = seedWeights[i] * profile.scales[index];
+      }
+      double lambda = seedExponents[i];
+      Map<Integer, LogCostChoiceEstimate> seed = profile.fit(timeValues, lambda, true, null);
+      if (seed != null) {
+        GeneralizedCostOptimizer.Fit attempt = optimizer.fit(seed, timeValues, lambda);
+        if (attempt != null) {
+          attempts.add(attempt);
+        }
+      }
+      // Require independent starting points to agree before trusting the local optimizer.
+      if (attempts.size() >= 2) {
+        final GeneralizedCostOptimizer.Fit best = attempts.stream()
+            .max(Comparator.comparingDouble(fit -> fit.score)).orElseThrow();
+        if (attempts.stream().anyMatch(other -> other != best && agree(profile, best, other))) {
+          return finishJointFit(profile, best);
+        }
+      }
+    }
+    return null;
+  }
+
+  private static boolean agree(Profile profile, GeneralizedCostOptimizer.Fit first,
+      GeneralizedCostOptimizer.Fit second) {
+    if (Math.abs(first.score - second.score) > JOINT_SCORE_TOLERANCE
+        || Math.abs(first.lambda - second.lambda) > JOINT_PARAMETER_TOLERANCE) {
+      return false;
+    }
+    for (int i = 0; i < first.timeValues.length; i++) {
+      double scale = profile.scales[i] + Math.max(first.timeValues[i], second.timeValues[i]);
+      if (Math.abs(first.timeValues[i] - second.timeValues[i])
+          > JOINT_PARAMETER_TOLERANCE * scale) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static Map<Integer, LogCostChoiceEstimate> finishJointFit(Profile profile,
+      GeneralizedCostOptimizer.Fit selected) {
+    final double[] zeros = new double[profile.scales.length];
+    final Map<Integer, LogCostChoiceEstimate> baseline =
+        profile.fit(zeros, selected.lambda, true, null);
+    // Reuse the established coefficient validation, reporting scale and conditional covariance.
+    final Map<Integer, LogCostChoiceEstimate> fit = Arrays.equals(selected.timeValues, zeros)
+        ? baseline : profile.fit(selected.timeValues, selected.lambda, true, null);
+    if (fit == null || fit.values().iterator().next().hasNonNegativeCost()
+        || Math.abs(LogCostChoiceEstimator.likelihoodPerQuantity(fit) - selected.score)
+            > JOINT_SCORE_TOLERANCE
+        || (baseline != null
+            && LogCostChoiceEstimator.likelihoodPerQuantity(baseline) > selected.score
+                + JOINT_SCORE_TOLERANCE)) {
+      return null;
+    }
+    return withTimeValues(fit, baseline, profile.probit, selected.timeValues,
+        profile.informativeTimes, true);
+  }
+
+  private static Map<Integer, LogCostChoiceEstimate> fitProfile(
+      Profile profile, int[] timeIndices) {
+    final ModalTransform transform = profile.transform;
     int[] active = transform == ModalTransform.BOX_COX
         ? IntStream.concat(Arrays.stream(timeIndices), IntStream.of(profile.scales.length))
             .toArray()
@@ -113,20 +214,20 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
     }
     double[] zeros = new double[profile.scales.length];
     Double lambda = profile.lambda(best.weights);
-    LogCostChoiceEstimate baseline = profile.fit(zeros, lambda, true, null);
-    double costsOnlyLikelihood = baseline == null ? Double.NaN : baseline.getLogLikelihood();
-    LogCostChoiceEstimate normalizedFit = profile.fit(best.weights, lambda, false, null);
+    Map<Integer, LogCostChoiceEstimate> baseline = profile.fit(zeros, lambda, true, null);
+    Map<Integer, LogCostChoiceEstimate> normalizedFit = profile.fit(best.weights, lambda,
+        false, null);
     if (normalizedFit == null) {
       throw new IllegalStateException("Cannot refit the selected generalized-cost model");
     }
-    if (normalizedFit.hasNonNegativeCost()) {
-      return new GeneralizedCostEstimate(normalizedFit, probit, zeros, profile.informativeTimes,
-          costsOnlyLikelihood);
+    if (normalizedFit.values().iterator().next().hasNonNegativeCost()) {
+      return withTimeValues(normalizedFit, baseline, profile.probit, zeros,
+          profile.informativeTimes, false);
     }
     double[] timeValues = new double[zeros.length];
     for (int i : timeIndices) {
       double weight = best.weights[i];
-      if (weight == 1 || (!conditionalTime && transform != ModalTransform.LOG
+      if (weight == 1 || (!profile.shared && transform != ModalTransform.LOG
           && 1 - weight <= MIN_COST_WEIGHT)) {
         throw new IllegalStateException(
             "The generalized-cost fit favors the time-only limit."
@@ -138,14 +239,25 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
       }
     }
     // Undo the profiling scale so the fitted coefficients and covariance use the original units.
-    LogCostChoiceEstimate fit = Arrays.equals(timeValues, zeros) ? baseline
+    Map<Integer, LogCostChoiceEstimate> fit = Arrays.equals(timeValues, zeros) ? baseline
         : profile.fit(timeValues, lambda, true, null);
     if (fit == null) {
       throw new IllegalStateException(
           "Cannot fit the generalized-cost model in the selected units");
     }
-    return new GeneralizedCostEstimate(fit, probit, timeValues, profile.informativeTimes,
-        costsOnlyLikelihood);
+    return withTimeValues(fit, baseline, profile.probit, timeValues, profile.informativeTimes,
+        false);
+  }
+
+  private static Map<Integer, LogCostChoiceEstimate> withTimeValues(
+      Map<Integer, LogCostChoiceEstimate> fits, Map<Integer, LogCostChoiceEstimate> baseline,
+      boolean probit, double[] timeValues, boolean[] informativeTimes, boolean jointBoxCoxFit) {
+    Map<Integer, LogCostChoiceEstimate> estimates = new LinkedHashMap<>();
+    fits.forEach((group, fit) -> estimates.put(group,
+        new GeneralizedCostEstimate(fit, probit, timeValues, informativeTimes,
+            baseline == null ? Double.NaN : baseline.get(group).getLogLikelihood(),
+            jointBoxCoxFit)));
+    return estimates;
   }
 
   private static Point refineOne(Profile profile, Point best, int index) {
@@ -268,10 +380,6 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
     return candidate.score > best.score + PROFILE_TOLERANCE ? candidate : best;
   }
 
-  private static double score(LogCostChoiceEstimate fit) {
-    return fit == null ? Double.NEGATIVE_INFINITY : fit.getLogLikelihood() / fit.getTotalQuantity();
-  }
-
   static Double savedTimeValue(Properties properties, String key) {
     String value = properties.getProperty(key);
     if (value == null) {
@@ -300,6 +408,10 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
 
   boolean isTimeValueShared() {
     return timeValues.length == 1;
+  }
+
+  boolean usedJointBoxCoxFit() {
+    return jointBoxCoxFit;
   }
 
   double[] getTimeValues() {
@@ -344,9 +456,24 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
     final double[] weights;
     final double score;
 
-    Point(double[] weights, LogCostChoiceEstimate fit) {
+    Point(double[] weights, Map<Integer, LogCostChoiceEstimate> fit) {
       this.weights = weights;
-      this.score = score(fit);
+      this.score = fit == null ? Double.NEGATIVE_INFINITY
+          : LogCostChoiceEstimator.likelihoodPerQuantity(fit);
+    }
+  }
+
+  /** First usable cost and duration per mode, within one commodity group. */
+  private static final class FirstObservation {
+    final double[] logRatios;
+    final double[] costs;
+    final double[] durations;
+
+    FirstObservation(int modes) {
+      logRatios = new double[modes];
+      Arrays.fill(logRatios, Double.NaN);
+      costs = new double[modes];
+      durations = new double[modes];
     }
   }
 
@@ -354,6 +481,7 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
     final double[][] costs;
     final double[][] durations;
     final double[][] quantities;
+    final int[] groups;
     final int reference;
     final BooleanSupplier proceed;
     final boolean probit;
@@ -368,12 +496,14 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
     private double[] previousWeights;
     private LogCostChoiceEstimator.WarmStart previousFit;
 
-    Profile(double[][] costs, double[][] durations, double[][] quantities, int reference,
+    Profile(double[][] costs, double[][] durations, double[][] quantities, int[] groups,
+        int reference,
         BooleanSupplier proceed, boolean probit, boolean shared, ModalTransform transform,
         int lambdaLimit, boolean parallel) {
       this.costs = costs;
       this.durations = durations;
       this.quantities = quantities;
+      this.groups = groups;
       this.reference = reference;
       this.proceed = proceed;
       this.probit = probit;
@@ -386,10 +516,7 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
       informativeTimes = new boolean[scales.length];
       double[] logRatios = new double[scales.length];
       int[] observations = new int[scales.length];
-      double[] firstLogRatio = new double[modes];
-      Arrays.fill(firstLogRatio, Double.NaN);
-      double[] firstCost = new double[modes];
-      double[] firstDuration = new double[modes];
+      Map<Integer, FirstObservation> firstByGroup = new HashMap<>();
       boolean[] positiveTime = new boolean[modes];
       boolean[] varyingCost = new boolean[modes];
       boolean[] varyingTime = new boolean[modes];
@@ -397,6 +524,9 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
       weightedCosts = new double[costs.length][modes];
       for (int row = 0; row < costs.length; row++) {
         checkCancellation(row);
+        final int group = groups == null ? 0 : groups[row];
+        final FirstObservation first =
+            firstByGroup.computeIfAbsent(group, key -> new FirstObservation(modes));
         int available = 0;
         double total = 0;
         for (int mode = 0; mode < modes; mode++) {
@@ -416,14 +546,14 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
           }
           int index = shared ? 0 : mode;
           double logRatio = Math.log(costs[row][mode]) - Math.log(time);
-          if (Double.isNaN(firstLogRatio[mode])) {
-            firstLogRatio[mode] = logRatio;
-            firstCost[mode] = costs[row][mode];
-            firstDuration[mode] = time;
+          if (Double.isNaN(first.logRatios[mode])) {
+            first.logRatios[mode] = logRatio;
+            first.costs[mode] = costs[row][mode];
+            first.durations[mode] = time;
           } else {
-            varyingRatio[mode] |= Math.abs(logRatio - firstLogRatio[mode]) > 1e-12;
-            varyingCost[mode] |= costs[row][mode] != firstCost[mode];
-            varyingTime[mode] |= time != firstDuration[mode];
+            varyingRatio[mode] |= Math.abs(logRatio - first.logRatios[mode]) > 1e-12;
+            varyingCost[mode] |= costs[row][mode] != first.costs[mode];
+            varyingTime[mode] |= time != first.durations[mode];
           }
           if (time > 0) {
             positiveTime[mode] = true;
@@ -489,7 +619,7 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
       Double lambda = lambda(weights);
       LogCostChoiceEstimator.WarmStart start =
           nearby ? previousFit : new LogCostChoiceEstimator.WarmStart();
-      LogCostChoiceEstimate fit = fit(weights, lambda, false, start);
+      Map<Integer, LogCostChoiceEstimate> fit = fit(weights, lambda, false, start);
       if (fit == null && nearby) {
         // A poor starting point must not discard a trial that fits from the default parameters.
         start = new LogCostChoiceEstimator.WarmStart();
@@ -507,8 +637,8 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
           ? (2 * weights[scales.length] - 1) * lambdaLimit : null;
     }
 
-    LogCostChoiceEstimate fit(double[] weights, Double lambda, boolean inOriginalUnits,
-        LogCostChoiceEstimator.WarmStart start) {
+    Map<Integer, LogCostChoiceEstimate> fit(double[] weights, Double lambda,
+        boolean inOriginalUnits, LogCostChoiceEstimator.WarmStart start) {
       boolean log = transform == ModalTransform.LOG;
       // Only a common rescaling preserves a common slope for the power (including raw) model.
       // Logarithms can also absorb a separate scale in each modal intercept.
@@ -538,8 +668,9 @@ final class GeneralizedCostEstimate extends LogCostChoiceEstimate {
         }
       }
       try {
-        return LogCostChoiceEstimator.estimate(weightedCosts, null, quantities, reference, proceed,
-            probit, true, log, false, false, lambda, null, parallel, start);
+        return LogCostChoiceEstimator.estimateGroups(weightedCosts, null, quantities, groups,
+            reference, proceed, probit, false, true, log, false, false, lambda, null, parallel,
+            start);
       } catch (CancellationException cancelled) {
         throw cancelled;
       } catch (IllegalStateException unavailableFit) {

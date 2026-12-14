@@ -17,7 +17,9 @@
 package edu.uclouvain.core.nodus.compute.modalsplit;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.RecursiveTask;
@@ -27,15 +29,17 @@ import java.util.function.BooleanSupplier;
  * Shared numerical engine for quantity-weighted logit, independent-error probit and proportional
  * fits.
  *
- * <p>Each call fits one group using equally shaped {@code [OD row][mode column]} arrays. Positive
- * finite costs identify available modes; NaN and nonpositive finite costs identify unavailable
- * modes, which must have zero observed quantity. Infinite costs, negative/nonfinite quantities and
- * inconsistent dimensions are rejected. Zero-total rows are ignored. The reference is a column
- * index, not a Nodus mode ID. Inputs are read without modification.
+ * <p>Each call fits one or more commodity groups using equally shaped {@code [OD row][mode column]}
+ * arrays. Positive finite costs identify available modes; NaN and nonpositive finite costs identify
+ * unavailable modes, which must have zero observed quantity. Infinite costs, negative/nonfinite
+ * quantities and inconsistent dimensions are rejected. Zero-total rows are ignored. The reference
+ * is a column index, not a Nodus mode ID. Inputs are read without modification.
  *
  * <p>The free parameter vector contains the nonreference intercepts in column order, followed by a
  * common cost coefficient or M mode-specific cost coefficients for logit/probit, followed by
- * optional common or mode-specific transit-time coefficients. Within each OD,
+ * optional common or mode-specific transit-time coefficients. A joint fit gives each group its
+ * own intercepts for logit and probit and shares the slopes across groups. Joint proportional
+ * shares its intercepts, which represent the modal factors. Within each OD,
  * features are centered on the first available alternative; common utility shifts leave
  * probabilities unchanged. Cost and time features are scaled for optimization and
  * coefficients/uncertainty are transformed back before returning. Proportional choice instead fixes
@@ -64,9 +68,23 @@ final class LogCostChoiceEstimator {
   /** Reuses the solver's scaled coefficients between nearby fits of the same specification. */
   static final class WarmStart {
     private double[] parameters;
+
+    boolean hasParameters() {
+      return parameters != null;
+    }
   }
 
   private LogCostChoiceEstimator() {}
+
+  static double likelihoodPerQuantity(Map<Integer, LogCostChoiceEstimate> groups) {
+    double likelihood = 0;
+    double quantity = 0;
+    for (LogCostChoiceEstimate estimate : groups.values()) {
+      likelihood += estimate.getLogLikelihood();
+      quantity += estimate.getTotalQuantity();
+    }
+    return likelihood / quantity;
+  }
 
   /**
    * Fits nonreference intercepts with fixed inverse-cost utility offsets.
@@ -90,8 +108,8 @@ final class LogCostChoiceEstimator {
   static LogCostChoiceEstimate estimateProportional(
       double[][] costs, double[][] quantities, int referenceMode,
       java.util.function.BooleanSupplier proceed, boolean logCost, Double costLambda) {
-    return estimate(costs, null, quantities, referenceMode, proceed, false, true, true, logCost,
-        false, false, costLambda, null, false, null);
+    return estimateGroups(costs, null, quantities, null, referenceMode, proceed, false, true, true,
+        logCost, false, false, costLambda, null, false, null).get(0);
   }
 
   /**
@@ -155,8 +173,9 @@ final class LogCostChoiceEstimator {
       BooleanSupplier proceed, boolean probit, boolean conditional, boolean logCost,
       boolean logTime, boolean conditionalTime, Double costLambda, Double timeLambda,
       boolean parallel, WarmStart warmStart) {
-    return estimate(costs, times, quantities, referenceMode, proceed, probit, false, conditional,
-        logCost, logTime, conditionalTime, costLambda, timeLambda, parallel, warmStart);
+    return estimateGroups(costs, times, quantities, null, referenceMode, proceed, probit, false,
+        conditional, logCost, logTime, conditionalTime, costLambda, timeLambda, parallel,
+        warmStart).get(0);
   }
 
   /**
@@ -167,10 +186,11 @@ final class LogCostChoiceEstimator {
    * proportional offset is excluded from the information matrix because its coefficient is not
    * fitted.
    */
-  private static LogCostChoiceEstimate estimate(
+  static Map<Integer, LogCostChoiceEstimate> estimateGroups(
       double[][] costs,
       double[][] times,
       double[][] quantities,
+      int[] commodityGroups,
       int referenceMode,
       java.util.function.BooleanSupplier continueEstimation,
       boolean probit,
@@ -188,6 +208,7 @@ final class LogCostChoiceEstimator {
         || costs.length == 0
         || costs.length != quantities.length
         || (times != null && times.length != costs.length)
+        || (commodityGroups != null && commodityGroups.length != costs.length)
         || costs[0] == null
         || costs[0].length < 2) {
       throw new IllegalArgumentException(
@@ -199,21 +220,25 @@ final class LogCostChoiceEstimator {
     int costSlopes = proportional ? 0 : conditional ? 1 : modes;
     int timeSlopes = !withTime ? 0 : conditionalTime ? 1 : modes;
     int slopes = costSlopes + timeSlopes;
-    int costIndex = modes - 1;
-    final int timeIndex = costIndex + costSlopes;
-    final int size = costIndex + slopes;
+    int interceptsPerGroup = modes - 1;
+    final int featureCount = interceptsPerGroup + slopes;
     final boolean bounded = !proportional;
     if (referenceMode < 0 || referenceMode >= modes) {
       throw new IllegalArgumentException("Reference mode must be a zero-based column index");
     }
-    List<Observation> observations = new ArrayList<>();
-    double totalQuantity = 0;
-    double[] scales = new double[slopes];
+    final List<Observation> observations = new ArrayList<>();
+    final double[] scales = new double[slopes];
     double[] costCenters = new double[modes];
     double[] timeCenters = new double[modes];
     java.util.Arrays.fill(costCenters, Double.NaN);
     java.util.Arrays.fill(timeCenters, Double.NaN);
-    double[] modeQuantities = new double[modes];
+    Map<Integer, Group> groups = new LinkedHashMap<>();
+    boolean[] usedModes = new boolean[modes];
+    double[] logChoiceCounts = new double[modes + 1];
+    for (int count = 2; count <= modes; count++) {
+      logChoiceCounts[count] = Math.log(count);
+    }
+    double totalQuantity = 0;
     for (int row = 0; row < costs.length; row++) {
       if (row % 256 == 0) {
         checkCancelled(continueEstimation);
@@ -241,7 +266,6 @@ final class LogCostChoiceEstimator {
           available++;
         }
         rowQuantity += quantity;
-        modeQuantities[mode] += quantity;
       }
       totalQuantity += rowQuantity;
       if (!Double.isFinite(totalQuantity)) {
@@ -250,7 +274,12 @@ final class LogCostChoiceEstimator {
       if (rowQuantity == 0) {
         continue;
       }
-      double[][] features = new double[available][size];
+      int commodity = commodityGroups == null ? 0 : commodityGroups[row];
+      Group group = groups.computeIfAbsent(commodity,
+          key -> new Group(groups.size(), modes, proportional ? 0 : groups.size()));
+      group.quantity += rowQuantity;
+      group.rows++;
+      double[][] features = new double[available][featureCount];
       double[] offsets = new double[available];
       double[] observed = new double[available];
       int alternative = 0;
@@ -260,6 +289,9 @@ final class LogCostChoiceEstimator {
         if (!(costs[row][mode] > 0)) {
           continue;
         }
+        boolean used = quantities[row][mode] > 0;
+        group.usedModes[mode] |= used;
+        usedModes[mode] |= used;
         double cost = proportional
             ? Proportional.costFeature(costs[row][mode], logCost, costLambda)
             : ModalTransform.apply(costs[row][mode], logCost, costLambda);
@@ -272,12 +304,12 @@ final class LogCostChoiceEstimator {
         if (withTime) {
           if (conditionalTime) {
             double difference = time - baseTime;
-            features[alternative][timeIndex] = difference;
+            features[alternative][interceptsPerGroup + costSlopes] = difference;
             scales[costSlopes] = Math.max(scales[costSlopes], Math.abs(difference));
           } else {
             double centered = center(timeCenters, mode, time);
-            features[alternative][timeIndex + mode] = centered;
             int slope = costSlopes + mode;
+            features[alternative][interceptsPerGroup + slope] = centered;
             scales[slope] = Math.max(scales[slope], Math.abs(centered));
           }
         }
@@ -289,11 +321,11 @@ final class LogCostChoiceEstimator {
         if (proportional) {
           offsets[alternative] = -difference;
         } else if (conditional) {
-          features[alternative][costIndex] = difference;
+          features[alternative][interceptsPerGroup] = difference;
           scales[0] = Math.max(scales[0], Math.abs(difference));
         } else {
           double centered = center(costCenters, mode, cost);
-          features[alternative][costIndex + mode] = centered;
+          features[alternative][interceptsPerGroup + mode] = centered;
           scales[mode] = Math.max(scales[mode], Math.abs(centered));
         }
         observed[alternative++] = quantities[row][mode];
@@ -302,21 +334,24 @@ final class LogCostChoiceEstimator {
         // Subtract the first alternative's slope features. Shared features are already centered.
         double[] base = features[0].clone();
         for (double[] feature : features) {
-          for (int p = costIndex; p < size; p++) {
+          for (int p = interceptsPerGroup; p < featureCount; p++) {
             feature[p] -= base[p];
           }
         }
       }
-      observations.add(new Observation(features, offsets, observed, rowQuantity));
+      observations.add(new Observation(group, features, offsets, observed, rowQuantity));
+      group.nullLogLikelihood -= proportional
+          ? proportionalNullLoss(offsets, observed, rowQuantity)
+          : rowQuantity * logChoiceCounts[available];
     }
     if (totalQuantity == 0) {
       throw new IllegalArgumentException("No positive observed quantities");
     }
-    for (int mode = 0; mode < modes; mode++) {
-      if (modeQuantities[mode] == 0) {
-        throw new IllegalStateException(
-            "Mode " + mode + " has no observed quantity; no finite intercept");
-      }
+    if (proportional) {
+      requireUsedModes(usedModes, "");
+    } else {
+      groups.forEach((commodity, group) -> requireUsedModes(group.usedModes,
+          commodityGroups == null ? "" : " in commodity group " + commodity));
     }
     for (int slope = 0; slope < slopes; slope++) {
       if (scales[slope] == 0) {
@@ -328,45 +363,49 @@ final class LogCostChoiceEstimator {
         throw new IllegalStateException("Cost coefficient is unidentified: no cost variation");
       }
     }
-    double[] logChoiceCounts = new double[modes + 1];
-    for (int count = 2; count <= modes; count++) {
-      logChoiceCounts[count] = Math.log(count);
-    }
-    double equalSharesLoss = 0;
     for (Observation observation : observations) {
       if (!proportional) {
         for (double[] feature : observation.features) {
           for (int slope = 0; slope < slopes; slope++) {
-            feature[costIndex + slope] /= scales[slope];
+            feature[interceptsPerGroup + slope] /= scales[slope];
           }
         }
       }
-      double logChoiceCount = logChoiceCounts[observation.quantities.length];
       for (int mode = 0; mode < observation.quantities.length; mode++) {
         observation.quantities[mode] /= totalQuantity;
-        equalSharesLoss += observation.quantities[mode] * logChoiceCount;
       }
       observation.weight /= totalQuantity;
     }
 
+    int costIndex = (proportional ? 1 : groups.size()) * interceptsPerGroup;
+    int size = costIndex + slopes;
+    for (Group group : groups.values()) {
+      group.columns = new int[featureCount];
+      for (int column = 0; column < featureCount; column++) {
+        group.columns[column] = column < interceptsPerGroup
+            ? group.interceptBlock * interceptsPerGroup + column
+            : costIndex + column - interceptsPerGroup;
+      }
+    }
     ForkJoinPool pool = parallel ? ForkJoinTask.getPool() : null;
     int rowsPerTask = probit ? 512 : 8192;
     int tasks = pool == null ? 1
         : Math.max(1, Math.min(pool.getParallelism(), observations.size() / rowsPerTask));
     double[] parameters;
-    if (warmStart != null && warmStart.parameters != null) {
+    if (warmStart != null && warmStart.hasParameters()) {
       parameters = warmStart.parameters.clone();
     } else {
       parameters = new double[size];
       // Begin with negative slopes for both variables. At zero slopes the shares are uniform.
       java.util.Arrays.fill(parameters, costIndex, size, -1);
     }
-    Evaluation current =
-        evaluate(observations, parameters, continueEstimation, probit, modes, tasks);
-    double nullLogLikelihood = -(proportional ? current.loss : equalSharesLoss) * totalQuantity;
-    if (!Double.isFinite(nullLogLikelihood)) {
-      throw new IllegalArgumentException(
-          "Quantity weights make the log-likelihood exceed the numeric range");
+    Evaluation current = evaluate(
+        observations, parameters, continueEstimation, probit, modes, tasks, groups.size());
+    for (Group group : groups.values()) {
+      if (!Double.isFinite(group.nullLogLikelihood)) {
+        throw new IllegalArgumentException(
+            "Quantity weights make the log-likelihood exceed the numeric range");
+      }
     }
     for (int iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
       if (!continueEstimation.getAsBoolean() || Thread.currentThread().isInterrupted()) {
@@ -392,15 +431,24 @@ final class LogCostChoiceEstimator {
           }
         }
         if (snapped) {
-          current = evaluate(observations, parameters, continueEstimation, probit, modes, tasks);
+          current = evaluate(
+              observations, parameters, continueEstimation, probit, modes, tasks, groups.size());
           information = new Cholesky(current.information);
         }
         if (warmStart != null) {
           warmStart.parameters = parameters.clone();
         }
-        return result(parameters, information, costCenters, timeCenters, scales, referenceMode,
-            current, nullLogLikelihood, totalQuantity, observations.size(), iteration, probit,
-            proportional, conditional, logCost, timeSlopes, logTime, costLambda, timeLambda);
+        Map<Integer, LogCostChoiceEstimate> estimates = new LinkedHashMap<>();
+        for (Map.Entry<Integer, Group> entry : groups.entrySet()) {
+          checkCancelled(continueEstimation);
+          Group group = entry.getValue();
+          estimates.put(entry.getKey(),
+              result(parameters, information, costCenters, timeCenters, scales, referenceMode,
+                  costIndex, group, -current.groupLosses[group.index] * totalQuantity,
+                  totalQuantity, iteration, probit, proportional, conditional, logCost, timeSlopes,
+                  logTime, costLambda, timeLambda));
+        }
+        return estimates;
       }
       if (!Double.isFinite(improvement) || improvement <= 0) {
         throw new IllegalStateException(
@@ -422,8 +470,8 @@ final class LogCostChoiceEstimator {
           fraction *= 0.5;
           continue;
         }
-        Evaluation next =
-            evaluate(observations, candidate, continueEstimation, probit, modes, tasks);
+        Evaluation next = evaluate(
+            observations, candidate, continueEstimation, probit, modes, tasks, groups.size());
         double roundoff = 1e-14 * Math.max(1, current.loss);
         if (Double.isFinite(next.loss)
             && next.loss <= current.loss - 1e-4 * predictedImprovement + roundoff) {
@@ -442,6 +490,31 @@ final class LogCostChoiceEstimator {
         "Modal estimation did not converge in "
             + MAX_ITERATIONS
             + " iterations; check separation or weak identification");
+  }
+
+  private static double proportionalNullLoss(double[] offsets, double[] observed, double total) {
+    double largest = Double.NEGATIVE_INFINITY;
+    for (double offset : offsets) {
+      largest = Math.max(largest, offset);
+    }
+    double denominator = 0;
+    double loss = 0;
+    for (int mode = 0; mode < offsets.length; mode++) {
+      denominator += Math.exp(offsets[mode] - largest);
+      if (observed[mode] > 0) {
+        loss += observed[mode] * (largest - offsets[mode]);
+      }
+    }
+    return loss + total * Math.log(denominator);
+  }
+
+  private static void requireUsedModes(boolean[] usedModes, String scope) {
+    for (int mode = 0; mode < usedModes.length; mode++) {
+      if (!usedModes[mode]) {
+        throw new IllegalStateException(
+            "Mode " + mode + " has no observed quantity" + scope + "; no finite intercept");
+      }
+    }
   }
 
   /** Solves the free Newton system while holding slopes active at their zero upper bound. */
@@ -495,14 +568,14 @@ final class LogCostChoiceEstimator {
   /** Converts the fitted coefficients and covariance back to the reporting scale. */
   private static LogCostChoiceEstimate result(
       double[] parameters, Cholesky information, double[] costCenters, double[] timeCenters,
-      double[] scales, int reference,
-      Evaluation evaluation, double nullLikelihood, double quantity, int observations,
+      double[] scales, int reference, int costIndex, Group group, double logLikelihood,
+      double totalQuantity,
       int iterations, boolean probit, boolean proportional, boolean conditional, boolean logCost,
       int timeSlopes, boolean logTime, Double costLambda, Double timeLambda) {
     int modes = costCenters.length;
     int costSlopes = conditional ? 1 : modes;
     int timeRow = modes + costSlopes;
-    int timeIndex = modes - 1 + costSlopes;
+    int timeIndex = costIndex + costSlopes;
     double[][] transforms = new double[timeRow + timeSlopes][parameters.length];
     double[] intercepts = new double[modes];
     double[] interceptErrors = new double[modes];
@@ -511,10 +584,10 @@ final class LogCostChoiceEstimator {
     for (int mode = 0; mode < modes; mode++) {
       if (mode != reference) {
         double[] transform = transforms[mode];
-        transform[mode < reference ? mode : mode - 1] = 1;
+        transform[group.columns[mode < reference ? mode : mode - 1]] = 1;
         if (!conditional) {
-          transform[modes - 1 + mode] = -costCenters[mode] / scales[mode];
-          transform[modes - 1 + reference] = costCenters[reference] / scales[reference];
+          transform[costIndex + mode] = -costCenters[mode] / scales[mode];
+          transform[costIndex + reference] = costCenters[reference] / scales[reference];
         }
         if (timeSlopes > 1) {
           transform[timeIndex + mode] = -timeCenters[mode] / scales[costSlopes + mode];
@@ -527,8 +600,8 @@ final class LogCostChoiceEstimator {
       if (proportional) {
         coefficients[mode] = -1;
       } else {
-        transforms[modes + slope][modes - 1 + slope] = 1 / scales[slope];
-        coefficients[mode] = parameters[modes - 1 + slope] / scales[slope];
+        transforms[modes + slope][costIndex + slope] = 1 / scales[slope];
+        coefficients[mode] = parameters[costIndex + slope] / scales[slope];
       }
     }
     double[] timeCoefficients = new double[timeSlopes];
@@ -537,7 +610,7 @@ final class LogCostChoiceEstimator {
       transforms[timeRow + slope][timeIndex + slope] = 1 / scale;
       timeCoefficients[slope] = parameters[timeIndex + slope] / scale;
     }
-    double[][] covariance = transformedCovariance(transforms, information, quantity);
+    double[][] covariance = transformedCovariance(transforms, information, totalQuantity);
     for (int mode = 0; mode < modes; mode++) {
       interceptErrors[mode] = standardError(covariance[mode][mode]);
       int index = modes + (conditional ? 0 : mode);
@@ -551,7 +624,7 @@ final class LogCostChoiceEstimator {
     return new LogCostChoiceEstimate(
         intercepts, interceptErrors, coefficients, coefficientErrors, conditional, logCost,
         logTime, timeCoefficients, timeErrors, costLambda, timeLambda,
-        -evaluation.loss * quantity, nullLikelihood, quantity, observations, iterations, probit,
+        logLikelihood, group.nullLogLikelihood, group.quantity, group.rows, iterations, probit,
         covariance);
   }
 
@@ -598,9 +671,10 @@ final class LogCostChoiceEstimator {
       BooleanSupplier continueEstimation,
       boolean probit,
       int modes,
-      int tasks) {
+      int tasks,
+      int groups) {
     if (tasks == 1) {
-      return evaluateRange(observations, parameters, continueEstimation, probit, modes);
+      return evaluateRange(observations, parameters, continueEstimation, probit, modes, groups);
     }
     List<RecursiveTask<Evaluation>> batches = new ArrayList<>(tasks);
     int rows = observations.size();
@@ -611,7 +685,7 @@ final class LogCostChoiceEstimator {
       batches.add(new RecursiveTask<Evaluation>() {
         @Override
         protected Evaluation compute() {
-          return evaluateRange(range, parameters, continueEstimation, probit, modes);
+          return evaluateRange(range, parameters, continueEstimation, probit, modes, groups);
         }
       });
     }
@@ -626,18 +700,19 @@ final class LogCostChoiceEstimator {
 
   private static Evaluation evaluateRange(
       List<Observation> observations, double[] parameters, BooleanSupplier continueEstimation,
-      boolean probit, int modes) {
-    int size = parameters.length;
-    Evaluation evaluation = new Evaluation(size);
+      boolean probit, int modes, int groups) {
+    Evaluation evaluation = new Evaluation(parameters.length, groups);
     double[][] utilitiesByCount = new double[modes + 1][];
     double[] probabilities = probit ? null : new double[modes];
-    double[] differences = probit ? null : new double[size];
+    double[] differences = probit ? null : new double[observations.get(0).group.columns.length];
     int row = 0;
     for (Observation observation : observations) {
       if (row++ % 256 == 0) {
         checkCancelled(continueEstimation);
       }
       double[][] features = observation.features;
+      int[] columns = observation.group.columns;
+      int size = columns.length;
       int available = features.length;
       if (available == 1) {
         continue; // Choice probability is one and its derivatives are zero.
@@ -651,13 +726,14 @@ final class LogCostChoiceEstimator {
       for (int mode = 0; mode < features.length; mode++) {
         double utility = observation.offsets[mode];
         for (int p = 0; p < size; p++) {
-          utility += features[mode][p] * parameters[p];
+          utility += features[mode][p] * parameters[columns[p]];
         }
         utilities[mode] = utility;
         largest = Math.max(largest, utilities[mode]);
       }
       if (probit) {
-        accumulateProbit(evaluation, features, utilities, observation.quantities);
+        evaluation.addLoss(observation.group.index,
+            accumulateProbit(evaluation, columns, features, utilities, observation.quantities));
         continue;
       }
       double denominator = 0;
@@ -666,13 +742,14 @@ final class LogCostChoiceEstimator {
         denominator += probabilities[mode];
       }
       double logDenominator = Math.log(denominator);
+      double loss = 0;
       for (int mode = 0; mode < features.length; mode++) {
         probabilities[mode] /= denominator;
         if (observation.quantities[mode] > 0) {
-          evaluation.loss +=
-              observation.quantities[mode] * ((largest - utilities[mode]) + logDenominator);
+          loss += observation.quantities[mode] * ((largest - utilities[mode]) + logDenominator);
         }
       }
+      evaluation.addLoss(observation.group.index, loss);
       // Pairwise differences avoid subtracting nearly equal observed and predicted totals.
       // This matters for separation, where rounding a probability to 1 must not imply convergence.
       for (int mode = 0; mode < features.length; mode++) {
@@ -683,10 +760,10 @@ final class LogCostChoiceEstimator {
           double weight = observation.weight * probabilities[mode] * probabilities[other];
           for (int p = 0; p < size; p++) {
             differences[p] = features[mode][p] - features[other][p];
-            evaluation.gradient[p] += residual * differences[p];
+            evaluation.gradient[columns[p]] += residual * differences[p];
             double weightedDifference = weight * differences[p];
             for (int q = 0; q <= p; q++) {
-              evaluation.information[p][q] += weightedDifference * differences[q];
+              evaluation.information[columns[p]][columns[q]] += weightedDifference * differences[q];
             }
           }
         }
@@ -709,43 +786,64 @@ final class LogCostChoiceEstimator {
    * only its lower triangle is stored. Alternatives with zero observed quantity contribute nothing
    * to the chosen-alternative sum but still enter the probabilities of other alternatives.
    */
-  private static void accumulateProbit(
-      Evaluation result, double[][] features, double[] utilities, double[] quantities) {
-    int size = result.gradient.length;
+  private static double accumulateProbit(Evaluation result, int[] columns, double[][] features,
+      double[] utilities, double[] quantities) {
+    double loss = 0;
     for (int i = 0; i < utilities.length; i++) {
       if (quantities[i] == 0) {
         continue;
       }
       ProbitProbabilities.Evaluation probability = ProbitProbabilities.evaluate(utilities, i);
-      result.loss -= quantities[i] * probability.logProbability;
-      for (int p = 0; p < size; p++) {
+      loss -= quantities[i] * probability.logProbability;
+      for (int p = 0; p < columns.length; p++) {
         for (int j = 0; j < utilities.length; j++) {
-          result.gradient[p] -= quantities[i] * probability.score[j] * features[j][p];
+          result.gradient[columns[p]] -= quantities[i] * probability.score[j] * features[j][p];
           for (int q = 0; q <= p; q++) {
             for (int k = 0; k < utilities.length; k++) {
-              result.information[p][q] -=
+              result.information[columns[p]][columns[q]] -=
                   quantities[i] * probability.hessian[j][k] * features[j][p] * features[k][q];
             }
           }
         }
       }
     }
+    return loss;
+  }
+
+  /** One commodity group's intercept block and its contribution to the joint fit. */
+  private static final class Group {
+    private final int index;
+    private final int interceptBlock;
+    private final boolean[] usedModes;
+    private int[] columns;
+    private int rows;
+    private double quantity;
+    private double nullLogLikelihood;
+
+    private Group(int index, int modes, int interceptBlock) {
+      this.index = index;
+      this.interceptBlock = interceptBlock;
+      usedModes = new boolean[modes];
+    }
   }
 
   /**
    * One retained OD row after removing unavailable alternatives.
    *
-   * <p>Features have one column per free coefficient. Offsets hold fixed proportional log-cost
+   * <p>Features hold only the columns used by this group. Offsets hold fixed proportional log-cost
    * terms (zero for logit/probit). Quantities and their total weight are normalized in place once,
    * before optimization; they never alias the caller's quantity arrays.
    */
   private static final class Observation {
+    private final Group group;
     private final double[][] features;
     private final double[] offsets;
     private final double[] quantities;
     private double weight;
 
-    private Observation(double[][] features, double[] offsets, double[] quantities, double weight) {
+    private Observation(Group group, double[][] features, double[] offsets, double[] quantities,
+        double weight) {
+      this.group = group;
       this.features = features;
       this.offsets = offsets;
       this.quantities = quantities;
@@ -761,16 +859,26 @@ final class LogCostChoiceEstimator {
    */
   private static final class Evaluation {
     private double loss;
+    private final double[] groupLosses;
     private final double[] gradient;
     private final double[][] information;
 
-    private Evaluation(int size) {
+    private Evaluation(int size, int groups) {
+      groupLosses = new double[groups];
       gradient = new double[size];
       information = new double[size][size];
     }
 
+    private void addLoss(int group, double value) {
+      loss += value;
+      groupLosses[group] += value;
+    }
+
     private void add(Evaluation other) {
       loss += other.loss;
+      for (int group = 0; group < groupLosses.length; group++) {
+        groupLosses[group] += other.groupLosses[group];
+      }
       for (int p = 0; p < gradient.length; p++) {
         gradient[p] += other.gradient[p];
         for (int q = 0; q <= p; q++) {

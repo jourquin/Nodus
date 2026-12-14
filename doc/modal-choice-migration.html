@@ -226,8 +226,9 @@ base cost functions and any applicable commodity and OD-class
 overrides.</p>
 <p><strong>Worker threads</strong> sets the worker budget. In Logit and
 Probit, independent commodity groups and the likelihood calculations for
-large groups can share those workers. The status shows how many
-commodity groups have completed once parameter fitting starts.</p>
+large fits can share those workers. The status shows how many commodity
+groups have completed in separate estimation and indicates when a joint
+fit is running.</p>
 <p>Enter a file name in <strong>Destination cost functions
 (optional)</strong> to save a calibrated copy in the project folder.
 Nodus adds <code>.costs</code> if omitted. Leave the field blank to
@@ -239,18 +240,38 @@ destination. Both options save to the destination's parameter table.
 Nodus asks before replacing an existing table. Estimation always uses
 the selected source file to fit the model.</p>
 <h2 id="choose-a-model-specification">Choose a model specification</h2>
+<p><strong>Commodity-group estimation</strong> defaults to
+<strong>Separate by group</strong>. Choose <strong>Joint across
+groups</strong> to fit all retained OD and commodity observations in one
+model. Each observation keeps its original quantities, route costs,
+durations, and available modes.</p>
+<ul>
+<li><strong>Logit and Probit</strong> share cost and transit-time
+coefficients, fitted Box–Cox exponents, and generalized-cost values of
+time across commodity groups. Each group has its own modal constants.
+The conditional checkboxes still control whether the sensitivities are
+common across modes or mode-specific. Each group needs observed demand
+in each selected mode to estimate its modal constants.</li>
+<li><strong>Proportional</strong> shares the modal cost factors and any
+fitted Box–Cox exponent across groups. The reference factor remains
+one.</li>
+</ul>
+<p>The joint report shows overall fit statistics and each group's
+contribution to the joint likelihood. Shared values are saved under each
+fitted group's normal parameter keys for assignment. Optional OD/group
+pivots are fitted after the joint behavioral model.</p>
 <h3 id="logit-and-probit-with-separate-cost-and-time-terms">Logit and
 Probit with separate cost and time terms</h3>
 <p>Use transportation cost on its own or select <strong>Include transit
 time</strong> to add a separate time term. Nodus offers transit time
 when the source cost file defines time functions such as
 <code>mv@1,1</code>. <strong>Conditional cost coefficients</strong> is
-checked by default and fits one shared cost coefficient per commodity
-group. <strong>Conditional transit-time coefficients</strong> is
-unchecked by default and fits one time coefficient per mode and
-commodity group. Check either option for a shared coefficient or clear
-it for mode-specific coefficients. Mode-specific coefficients include
-the reference mode, whose intercept is fixed at zero.</p>
+checked by default and fits a cost coefficient common to all modes.
+<strong>Conditional transit-time coefficients</strong> is unchecked by
+default and fits a time coefficient for each mode. Check either option
+to share the coefficient across modes or clear it for mode-specific
+coefficients. Mode-specific coefficients include the reference mode,
+whose intercept is fixed at zero.</p>
 <p>Each mode uses the duration of its cheapest admissible route. Clear
 <strong>Moving time only</strong> for the full duration, including
 loading, unloading and other route operations. Check it to use time on
@@ -264,9 +285,9 @@ evaluates <code>(x^λ − 1) / λ</code>, with <code>ln(x)</code> at
 <code>λ = 0</code>. The <strong>Box–Cox λ range</strong> lets you choose
 symmetric bounds from <code>[−2, +2]</code> through
 <code>[−6, +6]</code> in unit steps. The default is
-<code>[−4, +4]</code>. Nodus fits one λ per transformed variable and
-commodity group, shared across modes. Ln and Box–Cox require positive
-inputs. Untransformed transit time can be zero.</p>
+<code>[−4, +4]</code>. Nodus fits one λ per transformed variable, shared
+across modes. Ln and Box–Cox require positive inputs. Untransformed
+transit time can be zero.</p>
 <h3 id="generalized-cost">Generalized cost</h3>
 <p><strong>Generalized cost specification</strong> is visible for all
 methods. It is enabled for Logit and Probit when the selected cost file
@@ -275,17 +296,17 @@ value-of-time charge to monetary route cost as <code>C + θT</code>. It
 applies a common utility coefficient to that amount, with the
 transformation selected in the adjacent dropdown. Choose <strong>No
 transform</strong>, <strong>Ln transform</strong> (the default), or
-<strong>Box–Cox transform</strong>. For Box–Cox, Nodus fits one λ per
-commodity group, shared across modes, using the <strong>Box–Cox λ
-range</strong> below the checkbox.</p>
+<strong>Box–Cox transform</strong>. For Box–Cox, Nodus fits one λ shared
+across modes, using the <strong>Box–Cox λ range</strong> below the
+checkbox.</p>
 <p>The specification uses monetary cost functions without a separate
 cargo-time charge. The <strong>Moving time only</strong> and <strong>Use
 hours</strong> checkboxes define <code>T</code> for the cheapest
 admissible monetary-cost route. <strong>Conditional transit-time
 coefficients</strong> selects the value-of-time specification. Check it
-for one shared <code>θ</code> per commodity group or clear it for one
-<code>θ</code> per mode and group. The lower bound for <code>θ</code> is
-zero. Its units are cost units per selected time unit.</p>
+for one shared <code>θ</code> across modes or clear it for one
+<code>θ</code> per mode. The lower bound for <code>θ</code> is zero. Its
+units are cost units per selected time unit.</p>
 <h3 id="proportional">Proportional</h3>
 <p>Proportional uses cost alone. It fits positive modal cost factors
 with reference factor one and weights proportional to
@@ -302,28 +323,33 @@ has <code>param_key</code>, <code>param_value</code> and
 <code>param_type</code> columns. Select <strong>Display estimation
 report in web browser</strong> to open the report automatically after
 estimation. The standalone HTML report contains per-group likelihoods,
-OD row counts, total quantity, iteration counts, AIC, baseline
-rho-square measures, parameter estimates, standard errors and asymptotic
-t-statistics. A correlation-of-coefficients table lists conventional
-covariance and correlation for each estimated pair, on the reported
-coefficient scale. Fixed parameters are omitted and pairs involving a
-cost coefficient at its zero bound are flagged as curvature diagnostics.
-Proportional factors use delta-method covariance. No pairwise equality
-tests are reported. These diagnostics describe the behavioral model
-before optional pivot fitting. Standard errors use quantities as
-frequency weights, not robust or clustered errors. Changing quantity
-units changes likelihoods and uncertainty. Fixed reference parameters
-and coefficients at the zero bound have no t-statistic. BIC, robust
-covariance and bootstrap diagnostics are omitted.</p>
+OD row counts, total quantity, baseline rho-square measures, parameter
+estimates, standard errors and asymptotic t-statistics. Iteration counts
+and AIC are reported for each fitted model. A
+correlation-of-coefficients table lists conventional covariance and
+correlation for each estimated pair, on the reported coefficient scale.
+Fixed parameters are omitted and pairs involving a cost coefficient at
+its zero bound are flagged as curvature diagnostics. Proportional
+factors use delta-method covariance. No pairwise equality tests are
+reported. These diagnostics describe the behavioral model before
+optional pivot fitting. Standard errors use quantities as frequency
+weights, not robust or clustered errors. Changing quantity units changes
+likelihoods and uncertainty. Fixed reference parameters and coefficients
+at the zero bound have no t-statistic. BIC, robust covariance and
+bootstrap diagnostics are omitted.</p>
 <p>The report lists each fitted λ and flags any search bounds reached.
 Coefficient uncertainty is conditional on the fitted exponents and
-values of time. For generalized cost, the report also lists the
-estimated values of time and compares the fit with all values of time
-fixed at zero, holding λ fixed for Box–Cox. Logit and Probit constrain
-cost and separate transit-time coefficients to be at most zero. If any
-of those coefficients or any generalized-cost value of time reaches
-zero, Nodus saves the estimates and warns before opening the browser
-report.</p>
+values of time. Box–Cox searches reuse coefficients from nearby
+successful trials. Generalized-cost Box–Cox estimation first tries a
+bounded fit of λ, the value of time and the other coefficients together.
+It uses the profile search when starting points disagree or the joint
+result cannot be verified. The report names the method used. For
+generalized cost, the report also lists the estimated values of time and
+compares the fit with all values of time fixed at zero, holding λ fixed
+for Box–Cox. Logit and Probit constrain cost and separate transit-time
+coefficients to be at most zero. If any of those coefficients or any
+generalized-cost value of time reaches zero, Nodus saves the estimates
+and warns before opening the browser report.</p>
 <p>To use the estimates, select the updated cost file in the assignment
 dialog. Its parameter table selects and locks the embedded modal method
 automatically. Both fast and exact multi-flow assignment use the saved

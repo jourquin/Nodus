@@ -47,8 +47,8 @@
  * specification and inverse-cost route allocation. Incomplete saved coefficients remain errors;
  * defaults are never written into cost files.
  *
- * <p>The numerical estimators consume one commodity group's cost/quantity matrices in {@code [OD
- * row][mode column]} order. Their reference arguments are zero-based column indices, whereas
+ * <p>The numerical estimators consume cost/quantity matrices in {@code [OD row][mode column]}
+ * order. Their reference arguments are zero-based column indices, whereas
  * routing, observed-table mappings and exported parameters use Nodus mode IDs. Quantities are
  * frequency weights. Unavailable alternatives require zero observed quantity; the retained choice
  * sets must jointly identify finite coefficients. See the estimator classes for validation,
@@ -60,15 +60,17 @@
  * nonnegative value of time multiplied by duration. The value of time can be shared or
  * mode-specific. Both specifications support complete or moving duration in seconds or hours.
  * Cost, time, and generalized cost support the identity, natural-log and fitted Box–Cox
- * transformations. Box–Cox exponents are shared across modes within each commodity group. Cost
+ * transformations. Box–Cox exponents are shared across modes. Cost
  * and separate time slopes are bounded above by zero. Proportional choice fits modal factors and
- * uses the inverse of adjusted cost on the selected transformation scale.
+ * uses the inverse of adjusted cost on the selected transformation scale. In a joint commodity
+ * fit, Logit and Probit keep group-specific modal constants and share slopes and any fitted
+ * exponents and values of time. Joint Proportional shares its modal factors and fitted exponent.
  *
  * <p>{@link edu.uclouvain.core.nodus.compute.modalsplit.LogitCalibration} connects these numerical
  * APIs to a project: it reads observed modal matrices, builds scratch demand, routes once per
- * mode/means, retains the cheapest admissible modal costs and their durations, and fits each
- * commodity group. Scratch tables are removed on close; routing does not publish scenario result
- * tables. Only after all groups succeed are coefficients and optional OD/group pivots written to
+ * mode/means, retains the cheapest admissible modal costs and their durations, and fits the
+ * commodity groups separately or jointly. Scratch tables are removed on close; routing does not
+ * publish scenario result tables. After all groups succeed, coefficients and optional pivots go to
  * the named database table.
  * The source file supplies transport costs. The output receives the {@code @paramTable} pointer in
  * a separate copy when a destination is entered, or in the source file when the field is blank.

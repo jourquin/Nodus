@@ -98,6 +98,7 @@ class ModalParameterTableTest {
         assertEquals(original
             + "# BEGIN NODUS MODAL ESTIMATION SETTINGS\n"
             + "# Modal-choice method: Multinomial logit (MNL)\n"
+            + "# Commodity-group estimation: Separate by group\n"
             + "# Source cost functions: master.costs\n"
             + "# Routing: Fast multi-flow\n"
             + "# Routing costs: Base definitions, one search per mode/means, no cost markup\n"

@@ -153,7 +153,6 @@ final class ModalChoiceFormula extends JLabel {
                   "tooltip.proportional",
                   "<html>A: available modes; C: cheapest admissible modal cost; r: reference mode."
                       + "<br>k: positive modal cost adjustment factor; the reference factor is one."
-                      + "<br>Factors are estimated separately for each commodity group."
                       + "<br>The inverse-cost exponent is fixed at -1.</html>");
     } else if (generalizedCost) {
       tooltip = Environment.getI18n().get(ModalChoiceFormula.class,
@@ -162,7 +161,7 @@ final class ModalChoiceFormula extends JLabel {
               + "<br>T: selected route duration in " + (hours ? "hours" : "seconds") + "."
               + "<br>Beta: shared generalized-cost coefficient bounded above by zero."
               + "<br>Theta: nonnegative value of time in cost units per "
-              + (hours ? "hour" : "second") + ", estimated for each commodity group.</html>");
+              + (hours ? "hour" : "second") + ".</html>");
     } else {
       tooltip =
           Environment.getI18n()
@@ -174,7 +173,6 @@ final class ModalChoiceFormula extends JLabel {
                       + (conditional
                           ? "beta: shared cost coefficient."
                           : "beta_i: mode-specific cost coefficient.")
-                      + "<br>Coefficients are estimated separately for each commodity group."
                       + (probit
                           ? "<br>phi and Phi: standard-normal density and cumulative distribution."
                               + "<br>Utility errors are independent N(0,1)."

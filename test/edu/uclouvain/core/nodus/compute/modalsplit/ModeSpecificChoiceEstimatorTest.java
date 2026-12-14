@@ -255,9 +255,112 @@ class ModeSpecificChoiceEstimatorTest {
     }
     var fit = GeneralizedCostEstimate.estimate(costs, times, observed, 0, () -> true, true, false,
         ModalTransform.BOX_COX, 2);
+    assertTrue(fit.usedJointBoxCoxFit());
     assertEquals(lambda, fit.getCostLambda(), 1e-4);
     assertArrayEquals(timeValues, fit.getTimeValues(), 2e-4);
     assertEquals(-1.7, fit.getCostCoefficient(), 2e-4);
+  }
+
+  @Test
+  void generalizedBoxCoxUsesTheProfileWhenTransitTimeCannotIdentifyAValue() {
+    final double[][] costs = {{3, 5}, {5, 4}, {8, 2}, {7, 9}, {4, 2}, {10, 4}};
+    final double[][] times = new double[costs.length][2];
+    final double[][] quantities = new double[costs.length][2];
+    final double lambda = 0.4;
+    for (int row = 0; row < costs.length; row++) {
+      double difference = ModalTransform.apply(costs[row][1], false, lambda)
+          - ModalTransform.apply(costs[row][0], false, lambda);
+      double rail = 1 / (1 + Math.exp(-0.2 + 0.5 * difference));
+      quantities[row][0] = 100 * (1 - rail);
+      quantities[row][1] = 100 * rail;
+    }
+    GeneralizedCostEstimate fit = GeneralizedCostEstimate.estimate(costs, times, quantities, 0,
+        () -> true, false, true, ModalTransform.BOX_COX, 2);
+    assertFalse(fit.usedJointBoxCoxFit());
+    assertEquals(0, fit.getTimeValues()[0]);
+    assertEquals(lambda, fit.getCostLambda(), 1e-4);
+    assertEquals(-0.5, fit.getCostCoefficient(), 1e-4);
+  }
+
+  @Test
+  void jointlyProfilesCostAndTimeExponentsWithModeSpecificSlopesAndGroupIntercepts() {
+    final java.util.Random random = new java.util.Random(23);
+    final double[][] costs = new double[36][2];
+    final double[][] times = new double[36][2];
+    final double[][] observed = new double[36][2];
+    final int[] groups = new int[costs.length];
+    final double[] costSlopes = {-0.12, -0.07};
+    final double[] timeSlopes = {-0.6, -0.8};
+    final double costLambda = 0.7;
+    final double timeLambda = -0.5;
+    for (int row = 0; row < costs.length; row++) {
+      groups[row] = row % 2 == 0 ? 8 : 3;
+      double[] utility = {groups[row] == 8 ? 0.3 : -0.25, 0};
+      for (int mode = 0; mode < utility.length; mode++) {
+        costs[row][mode] = 1 + 29 * random.nextDouble();
+        times[row][mode] = 1 + 29 * random.nextDouble();
+        utility[mode] +=
+            costSlopes[mode] * ModalTransform.apply(costs[row][mode], false, costLambda)
+            + timeSlopes[mode] * ModalTransform.apply(times[row][mode], false, timeLambda);
+      }
+      double rail = 1 / (1 + Math.exp(utility[0] - utility[1]));
+      observed[row][0] = 100 * (1 - rail);
+      observed[row][1] = 100 * rail;
+    }
+
+    Map<Integer, LogCostChoiceEstimate> fits = BoxCoxProfile.estimate(true, true, 2,
+        (cost, time) -> LogCostChoiceEstimator.estimateGroups(costs, times, observed, groups, 1,
+            () -> true, false, false, false, false, false, false, cost, time, false, null),
+        LogCostChoiceEstimator::likelihoodPerQuantity);
+    assertEquals(2, fits.size());
+    for (Map.Entry<Integer, LogCostChoiceEstimate> entry : fits.entrySet()) {
+      LogCostChoiceEstimate fit = entry.getValue();
+      assertEquals(18, fit.getObservations());
+      assertEquals(1800, fit.getTotalQuantity(), 1e-8);
+      assertArrayEquals(new double[] {entry.getKey() == 8 ? 0.3 : -0.25, 0},
+          fit.getIntercepts(), 3e-4);
+      assertArrayEquals(costSlopes, fit.getCostCoefficients(), 3e-4);
+      assertArrayEquals(timeSlopes, fit.getTimeCoefficients(), 3e-4);
+      assertEquals(costLambda, fit.getCostLambda(), 2e-4);
+      assertEquals(timeLambda, fit.getTimeLambda(), 2e-4);
+    }
+    assertArrayEquals(fits.get(8).getCostStandardErrors(), fits.get(3).getCostStandardErrors());
+    assertArrayEquals(fits.get(8).getTimeStandardErrors(), fits.get(3).getTimeStandardErrors());
+  }
+
+  @Test
+  void jointlyProfilesModeSpecificValuesOfTimeInGeneralizedProbit() {
+    final java.util.Random random = new java.util.Random(17);
+    final double[][] costs = new double[24][2];
+    final double[][] times = new double[24][2];
+    final double[][] observed = new double[24][2];
+    final int[] groups = new int[costs.length];
+    final double[] timeValues = {3.2, 0.18};
+    final double lambda = -0.65;
+    for (int row = 0; row < costs.length; row++) {
+      groups[row] = row % 2;
+      double[] utility = {0, groups[row] == 0 ? 0.25 : -0.4};
+      for (int mode = 0; mode < utility.length; mode++) {
+        costs[row][mode] = 2 + 20 * random.nextDouble();
+        times[row][mode] = costs[row][mode] + 1 + 12 * random.nextDouble();
+        double generalized = costs[row][mode] + timeValues[mode] * times[row][mode];
+        utility[mode] -= 1.7 * ModalTransform.apply(generalized, false, lambda);
+      }
+      observed[row] = ProbitProbabilities.probabilities(utility);
+    }
+    Map<Integer, LogCostChoiceEstimate> fits = GeneralizedCostEstimate.estimateGroups(
+        costs, times, observed, groups, 0, () -> true, true, false,
+        ModalTransform.BOX_COX, 2, false);
+    assertEquals(2, fits.size());
+    for (int group = 0; group < 2; group++) {
+      GeneralizedCostEstimate fit = (GeneralizedCostEstimate) fits.get(group);
+      assertTrue(fit.usedJointBoxCoxFit());
+      assertEquals(group == 0 ? 0.25 : -0.4, fit.getIntercepts()[1], 3e-4);
+      assertEquals(lambda, fit.getCostLambda(), 2e-4);
+      assertArrayEquals(timeValues, fit.getTimeValues(), 3e-4);
+      assertEquals(-1.7, fit.getCostCoefficient(), 3e-4);
+      assertTrue(fit.getLogLikelihood() > fit.costsOnlyLikelihood);
+    }
   }
 
   @Test

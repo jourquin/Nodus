@@ -35,6 +35,36 @@ import org.junit.jupiter.api.Test;
 /** Independent analytical checks for fixed-exponent proportional calibration. */
 class ProportionalEstimatorTest {
   @Test
+  void boxCoxWarmStartPreservesTheUnadjustedBaseline() {
+    double[][] costs = {{3, 5}, {6, 4}, {8, 2}};
+    double[][] quantities = {{25, 75}, {50, 50}, {80, 20}};
+    final var start = new LogCostChoiceEstimator.WarmStart();
+    LogCostChoiceEstimator.estimateGroups(costs, null, quantities, null, 0,
+        () -> true, false, true, true, false, false, false, 0.4, null, false, start);
+    final var warm = LogCostChoiceEstimator.estimateGroups(costs, null, quantities, null, 0,
+        () -> true, false, true, true, false, false, false, 0.5, null, false, start).get(0);
+    final var cold = ProportionalEstimator.estimate(costs, quantities, 0, () -> true, false, 0.5);
+    final double baseline = cold.getNullLogLikelihood();
+    assertEquals(baseline, warm.getNullLogLikelihood(), 1e-10);
+    assertEquals(cold.getLogLikelihood(), warm.getLogLikelihood(), 1e-9);
+    assertTrue(warm.getLogLikelihood() > baseline);
+  }
+
+  @Test
+  void jointlyEstimatesAFactorForAModeAbsentFromOneGroupsObservedQuantities() {
+    double[][] costs = {{2, 2}, {2, 2}};
+    double[][] quantities = {{25, 75}, {100, 0}};
+    var estimates = LogCostChoiceEstimator.estimateGroups(costs, null, quantities,
+        new int[] {0, 4}, 0, () -> true, false, true, true, false, false, false,
+        null, null, false, null);
+    for (int group : new int[] {0, 4}) {
+      ProportionalEstimator.Result fit = new ProportionalEstimator.Result(estimates.get(group));
+      assertEquals(5.0 / 3.0, fit.getCostFactors()[1], 1e-8);
+      assertEquals(-100 * Math.log(2), fit.getNullLogLikelihood(), 1e-8);
+    }
+  }
+
+  @Test
   void profilesTheBoxCoxExponentBeforeComputingInverseWeights() {
     double[][] costs = {{2, 8}, {3, 5}, {5, 15}, {12, 4}, {8, 2}};
     double[][] quantities = new double[costs.length][2];

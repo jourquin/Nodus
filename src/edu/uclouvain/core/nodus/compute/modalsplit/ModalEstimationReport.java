@@ -71,6 +71,50 @@ final class ModalEstimationReport {
         + "</section>";
   }
 
+  static String joint(int modes, List<LogCostChoiceEstimate> estimates) {
+    LogCostChoiceEstimate first = estimates.get(0);
+    boolean proportional = first instanceof ProportionalEstimator.Result;
+    StringBuilder html = new StringBuilder("<h3>Joint commodity-group estimation</h3><p>");
+    html.append(proportional
+        ? "Modal cost factors are shared across commodity groups."
+        : "Cost and any transit-time sensitivities are shared across commodity groups. "
+            + "Modal constants are estimated separately for each group.");
+    html.append(" Any estimated Box–Cox exponents are shared. The tables below show each group's "
+        + "contribution to the joint fit and the parameters used for assignment.</p>"
+        + "<table><tr><th>Measurement</th><th>Value</th></tr>");
+    metric(html, "Commodity groups", estimates.size());
+    metric(html, "Total observed quantity (frequency weight)",
+        estimates.stream().mapToDouble(LogCostChoiceEstimate::getTotalQuantity).sum());
+    metric(html, "Joint iterations", first.getIterations());
+    int intercepts = (modes - 1) * (proportional ? 1 : estimates.size());
+    int count = intercepts + sensitivityCount(modes, first);
+    double likelihood =
+        estimates.stream().mapToDouble(LogCostChoiceEstimate::getLogLikelihood).sum();
+    metric(html, "Estimated behavioral parameters", count);
+    metric(html, "Joint log-likelihood", likelihood);
+    metric(html, "AIC (joint behavioral model, frequency-weight scale)",
+        2 * count - 2 * likelihood);
+    return html.append("</table>").toString();
+  }
+
+  private static int sensitivityCount(int modes, LogCostChoiceEstimate estimate) {
+    boolean proportional = estimate instanceof ProportionalEstimator.Result;
+    int count = proportional ? 0 : estimate.isConditional() ? 1 : modes;
+    count += estimate.timeParameterCount();
+    if (estimate instanceof GeneralizedCostEstimate) {
+      GeneralizedCostEstimate generalized = (GeneralizedCostEstimate) estimate;
+      double[] timeValues = generalized.getTimeValues();
+      for (int i = 0; i < timeValues.length; i++) {
+        if (generalized.isTimeValueIdentified(i)) {
+          count++;
+        }
+      }
+    }
+    count += estimate.isCostLambdaIdentified() ? 1 : 0;
+    count += estimate.isTimeLambdaIdentified() ? 1 : 0;
+    return count;
+  }
+
   static String group(int group, String method, int[] modes, int reference,
       LogCostChoiceEstimate estimate) {
     return group(group, method, modes, reference, estimate, ModalTransitTime.COMPLETE_SECONDS,
@@ -79,24 +123,23 @@ final class ModalEstimationReport {
 
   static String group(int group, String method, int[] modes, int reference,
       LogCostChoiceEstimate estimate, ModalTransitTime transitTime, int boxCoxLimit) {
-    boolean proportional = estimate instanceof ProportionalEstimator.Result;
+    return group(group, method, modes, reference, estimate, transitTime, boxCoxLimit, false);
+  }
+
+  static String group(int group, String method, int[] modes, int reference,
+      LogCostChoiceEstimate estimate, ModalTransitTime transitTime, int boxCoxLimit,
+      boolean joint) {
+    final boolean proportional = estimate instanceof ProportionalEstimator.Result;
     GeneralizedCostEstimate generalized = estimate instanceof GeneralizedCostEstimate
         ? (GeneralizedCostEstimate) estimate : null;
-    int count = modes.length - 1 + (proportional ? 0 : estimate.isConditional() ? 1 : modes.length);
-    count += estimate.timeParameterCount();
-    double[] timeValues = generalized == null ? new double[0] : generalized.getTimeValues();
-    for (int i = 0; i < timeValues.length; i++) {
-      if (generalized.isTimeValueIdentified(i)) {
-        count++;
-      }
-    }
-    count += estimate.isCostLambdaIdentified() ? 1 : 0;
-    count += estimate.isTimeLambdaIdentified() ? 1 : 0;
+    int count = modes.length - 1 + sensitivityCount(modes.length, estimate);
     final double ll = estimate.getLogLikelihood();
     final double baseline = estimate.getNullLogLikelihood();
     StringBuilder html = new StringBuilder("<h3>Commodity group " + group + " — "
         + escape(method) + "</h3><table><tr><th>Measurement</th><th>Value</th></tr>");
-    metric(html, "Estimated behavioral parameters", count);
+    if (!joint) {
+      metric(html, "Estimated behavioral parameters", count);
+    }
     html.append("<tr><td>Cost variable</td><td>")
         .append(generalized != null ? generalizedCostVariable(generalized)
             : estimate.getCostLambda() != null ? "Box–Cox of cost"
@@ -113,6 +156,11 @@ final class ModalEstimationReport {
           .append("</td></tr>");
     }
     if (generalized != null) {
+      if (estimate.getCostLambda() != null) {
+        html.append("<tr><td>Box–Cox optimization</td><td>")
+            .append(generalized.usedJointBoxCoxFit() ? "Joint bounded fit" : "Profile search")
+            .append("</td></tr>");
+      }
       html.append("<tr><td>Transit-time definition</td><td>").append(transitTime.scope())
           .append(" in ").append(transitTime.units()).append("</td></tr>");
       metric(html, "Log-likelihood with value of time fixed at zero"
@@ -123,7 +171,9 @@ final class ModalEstimationReport {
     }
     metric(html, "Included OD rows", estimate.getObservations());
     metric(html, "Total observed quantity (frequency weight)", estimate.getTotalQuantity());
-    metric(html, "Iterations", estimate.getIterations());
+    if (!joint) {
+      metric(html, "Iterations", estimate.getIterations());
+    }
     metric(html, "Final log-likelihood", ll);
     metric(
         html,
@@ -132,9 +182,13 @@ final class ModalEstimationReport {
     metric(html, "Twice log-likelihood improvement (no p-value)", 2 * (ll - baseline));
     if (baseline != 0) {
       metric(html, "Rho-square against baseline", 1 - ll / baseline);
-      metric(html, "Adjusted rho-square against baseline", 1 - (ll - count) / baseline);
+      if (!joint) {
+        metric(html, "Adjusted rho-square against baseline", 1 - (ll - count) / baseline);
+      }
     }
-    metric(html, "AIC (behavioral model, frequency-weight scale)", 2 * count - 2 * ll);
+    if (!joint) {
+      metric(html, "AIC (behavioral model, frequency-weight scale)", 2 * count - 2 * ll);
+    }
     html.append("</table><table><tr><th>Parameter</th><th>Estimate</th><th>Standard error</th>"
         + "<th>T-statistic (zero null)</th><th>Status</th></tr>");
     double[] values =
@@ -166,6 +220,7 @@ final class ModalEstimationReport {
       parameter(html, timeName(estimate, modes[i]), values[i], errors[i],
           boundary ? "At zero upper bound; curvature SE only" : "Estimated", !boundary);
     }
+    double[] timeValues = generalized == null ? new double[0] : generalized.getTimeValues();
     for (int i = 0; i < timeValues.length; i++) {
       String status = estimate.hasNonNegativeCost() ? "Unidentified at zero cost slope"
           : !generalized.isTimeValueIdentified(i)

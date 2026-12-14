@@ -75,10 +75,10 @@ import java.util.function.BooleanSupplier;
  * over routes. Missing modes with zero observed flow are valid; positive observed flow without a
  * route excludes the entire OD record from the fit, preserving the retained observations' shares.
  *
- * <p>Each commodity group is fitted separately, pooling its OD classes while retaining their
- * class-specific route costs. The dialog stores successful estimates in a database parameter table,
- * writes an HTML report named {@code <cost-file-stem>_params.html}, and records the estimation
- * settings above the {@code @paramTable} link in the output cost file. The earlier cost-file
+ * <p>Commodity groups can be fitted separately or jointly. In both cases each OD/class record
+ * retains its route costs and observed quantities. The dialog saves a parameter table and an HTML
+ * report named {@code <cost-file-stem>_params.html}. It records the estimation settings above the
+ * {@code @paramTable} link in the output cost file. The earlier cost-file
  * overloads remain available for existing scripted callers. A successful in-place save also
  * refreshes the caller's in-memory cost properties. The caller's assignment OD selection, scenario
  * and routing controls remain unchanged.
@@ -119,6 +119,7 @@ public final class LogitCalibration implements AutoCloseable {
   private boolean nonNegativeCoefficients;
   private boolean nonPositiveTimeValues;
   private boolean conditionalTime;
+  private boolean jointCommodityGroups;
   private double pivotMaxAbs = ModalParameterTable.DEFAULT_PIVOT_MAX_ABS;
   private final StringBuilder skippedDetails = new StringBuilder();
   private String temporaryTable;
@@ -142,6 +143,15 @@ public final class LogitCalibration implements AutoCloseable {
    */
   public void setConditional(boolean conditional) {
     this.conditional = conditional;
+  }
+
+  /**
+   * Selects whether the commodity groups share fitted parameters.
+   *
+   * @param joint true to share sensitivities in Logit and Probit, or modal factors in Proportional
+   */
+  public void setJointCommodityGroups(boolean joint) {
+    jointCommodityGroups = joint;
   }
 
   /**
@@ -373,6 +383,7 @@ public final class LogitCalibration implements AutoCloseable {
     final Properties fitted = new Properties();
     StringBuilder report = new StringBuilder("# Estimated by Nodus at " + Instant.now() + "\n");
     report.append("# Observed matrices: ").append(settings.encode()).append('\n');
+    report.append("# Commodity-group estimation: ").append(commodityEstimation()).append('\n');
     report.append("# Model: ").append(method).append('\n');
     if (generalizedCost) {
       report.append("# Generalized cost: cost + value of time * duration\n");
@@ -381,7 +392,8 @@ public final class LogitCalibration implements AutoCloseable {
       report.append("# Transit-time definition: ").append(transitTime.scope()).append(" in ")
           .append(transitTime.units()).append('\n');
       report.append("# Value of time: ").append(conditionalTime ? "shared" : "mode-specific")
-          .append(" per commodity group, lower bound 0.\n");
+          .append(jointCommodityGroups ? " across commodity groups" : " per commodity group")
+          .append(", lower bound 0.\n");
     } else {
       if (!"Proportional".equals(method)) {
         report
@@ -422,6 +434,11 @@ public final class LogitCalibration implements AutoCloseable {
     try {
       Map<Integer, GroupFit> results = fitGroups(groups, fitted);
       StringBuilder htmlGroups = new StringBuilder();
+      if (jointCommodityGroups) {
+        List<LogCostChoiceEstimate> estimates = new ArrayList<>(results.size());
+        results.values().forEach(result -> estimates.add(result.estimate));
+        htmlGroups.append(ModalEstimationReport.joint(modes.length, estimates));
+      }
       StringBuilder htmlPivots = new StringBuilder();
       int pivotCount = 0;
       for (GroupFit result : results.values()) {
@@ -728,34 +745,34 @@ public final class LogitCalibration implements AutoCloseable {
     int workers = Math.max(1,
         Math.min(parameters.getThreads(), Runtime.getRuntime().availableProcessors()));
     ForkJoinPool pool = new ForkJoinPool(workers);
-    ExecutorCompletionService<GroupFit> completed = new ExecutorCompletionService<>(pool);
+    ExecutorCompletionService<Map<Integer, GroupFit>> completed =
+        new ExecutorCompletionService<>(pool);
     AtomicBoolean active = new AtomicBoolean(true);
+    BooleanSupplier proceed = () -> active.get() && !Thread.currentThread().isInterrupted();
     Map<Integer, GroupFit> results = new TreeMap<>();
     try {
-      List<Map.Entry<Integer, List<Observation>>> scheduled = new ArrayList<>(groups.entrySet());
-      scheduled.sort(Comparator.comparingInt(
-          (Map.Entry<Integer, List<Observation>> entry) -> entry.getValue().size()).reversed());
-      for (Map.Entry<Integer, List<Observation>> entry : scheduled) {
-        checkCancelled("Estimating " + method + " for group " + entry.getKey());
-        final int group = entry.getKey();
-        final List<Observation> rows = entry.getValue();
-        completed.submit(
-            () ->
-                fitGroup(
-                    group,
-                    rows,
-                    fitted,
-                    () -> active.get() && !Thread.currentThread().isInterrupted()));
+      if (jointCommodityGroups) {
+        completed.submit(() -> fitJointly(groups, fitted, proceed));
+      } else {
+        List<Map.Entry<Integer, List<Observation>>> scheduled = new ArrayList<>(groups.entrySet());
+        scheduled.sort(Comparator.comparingInt(
+            (Map.Entry<Integer, List<Observation>> entry) -> entry.getValue().size()).reversed());
+        for (Map.Entry<Integer, List<Observation>> entry : scheduled) {
+          final int group = entry.getKey();
+          checkCancelled("Estimating " + method + " for group " + group);
+          completed.submit(() -> Map.of(group, fitGroup(group, entry.getValue(), fitted, proceed)));
+        }
       }
-      for (int remaining = groups.size(); remaining > 0; remaining--) {
-        Future<GroupFit> future;
+      for (int remaining = jointCommodityGroups ? 1 : groups.size(); remaining > 0; remaining--) {
+        Future<Map<Integer, GroupFit>> future;
         do {
-          checkCancelled("Estimating " + method + " for group parameters (" + results.size()
-              + "/" + groups.size() + " commodity groups complete)");
+          checkCancelled(jointCommodityGroups
+              ? "Estimating " + method + " jointly across " + groups.size() + " commodity groups"
+              : "Estimating " + method + " for group parameters (" + results.size()
+                  + "/" + groups.size() + " commodity groups complete)");
           future = completed.poll(200, TimeUnit.MILLISECONDS);
         } while (future == null);
-        GroupFit result = future.get();
-        results.put(result.group, result);
+        results.putAll(future.get());
       }
       return results;
     } catch (ExecutionException failed) {
@@ -781,25 +798,51 @@ public final class LogitCalibration implements AutoCloseable {
     }
   }
 
+  private Map<Integer, GroupFit> fitJointly(Map<Integer, List<Observation>> groups,
+      Properties fitted, BooleanSupplier proceed) throws Exception {
+    List<Observation> rows = new ArrayList<>();
+    groups.values().forEach(rows::addAll);
+    Map<Integer, LogCostChoiceEstimate> estimates;
+    try {
+      estimates = estimateRows(rows, true, proceed);
+    } catch (CancellationException cancelled) {
+      throw cancelled;
+    } catch (IllegalArgumentException | IllegalStateException failure) {
+      throw fittingFailure("joint fit", failure);
+    }
+    Map<Integer, GroupFit> results = new TreeMap<>();
+    for (Map.Entry<Integer, LogCostChoiceEstimate> entry : estimates.entrySet()) {
+      final int group = entry.getKey();
+      results.put(group, prepareGroupFit(group, groups.get(group), entry.getValue(),
+          fitted, proceed));
+    }
+    return results;
+  }
+
   /** Each worker writes only its own group's keys and returns its report for ordered assembly. */
   private GroupFit fitGroup(
       int group, List<Observation> rows, Properties fitted, BooleanSupplier proceed)
       throws Exception {
+    LogCostChoiceEstimate behavioral;
+    try {
+      behavioral = estimateRows(rows, false, proceed).get(0);
+    } catch (CancellationException cancelled) {
+      throw cancelled;
+    } catch (IllegalArgumentException | IllegalStateException failure) {
+      throw fittingFailure("group " + group, failure);
+    }
+    return prepareGroupFit(group, rows, behavioral, fitted, proceed);
+  }
+
+  private GroupFit prepareGroupFit(int group, List<Observation> rows,
+      LogCostChoiceEstimate behavioral, Properties fitted, BooleanSupplier proceed)
+      throws Exception {
     if (!proceed.getAsBoolean()) {
       throw new CancellationException(method + " calibration canceled");
     }
-    double[][] costs = rows.stream().map(row -> row.costs).toArray(double[][]::new);
-    double[][] times = usesTransitTime()
-        ? rows.stream().map(row -> row.times).toArray(double[][]::new) : null;
-    double[][] quantities = rows.stream().map(row -> row.quantities).toArray(double[][]::new);
     StringBuilder groupReport = new StringBuilder();
-    Properties groupCoefficients = new Properties();
     try {
-      LogCostChoiceEstimate behavioral =
-          estimateGroup(group, costs, times, quantities, groupCoefficients, groupReport, proceed);
-      for (String key : groupCoefficients.stringPropertyNames()) {
-        fitted.setProperty(key, groupCoefficients.getProperty(key));
-      }
+      stageGroupParameters(group, behavioral, fitted, groupReport);
       int pivots = 0;
       String pivotHtml = "";
       if (outputTable != null && estimatePivots) {
@@ -824,11 +867,12 @@ public final class LogitCalibration implements AutoCloseable {
       }
       return new GroupFit(
           group,
+          behavioral,
           groupReport.toString(),
           pivots,
           ModalEstimationReport.group(
               group, method, modes, settings.getReferenceMode(), behavioral,
-              transitTime, boxCoxLimit),
+              transitTime, boxCoxLimit, jointCommodityGroups),
           pivotHtml,
           behavioral.hasNonNegativeCost() || behavioral.hasNonNegativeTime(),
           behavioral instanceof GeneralizedCostEstimate
@@ -836,19 +880,18 @@ public final class LogitCalibration implements AutoCloseable {
     } catch (CancellationException cancelled) {
       throw cancelled;
     } catch (IllegalArgumentException | IllegalStateException failure) {
-      throw new IllegalArgumentException(
-          method
-              + " group "
-              + group
-              + ": "
-              + failure.getMessage()
-              + "\nNo estimated coefficients have been saved.",
-          failure);
+      throw fittingFailure("group " + group, failure);
     }
+  }
+
+  private IllegalArgumentException fittingFailure(String scope, RuntimeException failure) {
+    return new IllegalArgumentException(method + " " + scope + ": " + failure.getMessage()
+        + "\nNo estimated coefficients have been saved.", failure);
   }
 
   private static final class GroupFit {
     final int group;
+    final LogCostChoiceEstimate estimate;
     final String report;
     final int pivots;
     final String behavioralHtml;
@@ -856,9 +899,11 @@ public final class LogitCalibration implements AutoCloseable {
     final boolean nonNegativeCoefficients;
     final boolean nonPositiveTimeValues;
 
-    GroupFit(int group, String report, int pivots, String behavioralHtml, String pivotHtml,
-        boolean nonNegativeCoefficients, boolean nonPositiveTimeValues) {
+    GroupFit(int group, LogCostChoiceEstimate estimate, String report, int pivots,
+        String behavioralHtml, String pivotHtml, boolean nonNegativeCoefficients,
+        boolean nonPositiveTimeValues) {
       this.group = group;
+      this.estimate = estimate;
       this.report = report;
       this.pivots = pivots;
       this.behavioralHtml = behavioralHtml;
@@ -879,54 +924,57 @@ public final class LogitCalibration implements AutoCloseable {
         .append('\n');
   }
 
-  /**
-   * Fits one group's retained OD/class rows and stages coefficients without writing the cost file.
-   *
-   * <p>Array columns follow the sorted Nodus mode IDs; the stored reference ID is translated to a
-   * column index. The enclosing workflow adds model/group context to errors while propagating
-   * cancellation separately. Model-specific export keeps namespaces separate and reports
-   * uncertainty on the displayed scale.
-   */
-  private LogCostChoiceEstimate estimateGroup(
-      int group,
-      double[][] costs,
-      double[][] times,
-      double[][] quantities,
-      Properties fitted,
-      StringBuilder report,
-      BooleanSupplier proceed)
-      throws Exception {
+  /** Fits the retained rows using the same mode order as the observed matrices. */
+  private Map<Integer, LogCostChoiceEstimate> estimateRows(
+      List<Observation> rows, boolean joint, BooleanSupplier proceed) {
+    double[][] costs = rows.stream().map(row -> row.costs).toArray(double[][]::new);
+    double[][] times = usesTransitTime()
+        ? rows.stream().map(row -> row.times).toArray(double[][]::new) : null;
+    double[][] quantities = rows.stream().map(row -> row.quantities).toArray(double[][]::new);
+    int[] groups = joint ? rows.stream().mapToInt(row -> row.group).toArray() : null;
     int reference = Arrays.binarySearch(modes, settings.getReferenceMode());
     boolean proportional = "Proportional".equals(method);
     boolean probit = "MNP".equals(method);
     boolean logCost = costTransform == ModalTransform.LOG;
     boolean logTime = timeTransform == ModalTransform.LOG;
-    LogCostChoiceEstimate result;
     if (generalizedCost) {
-      result = GeneralizedCostEstimate.estimate(
-          costs, times, quantities, reference, proceed, probit, conditionalTime,
+      return GeneralizedCostEstimate.estimateGroups(
+          costs, times, quantities, groups, reference, proceed, probit, conditionalTime,
           generalizedCostTransform, boxCoxLimit, true);
-    } else {
-      result = BoxCoxProfile.estimate(
-          costTransform == ModalTransform.BOX_COX,
-          timeTransform == ModalTransform.BOX_COX,
-          boxCoxLimit,
-          (costLambda, timeLambda) -> proportional
-              ? ProportionalEstimator.estimate(
-                  costs, quantities, reference, proceed, logCost, costLambda)
-              : LogCostChoiceEstimator.estimate(
-                  costs, times, quantities, reference, proceed, probit, conditional,
-                  logCost, logTime, conditionalTime, costLambda, timeLambda, true, null));
     }
+    return BoxCoxProfile.estimate(
+        costTransform == ModalTransform.BOX_COX, timeTransform == ModalTransform.BOX_COX,
+        boxCoxLimit,
+        (costLambda, timeLambda, start) -> {
+          Map<Integer, LogCostChoiceEstimate> fits = LogCostChoiceEstimator.estimateGroups(
+              costs, times, quantities, groups, reference, proceed, probit, proportional,
+              proportional || conditional, logCost, logTime, conditionalTime,
+              costLambda, timeLambda, !proportional || joint, start);
+          if (proportional) {
+            fits.replaceAll((group, fit) -> new ProportionalEstimator.Result(fit));
+          }
+          return fits;
+        },
+        LogCostChoiceEstimator::likelihoodPerQuantity);
+  }
+
+  /** Stages the assignment keys and diagnostics for one commodity group. */
+  private void stageGroupParameters(int group, LogCostChoiceEstimate result, Properties fitted,
+      StringBuilder report) throws IOException {
+    boolean proportional = "Proportional".equals(method);
+    boolean probit = "MNP".equals(method);
     String referenceKey = proportional ? Proportional.REFERENCE_PREFIX
         : probit ? "probit.reference." : "mnl.reference.";
-    fitted.load(new java.io.StringReader(result.toCostFileEntries(modes, group)));
+    Properties groupCoefficients = new Properties();
+    groupCoefficients.load(new java.io.StringReader(result.toCostFileEntries(modes, group)));
     if (usesTransitTime() && transitTime != ModalTransitTime.COMPLETE_SECONDS) {
-      fitted.setProperty(
+      groupCoefficients.setProperty(
           ModalParameterTable.modelPrefix(method) + ModalTransitTime.DEFINITION + group,
           transitTime.name());
     }
-    fitted.setProperty(referenceKey + group, Integer.toString(settings.getReferenceMode()));
+    groupCoefficients.setProperty(
+        referenceKey + group, Integer.toString(settings.getReferenceMode()));
+    fitted.putAll(groupCoefficients);
     report
         .append("# Group ")
         .append(group)
@@ -958,7 +1006,7 @@ public final class LogitCalibration implements AutoCloseable {
           .append("# Cost-factor SEs (delta method): ")
           .append(Arrays.toString(proportionalResult.getCostFactorStandardErrors()))
           .append('\n');
-      return result;
+      return;
     }
     report
         .append("# Intercept SEs (modes ")
@@ -967,7 +1015,8 @@ public final class LogitCalibration implements AutoCloseable {
         .append(Arrays.toString(result.getInterceptStandardErrors()))
         .append('\n');
     String costLabel = generalizedCost ? ((GeneralizedCostEstimate) result).coefficientLabel()
-        : result.getCostLambda() != null ? "Box–Cox cost" : logCost ? "Log-cost" : "Cost";
+        : result.getCostLambda() != null ? "Box–Cox cost"
+        : result.isLogCost() ? "Log-cost" : "Cost";
     if (result instanceof GeneralizedCostEstimate) {
       GeneralizedCostEstimate fit = (GeneralizedCostEstimate) result;
       report.append("# Value of time (").append(transitTime.timeValueUnits());
@@ -1002,7 +1051,6 @@ public final class LogitCalibration implements AutoCloseable {
     appendBoundReport(report, "Cost", result.getCostCoefficients(), result.isConditional());
     appendBoundReport(report, "Transit-time", result.getTimeCoefficients(),
         result.isConditionalTime());
-    return result;
   }
 
   private void appendBoundReport(
@@ -1053,6 +1101,7 @@ public final class LogitCalibration implements AutoCloseable {
     String modelName = "MNL".equals(method) ? "Multinomial logit (MNL)"
         : "MNP".equals(method) ? "Multinomial probit (MNP)" : "Proportional";
     description.add("Modal-choice method: " + modelName);
+    description.add("Commodity-group estimation: " + commodityEstimation());
     description.add("Source cost functions: " + target.source.getFileName());
     description.add("Routing: " + (exact ? "Exact multi-flow" : "Fast multi-flow"));
     description.add("Routing costs: Base definitions, one search per mode/means, no cost markup");
@@ -1071,7 +1120,8 @@ public final class LogitCalibration implements AutoCloseable {
       description.add("Generalized-cost coefficient: Shared across modes, upper bound 0");
       description.add("Transit-time definition: " + transitTime.scope());
       description.add("Transit-time unit: " + transitTime.units());
-      description.add("Value of time: Estimated per commodity group, "
+      description.add("Value of time: Estimated "
+          + (jointCommodityGroups ? "jointly across commodity groups, " : "per commodity group, ")
           + (conditionalTime ? "shared across modes" : "mode-specific") + ", lower bound 0");
     } else {
       description.add("Cost coefficients: " + (proportional ? "Modal cost factors"
@@ -1102,11 +1152,22 @@ public final class LogitCalibration implements AutoCloseable {
       case LOG:
         return "Natural log (ln)";
       case BOX_COX:
-        return "Box-Cox (lambda shared across modes within each commodity group, range -"
+        return "Box-Cox (lambda shared across modes "
+            + (jointCommodityGroups ? "and commodity groups" : "within each commodity group")
+            + ", range -"
             + boxCoxLimit + " to +" + boxCoxLimit + ")";
       default:
         return "None";
     }
+  }
+
+  private String commodityEstimation() {
+    if (!jointCommodityGroups) {
+      return "Separate by group";
+    }
+    return "Joint across groups ("
+        + ("Proportional".equals(method) ? "shared modal cost factors"
+            : "shared sensitivities, group-specific modal constants") + ")";
   }
 
   /** Coordinates the database commit with recoverable report and cost-file replacements. */

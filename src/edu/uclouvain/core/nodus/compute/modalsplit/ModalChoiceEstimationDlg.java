@@ -118,6 +118,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   private final JComboBox<String> routing = new JComboBox<>();
   /** Adds bounded OD/group residual utilities after behavioral estimation. */
   private final JCheckBox estimatePivots = new JCheckBox();
+  /** Selects separate or joint estimation of the commodity groups. */
+  private final JComboBox<String> commodityEstimation = new JComboBox<>();
   /** Common cost coefficient when checked; otherwise one coefficient per mode. */
   private final JCheckBox conditional = new JCheckBox();
   /** Transformation of the separate cost variable. */
@@ -208,6 +210,13 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         pivotMaxAbs,
         "pivotMaxAbs",
         "Maximum absolute pivot utility; enter a positive value (default 8).");
+    commodityEstimation.addItem(text("SeparateGroups", "Separate by group"));
+    commodityEstimation.addItem(text("JointGroups", "Joint across groups"));
+    commodityEstimation.setSelectedIndex(
+        project.getLocalProperty(PREFIX + "jointCommodityGroups", false) ? 1 : 0);
+    tooltip(commodityEstimation, "commodityEstimation",
+        "<html>Joint Logit and Probit share sensitivities and keep group-specific constants."
+            + "<br>Joint Proportional shares each modal cost factor across groups.</html>");
     estimatePivots.setText(text("EstimatePivots", "Estimate pivots"));
     estimatePivots.setSelected(project.getLocalProperty(PREFIX + "estimatePivots", false));
     pivotMaxAbs.setEnabled(estimatePivots.isSelected());
@@ -225,7 +234,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     tooltip(
         conditional,
         "conditional",
-        "Checked: estimate one common cost coefficient per commodity group."
+        "Checked: estimate one common cost coefficient across modes."
             + " Unchecked: estimate a separate cost coefficient for each mode.");
     conditional.addActionListener(event -> updateFormula());
     costChoice = savedTransform("costTransform", "logCost", true);
@@ -362,20 +371,25 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         BorderFactory.createTitledBorder(text("Specification", "Model specification")));
     specification.add(formula, BorderLayout.CENTER);
     JPanel options = new JPanel(new GridBagLayout());
-    addModelOption(options, conditional, 0, 0);
-    addModelOption(options, costTransform, 0, 1);
-    addModelOption(options, includeTime, 1, 0);
-    addModelOption(options, conditionalTime, 2, 0);
-    addModelOption(options, timeTransform, 2, 1);
-    addModelOption(options, movingTimeOnly, 3, 0);
-    addModelOption(options, timeInHours, 3, 1);
-    JPanel boxCoxRangeRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
+    JLabel commodityLabel = new JLabel(text("CommodityEstimation", "Commodity-group estimation"));
+    commodityLabel.setLabelFor(commodityEstimation);
+    addModelOption(options, commodityLabel, 0, 0);
+    addModelOption(options, commodityEstimation, 0, 1);
+    addModelOption(options, conditional, 1, 0);
+    addModelOption(options, costTransform, 1, 1);
+    addModelOption(options, includeTime, 2, 0);
+    addModelOption(options, conditionalTime, 3, 0);
+    addModelOption(options, timeTransform, 3, 1);
+    addModelOption(options, movingTimeOnly, 4, 0);
+    addModelOption(options, timeInHours, 4, 1);
+    JPanel boxCoxRangeRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     boxCoxRangeRow.add(boxCoxRangeLabel);
+    boxCoxRangeRow.add(javax.swing.Box.createHorizontalStrut(8));
     boxCoxRangeRow.add(boxCoxRange);
-    addModelOption(options, generalizedCost, 4, 0);
-    addModelOption(options, generalizedCostTransform, 4, 1);
-    addModelOption(options, boxCoxRangeRow, 5, 0);
+    addModelOption(options, generalizedCost, 5, 0);
+    addModelOption(options, generalizedCostTransform, 5, 1);
     addModelOption(options, estimatePivots, 6, 0);
+    addModelOption(options, boxCoxRangeRow, 6, 1);
     specification.add(options, BorderLayout.NORTH);
     JPanel bottom = new JPanel(new BorderLayout(0, 10));
     bottom.add(specification, BorderLayout.CENTER);
@@ -468,11 +482,11 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     conditionalTime.setEnabled(useTimeOptions);
     if (useGeneralizedCost) {
       tooltip(conditionalTime, "conditionalTime.generalized",
-          "Checked: estimate one shared value of time per commodity group."
-              + " Unchecked: estimate a separate value of time for each mode and commodity group.");
+          "Checked: estimate one shared value of time across modes."
+              + " Unchecked: estimate a separate value of time for each mode.");
     } else {
       tooltip(conditionalTime, "conditionalTime",
-          "Checked: estimate one common transit-time coefficient per commodity group."
+          "Checked: estimate one common transit-time coefficient across modes."
               + " Unchecked: estimate a separate transit-time coefficient for each mode.");
     }
     movingTimeOnly.setEnabled(useTimeOptions);
@@ -661,6 +675,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     final AssignmentParameters parameters = new AssignmentParameters(project);
     final boolean exact = routing.getSelectedIndex() == 1;
     final boolean pivots = estimatePivots.isSelected();
+    final boolean jointCommodityGroups = commodityEstimation.getSelectedIndex() == 1;
     final boolean conditionalFit = conditional.isSelected();
     final ModalTransform selectedCostTransform = selectedTransform(costTransform);
     final boolean useTime = includesTime();
@@ -759,6 +774,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     project.setLocalProperty(PREFIX + "detour", detour.getValue().toString());
     project.setLocalProperty(PREFIX + "threads", threads.getValue().toString());
     project.setLocalProperty(PREFIX + "estimatePivots", pivots);
+    project.setLocalProperty(PREFIX + "jointCommodityGroups", jointCommodityGroups);
     project.setLocalProperty(PREFIX + "conditional", conditionalFit);
     project.setLocalProperty(PREFIX + "costTransform", costChoice.name());
     project.setLocalProperty(PREFIX + "proportionalCostTransform", proportionalCostChoice.name());
@@ -782,6 +798,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
       @Override
       protected Boolean doInBackground() throws Exception {
         try (LogitCalibration calibration = new LogitCalibration(parameters, settings)) {
+          calibration.setJointCommodityGroups(jointCommodityGroups);
           calibration.setConditional(conditionalFit);
           calibration.setVariables(selectedCostTransform, useTime, selectedTimeTransform);
           calibration.setConditionalTime(conditionalTimeFit);

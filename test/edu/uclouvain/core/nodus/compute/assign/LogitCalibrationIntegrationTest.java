@@ -109,6 +109,81 @@ class LogitCalibrationIntegrationTest {
   }
 
   @Test
+  void jointlyEstimatesAndAssignsBothGroupsWithEveryBuiltInMethod() throws Exception {
+    for (String method : new String[] {"MNL", "MNP", "Proportional"}) {
+      try (AssignmentTestProject project = project()) {
+        final AssignmentParameters parameters = parameters(project);
+        parameters.setModalSplitMethodName(method);
+        final boolean probit = "MNP".equals(method);
+        final boolean proportional = "Proportional".equals(method);
+        if (probit || proportional) {
+          setJointObservations(project, probit);
+        }
+        project.panel.prepareRun(2);
+        try (LogitCalibration calibration =
+            new LogitCalibration(parameters, settings(parameters))) {
+          calibration.setJointCommodityGroups(true);
+          assertTrue(calibration.estimateToTable(false, "joint_params", true));
+        }
+        parameters.setCostFunctions("model.costs");
+        final String parameterQuery =
+            "SELECT CAST(PARAM_VALUE AS DOUBLE) FROM joint_params WHERE PARAM_KEY=";
+        for (int group = 0; group < 2; group++) {
+          if (proportional) {
+            assertEquals(0.5,
+                project.number(parameterQuery + "'proportional.costFactor.2." + group + "'"),
+                1e-7);
+          } else {
+            final String prefix = probit ? "probit." : "";
+            assertEquals(probit ? -Math.sqrt(2) / (2 * Math.log(2)) : -2,
+                project.number(parameterQuery + "'" + prefix + "log(cost).1." + group + "'"),
+                1e-7);
+            assertEquals(probit ? group / Math.sqrt(2) : Math.log(1.5 * (group + 1)),
+                project.number(parameterQuery + "'" + prefix + "(intercept).2." + group + "'"),
+                1e-7);
+          }
+        }
+        assertTrue(Files.readString(parameters.getCostFunctionsPath())
+            .contains("# Commodity-group estimation: Joint across groups"));
+        assertTrue(Files.readString(directory.resolve("model_params.html"))
+            .contains("Joint commodity-group estimation"));
+        assertEquals(0, project.number(
+            "SELECT COUNT(*) FROM joint_params WHERE PARAM_KEY LIKE 'pivot.%'"
+                + " AND ABS(CAST(PARAM_VALUE AS DOUBLE)) > 1e-5"));
+        selectObservedDemand(project, parameters);
+        for (boolean exact : new boolean[] {false, true}) {
+          project.run(
+              exact ? new ExactMFAssignment(parameters) : new FastMFAssignment(parameters), 2);
+          assertEquals(12, project.number("SELECT COUNT(*) FROM mini_paths1_header"));
+          assertEquals(0, project.number(
+              "SELECT MAX(ABS(p.qty - r.qty)) FROM mini_paths1_header p"
+                  + " JOIN observed_rail r ON p.grp=r.grp AND p.org=r.org AND p.dst=r.dst"
+                  + " WHERE p.ldmode=2"), 1e-3);
+        }
+      }
+    }
+  }
+
+  private void setJointObservations(AssignmentTestProject project, boolean probit)
+      throws Exception {
+    // Independent standard-normal CDF values at [-0.5, 0, 0.5, 1].
+    double[] normalProbabilities = {
+      0.3085375387259869, 0.5, 0.6914624612740131, 0.8413447460685429
+    };
+    for (int group = 0; group < 2; group++) {
+      for (int row = 0; row < 3; row++) {
+        final double adjustedRailCost = 0.5 * (1 << row);
+        final double roadShare = probit
+            ? normalProbabilities[row + 1 - group] : adjustedRailCost / (1 + adjustedRailCost);
+        final int quantity = 100 * (group + 1);
+        final String where = " WHERE grp=" + group + " AND org=" + (2 * row + 1);
+        project.execute("UPDATE observed_road SET qty=" + quantity * roadShare + where);
+        project.execute("UPDATE observed_rail SET qty=" + quantity * (1 - roadShare) + where);
+      }
+    }
+  }
+
+  @Test
   void bothBivariateModelsUseTheSavedTransformationsInFastAndExactAssignment() throws Exception {
     for (boolean probit : new boolean[] {false, true}) {
       try (AssignmentTestProject project = project()) {

@@ -117,7 +117,7 @@ public final class ProportionalEstimator {
     private final double[] factors;
     private final double[] factorStandardErrors;
 
-    private Result(LogCostChoiceEstimate source) {
+    Result(LogCostChoiceEstimate source) {
       super(source);
       factors = getIntercepts();
       factorStandardErrors = getInterceptStandardErrors();
