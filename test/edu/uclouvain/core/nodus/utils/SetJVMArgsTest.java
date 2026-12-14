@@ -44,7 +44,7 @@ class SetJVMArgsTest {
   @TestFactory
   @EnabledOnOs({OS.LINUX, OS.MAC})
   Stream<DynamicTest> upgradedShellScriptSelectsOptionsForTheJavaUsedAtLaunch() {
-    return Stream.of("11.0.32", "16.0.2", "17.0.20", "25.0.4", "27", "27-ea")
+    return Stream.of("17.0.20", "25.0.4", "27", "27-ea")
         .map(
             version ->
                 DynamicTest.dynamicTest("Java " + version, () -> checkShellUpgrade(version)));
@@ -60,8 +60,7 @@ class SetJVMArgsTest {
     for (String system : new String[] {"Darwin", "Linux"}) {
       final String arguments = shellArguments(script, version, system);
       assertTrue(arguments.contains("-Xmx4096m -Xms1024m -Dcustom=value"), arguments);
-      boolean oldJava = version.startsWith("11.") || version.startsWith("16.");
-      assertEquals(oldJava, arguments.contains("--illegal-access=deny"), arguments);
+      assertFalse(arguments.contains("--illegal-access=deny"), arguments);
       boolean nativeAccess = version.startsWith("25.") || version.startsWith("27");
       assertEquals(
           nativeAccess, arguments.contains("--enable-native-access=ALL-UNNAMED"), arguments);
@@ -151,7 +150,7 @@ class SetJVMArgsTest {
           "JVMARGS=\"-Xmx3072m -Xms512m -Dcustom=value\"",
           read(script).lines().findFirst().orElseThrow());
       assertTrue(
-          shellArguments(script, "11.0.32", "Darwin")
+          shellArguments(script, "17.0.20", "Darwin")
               .contains("--add-exports=java.desktop/com.apple.eawt=ALL-UNNAMED"));
       assertFalse(
           shellArguments(script, "27", "Linux")

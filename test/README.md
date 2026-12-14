@@ -592,7 +592,7 @@ they are not separate test classes.
 - `SetJVMArgsTest`: migration of legacy JVM argument files, preservation of heap and custom
   settings, backups, repeated runs, and leaving current or customized scripts intact. The
   previous generated shell format also gains the macOS fullscreen export. Shell execution
-  checks the generated options using simulated macOS/Linux systems and Java 11, 16, 17, 25
+  checks the generated options using simulated macOS/Linux systems and Java 17, 25
   and 27 version output (including early-access syntax); Windows batch files are checked as
   text. These tests do not require those JDK versions to be installed or execute the Nodus application.
 - `AllOrNothingAssignmentIntegrationTest`: complete all-or-nothing assignments on a four-node

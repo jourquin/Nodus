@@ -206,7 +206,7 @@ public class SetJVMArgs {
     java.lang.management.OperatingSystemMXBean bean = ManagementFactory.getOperatingSystemMXBean();
 
     if (bean instanceof com.sun.management.OperatingSystemMXBean) {
-      return ((com.sun.management.OperatingSystemMXBean) bean).getTotalPhysicalMemorySize();
+      return ((com.sun.management.OperatingSystemMXBean) bean).getTotalMemorySize();
     }
 
     return 4L * 1024 * 1024 * 1024;
