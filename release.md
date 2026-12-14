@@ -17,9 +17,11 @@ It also delivers substantial performance improvements in assignments, map naviga
 
 First released on November 9, 2026, Nodus 9.1 further improves performance and reliability, including shortest-path computation, assignment cancellation, project lifecycle management and data saving.
 
-The current development build adds cost-and-transit-time and generalized-cost specifications
-for Logit and Probit, along with fitted Box–Cox transformations. See the
-[modal-choice estimation guide](doc/modal-choice-migration.md#choose-a-model-specification).
+# Nodus 9.2
+
+Nodus 9.2 adds cost-and-transit-time and generalized-cost specifications for Logit and Probit.
+Users can choose linear, logarithmic, or fitted Box–Cox transformations. Logit, Probit, and
+Proportional models can be estimated separately by commodity group or jointly.
 
 # Compatibility and migration
 

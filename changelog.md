@@ -620,7 +620,7 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Improve some SQL queries to ensure compatibility with all DBMS's
 - Save the label's "Declutter names" status
 
-## v9.1 - BuildXXXXXXX
+## v9.2 - BuildXXXXXXXX
 - Improved validity test of the content of a project file before opening
 - Add Nodus icon in Finder/Linux file manager when Nodus is associated to the opening of a .nodus file 
 - Default embedded DB can now be bypassed using embedded_db=HSQLDB or embedded_db=H2 in a .nodus file
@@ -633,7 +633,6 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
   value of time. Choose raw, natural-log or Box–Cox transformations. Proportional supports
   the same cost transformations
 - Record estimation settings above `@paramTable` in the output cost file
-- Add a "joint across groups" modal choice specification 
-- Reorganize the modal choice estimation GUI
-
+- Estimate Logit, Probit and Proportional models jointly across commodity groups
+- Organize the modal-choice estimation dialog into Data and routing and Model specification tabs
 

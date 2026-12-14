@@ -1,4 +1,4 @@
-# Nodus 9.1 <a href="https://doi.org/10.5281/zenodo.3634540"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.3634540.svg" alt="DOI 10.5281/zenodo.3634540"></a>
+# Nodus 9.2 <a href="https://doi.org/10.5281/zenodo.3634540"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.3634540.svg" alt="DOI 10.5281/zenodo.3634540"></a>
 
 
 Nodus is transportation network modeling software designed specifically for multimodal and
@@ -146,6 +146,9 @@ settings for Groovy scripts, assignment timing diagnostics, testing and develope
   [Nodus 9.0 migration guide](https://nodus.uclouvain.be/doc/modal-choice-migration.html).
 - 9.1 - November 2026: Improves performance and reliability, including an improved A* shortest-path
   algorithm.
+- 9.2 - December 2026: Adds cost-and-transit-time and generalized-cost modal-choice models,
+  joint estimation across commodity groups, and faster Box–Cox estimation. The estimation dialog
+  uses two tabs to fit smaller displays.
 
 See the [modal-choice estimation guide](doc/modal-choice-migration.md#estimate-modal-choice) for
 the current model specifications and the [changelog](changelog.md) for the detailed build history.
