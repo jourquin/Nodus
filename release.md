@@ -15,11 +15,11 @@ It also delivers substantial performance improvements in assignments, map naviga
 
 # Nodus 9.1
 
-First released on November 9, 2026, Nodus 9.1 further improves performance and reliability, including shortest-path computation, assignment cancellation, project lifecycle management and data saving.
+©November 9, 2026, Nodus 9.1 further improves performance and reliability, including shortest-path computation, assignment cancellation, project lifecycle management and data saving.
 
 # Nodus 9.2
 
-Nodus 9.2 adds cost-and-transit-time and generalized-cost specifications for Logit and Probit.
+Nodus 9.2, first released on XXXXXXXX, adds cost-and-transit-time and generalized-cost specifications for Logit and Probit.
 Users can choose linear, logarithmic, or fitted Box–Cox transformations. Logit, Probit, and
 Proportional models can be estimated separately by commodity group or jointly.
 
@@ -29,6 +29,6 @@ Nodus 8.x preserves compatibility with projects developed for Nodus 7.x, but cus
 
 Nodus 9.x introduces a further package change for modal-choice plugins. Source code requires updated imports; eligible Nodus 8.x plugin JARs can be converted by Nodus without recompilation. See the [modal-choice migration guide](doc/modal-choice-migration.md).
 
-Nodus requires Java 17 or later and bundles Groovy 6. Older projects using H2 version 1 require a database migration when moving to H2 version 2. Groovy scripts written for earlier runtimes may also require adjustments.
+Nodus 9.2 requires Java 17 or later and bundles Groovy 6. Older projects using H2 version 1 require a database migration when moving to H2 version 2. Groovy scripts written for earlier runtimes may also require adjustments.
 
 See the [changelog](changelog.md) for the detailed build history.
