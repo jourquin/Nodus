@@ -52,4 +52,25 @@ class ModalChoiceFormulaTest {
           assertFalse(formula.getText().contains("&#946;"));
         });
   }
+
+  @Test
+  void formulaDisplaysFixedVotForCompositeAndSeparateTransforms() throws Exception {
+    javax.swing.SwingUtilities.invokeAndWait(
+        () -> {
+          ModalChoiceFormula formula = new ModalChoiceFormula();
+          formula.setMethod("Proportional", true, 4, true, ModalTransform.LOG, false,
+              ModalTransform.NONE, false, false, false, true);
+          assertTrue(formula.getText().contains("k<sub>j</sub>ln(G<sub>j</sub>)"));
+          assertTrue(formula.getText().contains("G<sub>i</sub> = C<sub>i</sub> + &#952;"));
+          formula.setMethod("MNL", false, 4, false, ModalTransform.NONE, true,
+              ModalTransform.NONE, false, false, true, true);
+          assertTrue(formula.getText().contains("&#946;<sub>i</sub> G<sub>i</sub>"));
+          assertFalse(formula.getText().contains("&#947;"));
+          formula.setMethod("MNP", true, 4, false, ModalTransform.LOG, true,
+              ModalTransform.BOX_COX, false, false, true, true);
+          assertTrue(formula.getText().contains("d<sub>C</sub> = 1 / C<sub>*</sub>"));
+          assertTrue(formula.getText().contains("T<sub>*</sub> BC(T<sub>i</sub> / T<sub>*</sub>"));
+          assertFalse(formula.getText().contains("&#947;"));
+        });
+  }
 }

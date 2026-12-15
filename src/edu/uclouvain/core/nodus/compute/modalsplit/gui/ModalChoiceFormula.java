@@ -68,11 +68,14 @@ final class ModalChoiceFormula extends JLabel {
     for (String method : new String[] {"Proportional", "MNP", "MNL"}) {
       for (boolean pivots : new boolean[] {false, true}) {
         for (boolean conditional : new boolean[] {true, false}) {
-          setMethod(method, pivots, NodusC.MAXMM - 1, conditional,
-              ModalTransform.BOX_COX, true, ModalTransform.BOX_COX, false);
-          Dimension preferred = getPreferredSize();
-          size.width = Math.max(size.width, preferred.width);
-          size.height = Math.max(size.height, preferred.height);
+          for (boolean fixedVot : new boolean[] {false, true}) {
+            setMethod(method, pivots, NodusC.MAXMM - 1, conditional,
+                ModalTransform.BOX_COX, !"Proportional".equals(method), ModalTransform.BOX_COX,
+                false, false, false, fixedVot);
+            Dimension preferred = getPreferredSize();
+            size.width = Math.max(size.width, preferred.width);
+            size.height = Math.max(size.height, preferred.height);
+          }
         }
       }
     }
@@ -113,13 +116,39 @@ final class ModalChoiceFormula extends JLabel {
   void setMethod(String method, boolean pivots, int referenceMode, boolean conditional,
       ModalTransform costTransform, boolean withTime, ModalTransform timeTransform,
       boolean conditionalTime, boolean generalizedCost, boolean hours) {
+    setMethod(method, pivots, referenceMode, conditional, costTransform, withTime, timeTransform,
+        conditionalTime, generalizedCost, hours, false);
+  }
+
+  void setMethod(String method, boolean pivots, int referenceMode, boolean conditional,
+      ModalTransform costTransform, boolean withTime, ModalTransform timeTransform,
+      boolean conditionalTime, boolean generalizedCost, boolean hours, boolean fixedVot) {
     final boolean probit = "MNP".equals(method);
-    boolean proportional = "Proportional".equals(method);
-    String cost = variable("C", "i", costTransform);
+    final boolean proportional = "Proportional".equals(method);
+    final boolean separateVot = fixedVot && withTime && !generalizedCost && !proportional
+        && (costTransform != ModalTransform.NONE || timeTransform != ModalTransform.NONE);
+    final String costSymbol = fixedVot && !separateVot ? "G" : "C";
+    final String cost = variable(costSymbol, "i", costTransform);
+    final boolean sharedCost = conditional || generalizedCost;
+    final String beta = "&#945;<sub>i</sub> + &#946;" + (sharedCost ? "" : "<sub>i</sub>") + " ";
+    String definition = "";
     String utility = proportional
         ? "&#8722;ln(k<sub>i</sub>) &#8722; ln(" + cost + ")"
-        : "&#945;<sub>i</sub> + &#946;" + (conditional ? "" : "<sub>i</sub>") + " " + cost;
-    if (generalizedCost) {
+        : beta + cost;
+    if (fixedVot && !separateVot) {
+      definition = "G<sub>i</sub> = C<sub>i</sub> + &#952;<sub>i</sub> T<sub>i</sub>";
+    } else if (separateVot) {
+      utility = beta + "[" + cost + " + &#952;<sub>i</sub> d<sub>C</sub> H<sub>i</sub>]";
+      String derivative = switch (costTransform) {
+        case NONE -> "1";
+        case LOG -> "1 / C<sub>*</sub>";
+        case BOX_COX -> "C<sub>*</sub><sup>&#955;<sub>C</sub> &#8722; 1</sup>";
+      };
+      String normalizedTime = "T<sub>i</sub> / T<sub>*</sub>";
+      String timeEffect = timeTransform == ModalTransform.NONE ? "T<sub>i</sub>"
+          : "T<sub>*</sub> " + transform(normalizedTime, "T", timeTransform);
+      definition = "d<sub>C</sub> = " + derivative + ",&nbsp;&nbsp; H<sub>i</sub> = " + timeEffect;
+    } else if (generalizedCost) {
       String generalized = "C<sub>i</sub> + &#952;"
           + (conditionalTime ? "" : "<sub>i</sub>") + " T<sub>i</sub>";
       utility = "&#945;<sub>i</sub> + &#946; " + (costTransform == ModalTransform.NONE
@@ -140,11 +169,13 @@ final class ModalChoiceFormula extends JLabel {
     if (proportional) {
       probability = (pivots ? PROPORTIONAL_WITH_PIVOT : PROPORTIONAL)
           .replace("C<sub>i</sub>", cost)
-          .replace("C<sub>j</sub>", variable("C", "j", costTransform));
+          .replace("C<sub>j</sub>", variable(costSymbol, "j", costTransform));
     }
     setText(
         "<html><table cellpadding='2'><tr><td>" + probability + "</td></tr><tr><td>"
-            + "V<sub>i</sub> = " + utility + "</td></tr></table></html>");
+            + "V<sub>i</sub> = " + utility + "</td></tr>"
+            + (definition.isEmpty() ? "" : "<tr><td>" + definition + "</td></tr>")
+            + "</table></html>");
     String tooltip;
     if (proportional) {
       tooltip =
@@ -155,7 +186,7 @@ final class ModalChoiceFormula extends JLabel {
                   "<html>A: available modes; C: cheapest admissible modal cost; r: reference mode."
                       + "<br>k: positive modal cost adjustment factor; the reference factor is one."
                       + "<br>The inverse-cost exponent is fixed at -1.</html>");
-    } else if (generalizedCost) {
+    } else if (generalizedCost && !fixedVot) {
       tooltip = Environment.getI18n().get(ModalChoiceFormula.class,
           hours ? "tooltip.generalizedHours" : "tooltip.generalizedSeconds",
           "<html>C: monetary cost of the cheapest admissible modal route."
@@ -168,10 +199,10 @@ final class ModalChoiceFormula extends JLabel {
           Environment.getI18n()
               .get(
                   ModalChoiceFormula.class,
-                  (probit ? "tooltip.probit" : "tooltip.logit") + (conditional ? "" : ".specific"),
+                  (probit ? "tooltip.probit" : "tooltip.logit") + (sharedCost ? "" : ".specific"),
                   "<html>A: available modes; C: cheapest admissible modal cost; r: reference mode."
                       + "<br>V: systematic utility; alpha: modal intercept; "
-                      + (conditional
+                      + (sharedCost
                           ? "beta: shared cost coefficient."
                           : "beta_i: mode-specific cost coefficient.")
                       + (probit
@@ -180,7 +211,19 @@ final class ModalChoiceFormula extends JLabel {
                           : "")
                       + "</html>");
     }
-    if (!proportional && withTime) {
+    if (fixedVot) {
+      String fixedTooltip = Environment.getI18n().get(ModalChoiceFormula.class,
+          hours ? "tooltip.fixedVotHours" : "tooltip.fixedVotSeconds",
+          "<br>Theta_i: fixed VOT from the cost file, converted to cost units per "
+              + (hours ? "hour" : "second") + ". T_i: selected route duration in the same unit.");
+      if (separateVot) {
+        fixedTooltip += Environment.getI18n().get(ModalChoiceFormula.class,
+            "tooltip.fixedVotReferences",
+            "<br>C* and T*: geometric means of positive costs and durations in the fit."
+                + " The cost-time trade-off equals the supplied VOT at these references.");
+      }
+      tooltip = tooltip.replace("</html>", fixedTooltip + "</html>");
+    } else if (!proportional && withTime) {
       String timeTooltip = Environment.getI18n().get(ModalChoiceFormula.class,
           conditionalTime ? "tooltip.time" : "tooltip.time.specific",
           "<br>T: selected duration of the cheapest admissible modal route."

@@ -435,6 +435,10 @@ public class LogCostChoiceEstimate {
     return costFeature(cost);
   }
 
+  double costFeature(double cost, double duration, int mode, double rate) {
+    return costFeature(cost, duration, mode);
+  }
+
   static double timeFeature(double time, boolean logTime, Double lambda) {
     if (!Double.isFinite(time) || time < 0 || ((logTime || lambda != null) && time == 0)) {
       throw new IllegalArgumentException(logTime || lambda != null

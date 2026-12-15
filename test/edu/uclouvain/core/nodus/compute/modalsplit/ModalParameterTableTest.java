@@ -665,11 +665,16 @@ class ModalParameterTableTest {
       Path folder = Files.createTempDirectory(directory, "cancel-");
       Path costFile = folder.resolve("model.costs");
       Path reportFile = folder.resolve("model_params.html");
+      Path elasticitiesFile = folder.resolve("model_elasticities.html");
       String pointer = keepDestination ? "old_params" : "modal_params";
       String originalCost = "mv.1,1=BASECOST\n@paramTable=" + pointer + "\n";
-      String originalReport = "previous estimation\n";
+      String originalReport = "previous estimation\n"
+          + ModalEstimationReport.elasticityLink(elasticitiesFile);
+      String originalElasticities = "previous elasticities\n"
+          + ModalEstimationReport.parameterLink(reportFile);
       Files.writeString(costFile, originalCost);
       Files.writeString(reportFile, originalReport);
+      Files.writeString(elasticitiesFile, originalElasticities);
       final LogitCostFile.Target target;
       if (keepDestination) {
         Path source = folder.resolve("master.costs");
@@ -691,15 +696,26 @@ class ModalParameterTableTest {
                   target,
                   reportFile,
                   new StringBuilder("# new report\n"),
-                  () -> ++checks[0] == 1));
+                  () -> ++checks[0] == 1,
+                  () -> {},
+                  "<h2>New parameters</h2>",
+                  keepDestination ? "" : "<h2>New elasticities</h2>",
+                  List.of()));
       assertEquals(originalCost, Files.readString(costFile));
       assertEquals(originalReport, Files.readString(reportFile));
+      assertEquals(originalElasticities, Files.readString(elasticitiesFile));
       try (Statement statement = connection.createStatement();
           ResultSet parameter =
               statement.executeQuery(
                   "SELECT param_value FROM modal_params WHERE param_key='@nodus.method'")) {
         assertTrue(parameter.next());
         assertEquals("MNL", parameter.getString(1));
+      }
+      if (keepDestination) {
+        LogitCalibration.saveTableOutputs(connection, "modal_params", replacement, target,
+            reportFile, new StringBuilder(), () -> true);
+        assertFalse(Files.exists(elasticitiesFile));
+        assertFalse(Files.readString(reportFile).contains("model_elasticities.html"));
       }
     }
   }

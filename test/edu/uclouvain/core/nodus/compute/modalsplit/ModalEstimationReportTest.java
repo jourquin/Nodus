@@ -20,10 +20,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.uclouvain.core.nodus.NodusC;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
 class ModalEstimationReportTest {
+  @Test
+  void reportLinksUseEncodedSiblingFileNames() {
+    Path parameters = Path.of("output", "Test #1 & rail_params.html");
+    Path elasticities = parameters.resolveSibling("Test #1 & rail_elasticities.html");
+    String html = ModalEstimationReport.elasticityDocument(
+        "<h2>Modal elasticities</h2>", parameters);
+    assertTrue(html.contains("href=\"Test%20%231%20%26%20rail_params.html\""));
+    assertTrue(ModalEstimationReport.elasticityLink(elasticities)
+        .contains("href=\"Test%20%231%20%26%20rail_elasticities.html\""));
+  }
+
   @Test
   void formatsFitStatisticsAndEscapesDiagnosticsWithoutTestingFixedParameters() {
     LogCostChoiceEstimate result = new LogCostChoiceEstimate(

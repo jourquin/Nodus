@@ -133,6 +133,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   private final JComboBox<String> routing = new JComboBox<>();
   /** Adds bounded OD/group residual utilities after behavioral estimation. */
   private final JCheckBox estimatePivots = new JCheckBox();
+  /** Includes post-estimation cost and time sensitivities in the HTML report. */
+  private final JCheckBox computeElasticities = new JCheckBox();
   /** Selects separate or joint estimation of the commodity groups. */
   private final JComboBox<String> commodityEstimation = new JComboBox<>();
   /** Common cost coefficient when checked; otherwise one coefficient per mode. */
@@ -143,6 +145,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   private final JCheckBox includeTime = new JCheckBox();
   /** Adds the value-of-time charge to cost before transformation when checked. */
   private final JCheckBox generalizedCost = new JCheckBox();
+  /** Holds the source file's value-of-time rates fixed during estimation. */
+  private final JCheckBox exogenousVot = new JCheckBox();
   /** Transformation of cost after adding the value-of-time charge. */
   private final JComboBox<String> generalizedCostTransform = new JComboBox<>();
   /** Uses only the movement portion of route duration when checked. */
@@ -163,6 +167,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   private ModalTransform proportionalCostChoice;
   /** Whether the selected source cost file defines transit-time functions. */
   private boolean sourceHasTime;
+  private boolean sourceHasVot;
   /** Opens the saved HTML report after successful estimation. */
   private final JCheckBox displayReport = new JCheckBox();
   /** Maximum absolute utility correction fitted for each nonreference mode. */
@@ -244,6 +249,11 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         estimatePivots,
         "estimatePivots",
         "Add bounded utility constants for each mode, OD pair and commodity group.");
+    computeElasticities.setText(text("ComputeElasticities", "Compute elasticities"));
+    computeElasticities.setSelected(
+        project.getLocalProperty(PREFIX + "computeElasticities", false));
+    tooltip(computeElasticities, "computeElasticities",
+        "Save own-mode and cross-mode cost and transit-time elasticities in a linked report.");
     conditional.setText(text("Conditional", "Conditional cost coefficients"));
     conditional.setSelected(project.getLocalProperty(PREFIX + "conditional", true));
     tooltip(
@@ -310,9 +320,17 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     generalizedCost.addActionListener(event -> updateFormula());
     timeInHours.addActionListener(event -> updateFormula());
     tooltip(generalizedCost, "generalizedCost",
-        "<html>Estimate nonnegative values of time using cost + value of time"
+        "<html>Use monetary cost + value of time"
             + " × selected route duration. Use monetary costs without a separate cargo-time"
             + " charge.</html>");
+    exogenousVot.setText(text("ExogenousVot", "Use exogenous VOT values"));
+    exogenousVot.setSelected(project.getLocalProperty(PREFIX + "exogenousVot", false));
+    exogenousVot.addActionListener(event -> updateFormula());
+    tooltip(exogenousVot, "exogenousVot",
+        "<html>Hold the source file's VOT values fixed in monetary units per tonne-hour."
+            + "<br>Requires VOT declarations and transit-time functions in the source file."
+            + "<br>With separate transformations, VOT applies at the fitted sample references."
+            + "</html>");
     LogitCalibrationSettings settings = LogitCalibrationSettings.NONE;
     try {
       settings =
@@ -324,11 +342,11 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     observations = new LogitCalibrationPanel(ODReader.getValidODTables(project), settings);
     observations.setPreferredVisibleRows(5);
     observations.addReferenceChangeListener(event -> updateFormula());
-    readTimeAvailability();
+    readSourceCapabilities();
     updateModel();
     method.addActionListener(event -> updateModel());
     costFile.addActionListener(event -> {
-      readTimeAvailability();
+      readSourceCapabilities();
       updateModel();
     });
     tooltip(
@@ -415,11 +433,15 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     boxCoxRangeRow.add(boxCoxRange);
     addModelOption(options, generalizedCost, 6, 0);
     addModelOption(options, generalizedCostTransform, 6, 1);
-    addModelOption(options, estimatePivots, 7, 0);
+    addModelOption(options, exogenousVot, 7, 0);
     addModelOption(options, boxCoxRangeRow, 7, 1);
-    addModelOption(options,
-        controlLabel(text("PivotMaxAbs", "Maximum absolute pivot:"), pivotMaxAbs), 8, 0);
-    addModelOption(options, pivotMaxAbs, 8, 1);
+    JPanel pivotLimitRow = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+    pivotLimitRow.add(controlLabel(text("PivotMaxAbs", "Maximum absolute pivot:"), pivotMaxAbs));
+    pivotLimitRow.add(javax.swing.Box.createHorizontalStrut(8));
+    pivotLimitRow.add(pivotMaxAbs);
+    addModelOption(options, estimatePivots, 8, 0);
+    addModelOption(options, pivotLimitRow, 8, 1);
+    addModelOption(options, computeElasticities, 9, 0);
     JPanel formulaPreview = new JPanel(new BorderLayout());
     formulaPreview.setBorder(
         BorderFactory.createTitledBorder(text("Specification", "Model specification")));
@@ -487,8 +509,9 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     return "Proportional".equals(selectedMethod());
   }
 
-  private void readTimeAvailability() {
+  private void readSourceCapabilities() {
     sourceHasTime = false;
+    sourceHasVot = false;
     String name = (String) costFile.getSelectedItem();
     if (name == null) {
       return;
@@ -498,6 +521,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
       Properties costs = new Properties();
       costs.load(input);
       sourceHasTime = CostParser.hasDurationFunctions(costs);
+      sourceHasVot = !CostParser.baseValueOfTimeProperties(costs).isEmpty();
     } catch (IOException | IllegalArgumentException ignored) {
       // The selected file is validated again when estimation starts.
     }
@@ -509,6 +533,10 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
 
   private boolean usesGeneralizedCost() {
     return sourceHasTime && !isProportional() && generalizedCost.isSelected();
+  }
+
+  private boolean usesExogenousVot() {
+    return sourceHasTime && sourceHasVot && exogenousVot.isSelected();
   }
 
   /** Keeps the reference, transformations and equations synchronized with the selection. */
@@ -526,20 +554,22 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
 
   private void updateFormula() {
     boolean useGeneralizedCost = usesGeneralizedCost();
+    final boolean useExogenousVot = usesExogenousVot();
     final boolean timeAvailable = !isProportional() && sourceHasTime;
     boolean separateTime = includesTime() && !useGeneralizedCost;
-    final boolean useTimeOptions = separateTime || useGeneralizedCost;
+    final boolean useTimeOptions = separateTime || useGeneralizedCost || useExogenousVot;
     conditional.setEnabled(!isProportional() && !useGeneralizedCost);
     costTransform.setEnabled(!useGeneralizedCost);
     generalizedCostTransform.setEnabled(useGeneralizedCost);
+    exogenousVot.setEnabled(sourceHasTime && sourceHasVot);
     includeTime.setVisible(timeAvailable);
     conditionalTime.setVisible(timeAvailable);
     timeTransform.setVisible(timeAvailable);
-    movingTimeOnly.setVisible(timeAvailable);
-    timeInHours.setVisible(timeAvailable);
+    movingTimeOnly.setVisible(timeAvailable || (sourceHasTime && sourceHasVot));
+    timeInHours.setVisible(timeAvailable || (sourceHasTime && sourceHasVot));
     includeTime.setEnabled(timeAvailable && !useGeneralizedCost);
     timeTransform.setEnabled(separateTime);
-    conditionalTime.setEnabled(useTimeOptions);
+    conditionalTime.setEnabled(useTimeOptions && !useExogenousVot);
     if (useGeneralizedCost) {
       tooltip(conditionalTime, "conditionalTime.generalized",
           "Checked: estimate one shared value of time across modes."
@@ -560,8 +590,9 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     formula.setMethod(
         selectedMethod(), estimatePivots.isSelected(), observations.getReferenceMode(),
         conditional.isSelected(), activeCostTransform, separateTime,
-        selectedTransform(timeTransform), conditionalTime.isSelected(), useGeneralizedCost,
-        timeInHours.isSelected());
+        selectedTransform(timeTransform), conditionalTime.isSelected() && !useExogenousVot,
+        useGeneralizedCost,
+        timeInHours.isSelected(), useExogenousVot);
   }
 
   private static void addModelOption(JPanel panel, JComponent control, int row, int column) {
@@ -738,11 +769,13 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     final AssignmentParameters parameters = new AssignmentParameters(project);
     final boolean exact = routing.getSelectedIndex() == 1;
     final boolean pivots = estimatePivots.isSelected();
+    final boolean elasticities = computeElasticities.isSelected();
     final boolean jointCommodityGroups = commodityEstimation.getSelectedIndex() == 1;
     final boolean conditionalFit = conditional.isSelected();
     final ModalTransform selectedCostTransform = selectedTransform(costTransform);
     final boolean useTime = includesTime();
     final boolean useGeneralizedCost = usesGeneralizedCost();
+    final boolean useExogenousVot = usesExogenousVot();
     final ModalTransform selectedGeneralizedCostTransform =
         selectedTransform(generalizedCostTransform);
     final ModalTransform selectedTimeTransform = selectedTransform(timeTransform);
@@ -833,12 +866,14 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     project.setLocalProperty(PREFIX + "detour", detour.getValue().toString());
     project.setLocalProperty(PREFIX + "threads", threads.getValue().toString());
     project.setLocalProperty(PREFIX + "estimatePivots", pivots);
+    project.setLocalProperty(PREFIX + "computeElasticities", elasticities);
     project.setLocalProperty(PREFIX + "jointCommodityGroups", jointCommodityGroups);
     project.setLocalProperty(PREFIX + "conditional", conditionalFit);
     project.setLocalProperty(PREFIX + "costTransform", costChoice.name());
     project.setLocalProperty(PREFIX + "proportionalCostTransform", proportionalCostChoice.name());
     project.setLocalProperty(PREFIX + "includeTime", includeTime.isSelected());
     project.setLocalProperty(PREFIX + "generalizedCost", generalizedCost.isSelected());
+    project.setLocalProperty(PREFIX + "exogenousVot", exogenousVot.isSelected());
     project.setLocalProperty(PREFIX + "generalizedCostTransform",
         selectedGeneralizedCostTransform.name());
     project.setLocalProperty(PREFIX + "timeTransform", selectedTimeTransform.name());
@@ -862,6 +897,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
           calibration.setVariables(selectedCostTransform, useTime, selectedTimeTransform);
           calibration.setConditionalTime(conditionalTimeFit);
           calibration.setGeneralizedCost(useGeneralizedCost);
+          calibration.setExogenousVot(useExogenousVot);
+          calibration.setComputeElasticities(elasticities);
           calibration.setGeneralizedCostTransform(selectedGeneralizedCostTransform);
           calibration.setTransitTimeOptions(movingOnly, inHours);
           calibration.setBoxCoxLimit(lambdaLimit);

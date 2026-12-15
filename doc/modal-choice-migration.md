@@ -129,10 +129,33 @@ bound for `θ` is zero. Its units are cost units per selected time unit.
 
 ### Proportional
 
-Proportional uses cost alone. It fits positive modal cost factors with reference factor one
+Proportional uses a single cost variable. It fits positive modal cost factors with reference factor one
 and weights proportional to `1/(k*f(C))`, where `f` is the chosen cost transformation.
-Ln and Box–Cox require the cheapest admissible modal costs to exceed 1 so the inverse weights
-stay positive.
+Ln and Box–Cox require the cost variable to exceed 1 so the inverse weights stay positive.
+
+### Exogenous value of time
+
+**Use exogenous VOT values** is enabled for Logit, Probit and Proportional when the source
+cost file supplies transit-time functions and base VOT declarations. For example, `VOT.2.3`
+supplies the rate for mode 2 and commodity group 3. A more specific `VOT.2,1.3` applies when
+the cheapest route loads onto means 1. Commodity and global VOT values can provide fallbacks.
+Each available mode in a retained observation needs a finite, nonnegative rate. Specify rates
+in the cost currency per tonne-hour. The monetary cost functions should contain the costs
+before applying the VOT charge.
+
+- In cost-only Logit and Probit, generalized-cost Logit and Probit, and Proportional, the
+  selected cost transform applies to `C + θT`. In a bivariate Logit or Probit with both
+  variables untransformed, this is equivalent to linking the time coefficient to the cost
+  coefficient as `γ = βθ`.
+- In bivariate Logit and Probit with a separate ln or Box–Cox transform, Nodus fits
+  `f(C) + θf′(C*)H(T)` with the selected common or mode-specific cost coefficient.
+  The reference cost `C*` and duration `T*` are geometric means of the positive costs
+  and durations in each fit. For raw time, `H(T) = T`. For ln or Box–Cox time, Nodus
+  applies the transform to `T/T*` and multiplies by `T*`. The implied VOT matches the
+  supplied rate at the reference pair and generally varies away from it.
+
+The preview shows the selected formula. Nodus converts the rates to the chosen time unit
+and saves them and any reference values with the fitted parameters for assignment.
 
 ## Reports and assignment
 
@@ -155,14 +178,29 @@ diagnostics are omitted.
 
 The report lists each fitted λ and flags any search bounds reached. Coefficient uncertainty is
 conditional on the fitted exponents and values of time. Box–Cox searches reuse coefficients from
-nearby successful trials. Generalized-cost Box–Cox estimation first tries a bounded fit of λ,
+nearby successful trials. When VOT is estimated, generalized-cost Box–Cox first tries a bounded fit of λ,
 the value of time and the other coefficients together. It uses the profile search when starting
 points disagree or the joint result cannot be verified. The report names the method used.
 For generalized cost, the report also
 lists the estimated values of time and compares the fit with all values of time fixed at zero,
-holding λ fixed for Box–Cox. Logit and Probit constrain cost and separate transit-time coefficients
+holding λ fixed for Box–Cox. With exogenous VOT, the report identifies the rates as fixed.
+Logit and Probit constrain cost and separate transit-time coefficients
 to be at most zero. If any of those coefficients or any generalized-cost value of time reaches
 zero, Nodus saves the estimates and warns before opening the browser report.
+
+Select **Compute elasticities** on the **Model specification** tab to save cost and
+transit-time matrices in a separate `<name>_elasticities.html` file beside
+`<name>_params.html`. The two reports link to each other. Rows identify the responding mode and
+columns identify the mode whose attribute increases. Diagonal entries are own
+elasticities and other entries are cross elasticities. A value of −0.8 means that
+a 1% increase in the column's attribute reduces predicted demand for the row's
+mode by approximately 0.8%.
+
+Nodus aggregates the quantity responses over retained OD records using observed
+total demand, then divides by predicted modal demand. It reports each commodity
+group and, for multiple groups, the pooled response. Routes, choice sets, total
+demand, fitted parameters and any estimated pivots are held fixed. Specifications
+without a transit-time effect give zero responses to transit time at fixed cost.
 
 To use the estimates, select the updated cost file in the assignment dialog. Its parameter table
 selects and locks the embedded modal method automatically. Both fast and exact multi-flow

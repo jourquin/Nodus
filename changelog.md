@@ -638,4 +638,5 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Update the database drivers, Parquet, spreadsheet and logging dependencies, charts, Py4J, Guava,
   and installer tooling
 - Require Java 17 or later and upgrade to Groovy 6.0.1 and Apache POI 6.0.1
-
+- Give the possibility to use exogenous VOT values in the modal choice estimation
+- Compute own and cross elasticities for each commodity group in the modal choice estimation

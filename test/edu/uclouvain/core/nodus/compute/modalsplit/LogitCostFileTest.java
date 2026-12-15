@@ -113,7 +113,11 @@ class LogitCostFileTest {
   void switchingTimeSpecificationsReplacesOnlyTheReestimatedGroup() throws Exception {
     Path file = directory.resolve("model.costs");
     Files.writeString(file,
-        "mv@1,1 = LENGTH\n@nodus.mnl.time.0 = -1\n@nodus.mnl.time.7 = -2\n");
+        "mv@1,1 = LENGTH\n@nodus.mnl.time.0 = -1\n@nodus.mnl.time.7 = -2\n"
+            + "VOT = 5\n@nodus.mnl.generalizedExogenousVot.0 = true\n"
+            + "@nodus.mnl.exogenousVotRate.VOT.0 = 5\n"
+            + "@nodus.mnl.generalizedExogenousVot.8 = true\n"
+            + "@nodus.mnl.exogenousVotRate.VOT.8 = 8\n");
     Properties specific = new Properties();
     specific.setProperty("@nodus.mnl.logTime.1.0", "-3");
     specific.setProperty("@nodus.mnl.logTime.2.0", "-4");
@@ -121,6 +125,11 @@ class LogitCostFileTest {
     specific.setProperty("@nodus.mnl.boxCoxCost.0", "0.5");
     Properties saved = LogitCostFile.save(file, Files.readAllBytes(file), specific, "");
     assertFalse(saved.containsKey("@nodus.mnl.time.0"));
+    assertFalse(saved.containsKey("@nodus.mnl.generalizedExogenousVot.0"));
+    assertFalse(saved.containsKey("@nodus.mnl.exogenousVotRate.VOT.0"));
+    assertEquals("true", saved.getProperty("@nodus.mnl.generalizedExogenousVot.8"));
+    assertEquals("8", saved.getProperty("@nodus.mnl.exogenousVotRate.VOT.8"));
+    assertEquals("5", saved.getProperty("VOT"));
     assertEquals("-4", saved.getProperty("@nodus.mnl.logTime.2.0"));
     assertEquals("-2", saved.getProperty("@nodus.mnl.time.7"));
 

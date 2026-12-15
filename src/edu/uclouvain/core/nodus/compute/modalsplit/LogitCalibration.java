@@ -116,11 +116,13 @@ public final class LogitCalibration implements AutoCloseable {
   private String mergedTable = "";
   private boolean overwriteMergedTable;
   private boolean estimatePivots;
+  private boolean computeElasticities;
   private boolean conditional = true;
   private ModalTransform costTransform;
   private int boxCoxLimit = BoxCoxProfile.DEFAULT_LIMIT;
   private boolean withTime;
   private boolean generalizedCost;
+  private boolean exogenousVot;
   private ModalTransform generalizedCostTransform = ModalTransform.LOG;
   private ModalTransitTime transitTime = ModalTransitTime.COMPLETE_SECONDS;
   private ModalTransform timeTransform = ModalTransform.NONE;
@@ -160,6 +162,15 @@ public final class LogitCalibration implements AutoCloseable {
    */
   public void setJointCommodityGroups(boolean joint) {
     jointCommodityGroups = joint;
+  }
+
+  /**
+   * Saves the fitted model's cost and transit-time elasticities in a companion HTML report.
+   *
+   * @param enabled whether to compute elasticities after fitting
+   */
+  public void setComputeElasticities(boolean enabled) {
+    computeElasticities = enabled;
   }
 
   /**
@@ -215,6 +226,15 @@ public final class LogitCalibration implements AutoCloseable {
   }
 
   /**
+   * Uses fixed value-of-time rates from the source cost functions.
+   *
+   * @param enabled whether to hold VOT fixed instead of estimating it
+   */
+  public void setExogenousVot(boolean enabled) {
+    exogenousVot = enabled;
+  }
+
+  /**
    * Selects the transformation of generalized cost.
    *
    * @param transform transformation applied after adding the value-of-time charge
@@ -224,7 +244,13 @@ public final class LogitCalibration implements AutoCloseable {
   }
 
   private boolean usesTransitTime() {
-    return withTime || generalizedCost;
+    return withTime || generalizedCost || exogenousVot;
+  }
+
+  private boolean usesSeparateVotTransforms() {
+    return exogenousVot && withTime && !generalizedCost
+        && (costTransform != ModalTransform.NONE || timeTransform != ModalTransform.NONE)
+        && !"Proportional".equals(method);
   }
 
   /**
@@ -323,9 +349,17 @@ public final class LogitCalibration implements AutoCloseable {
     final byte[] original = target.original;
     Properties sourceCosts = new Properties();
     sourceCosts.load(new ByteArrayInputStream(original));
+    Properties fixedRates = new Properties();
+    if (exogenousVot) {
+      fixedRates = CostParser.baseValueOfTimeProperties(sourceCosts);
+      if (fixedRates.isEmpty()) {
+        throw new IllegalArgumentException("The source cost file contains no base VOT values");
+      }
+    }
     if (usesTransitTime()) {
-      if ("Proportional".equals(method)) {
-        throw new IllegalArgumentException("Proportional estimation uses cost only");
+      if ("Proportional".equals(method) && (withTime || generalizedCost)) {
+        throw new IllegalArgumentException(
+            "Proportional estimation requires a single modal cost variable");
       }
       if (!CostParser.hasDurationFunctions(sourceCosts)) {
         throw new IllegalArgumentException(
@@ -372,15 +406,14 @@ public final class LogitCalibration implements AutoCloseable {
     }
     if (observations.isEmpty()) {
       if (outputTable != null) {
-        writeReport(
-            htmlFile,
-            ModalEstimationReport.document(
-                "<h2>No usable observations</h2><p>No coefficients were saved.</p>",
-                method
-                    + " calibration: no usable OD observations remain."
-                    + " No coefficients were saved.\n"
-                    + skippedSummary
-                    + skippedDetails));
+        ReportFiles reports = new ReportFiles(htmlFile, "");
+        reports.install(
+            "<h2>No usable observations</h2><p>No coefficients were saved.</p>",
+            method
+                + " calibration: no usable OD observations remain."
+                + " No coefficients were saved.\n"
+                + skippedSummary
+                + skippedDetails);
       }
       return false;
     }
@@ -389,6 +422,16 @@ public final class LogitCalibration implements AutoCloseable {
       groups.computeIfAbsent(row.group, key -> new ArrayList<>()).add(row);
     }
     final Properties fitted = new Properties();
+    if (exogenousVot) {
+      applyExogenousVot(fixedRates);
+      String prefix = ModalParameterTable.modelPrefix(method)
+          + ExogenousVot.RATE;
+      // Keep generic fallbacks with the coefficients for each group, even after a partial refit.
+      for (int group : groups.keySet()) {
+        CostParser.baseValueOfTimeProperties(fixedRates, group).forEach((key, rate) ->
+            fitted.setProperty(prefix + key + "." + group, rate.toString()));
+      }
+    }
     StringBuilder report = new StringBuilder("# Estimated by Nodus at " + Instant.now() + "\n");
     report.append("# Observed matrices: ").append(settings.encode()).append('\n');
     report.append("# Commodity-group estimation: ").append(commodityEstimation()).append('\n');
@@ -399,9 +442,7 @@ public final class LogitCalibration implements AutoCloseable {
           .append(transformDescription(generalizedCostTransform)).append('\n');
       report.append("# Transit-time definition: ").append(transitTime.scope()).append(" in ")
           .append(transitTime.units()).append('\n');
-      report.append("# Value of time: ").append(conditionalTime ? "shared" : "mode-specific")
-          .append(jointCommodityGroups ? " across commodity groups" : " per commodity group")
-          .append(", lower bound 0.\n");
+      report.append("# ").append(generalizedVotDescription()).append('\n');
     } else {
       if (!"Proportional".equals(method)) {
         report
@@ -410,12 +451,18 @@ public final class LogitCalibration implements AutoCloseable {
             .append(", transform=").append(costTransform)
             .append("; cost coefficients bounded above by zero.\n");
       }
-      if (withTime) {
+      if (withTime && !exogenousVot) {
         report.append("# Transit-time coefficients: ")
             .append(conditionalTime ? "conditional (common)" : "mode-specific")
             .append(", transform=").append(timeTransform)
             .append("; ").append(transitTime.scope()).append(" in ").append(transitTime.units())
             .append("; coefficients bounded above by zero.\n");
+      }
+      if (exogenousVot) {
+        report.append("# ").append(generalizedVotDescription()).append('\n')
+            .append("# Transit-time definition: ").append(transitTime.scope()).append(" in ")
+            .append(transitTime.units()).append('\n')
+            .append("# ").append(exogenousVotFeatureDescription()).append('\n');
       }
     }
     report
@@ -460,8 +507,15 @@ public final class LogitCalibration implements AutoCloseable {
         nonNegativeCoefficients |= result.nonNegativeCoefficients;
         nonPositiveTimeValues |= result.nonPositiveTimeValues;
       }
-      String htmlLayers =
+      final String htmlLayers =
           ModalEstimationReport.layers(htmlGroups.toString(), htmlPivots.toString());
+      String elasticityTables = "";
+      if (computeElasticities) {
+        Map<Integer, ModalElasticities.Result> byGroup = new TreeMap<>();
+        results.forEach((group, fit) -> byGroup.put(group, fit.elasticities));
+        elasticityTables = ModalEstimationReport.elasticities(modes, byGroup, usesTransitTime(),
+            transitTime, outputTable != null && estimatePivots);
+      }
       checkCancelled("Saving " + method + " coefficients");
       report.append(skippedDetails);
       if (outputTable != null) {
@@ -524,6 +578,7 @@ public final class LogitCalibration implements AutoCloseable {
                               .updateProgress("Saving modal parameters"),
                   merge == null ? () -> {} : merge::write,
                   htmlLayers,
+                  elasticityTables,
                   estimationSettings(exact, target));
           if (merge != null) {
             merge.complete();
@@ -534,17 +589,14 @@ public final class LogitCalibration implements AutoCloseable {
           }
         }
       } else {
-        byte[] previousHtml = Files.exists(htmlFile) ? Files.readAllBytes(htmlFile) : null;
-        String html = ModalEstimationReport.document(htmlLayers, report.toString());
+        ReportFiles reports = new ReportFiles(htmlFile, elasticityTables);
         Properties saved;
         try {
-          writeReport(htmlFile, html);
+          reports.install(htmlLayers, report.toString());
           saved = LogitCostFile.save(target, original, fitted, report.toString(), method);
         } catch (Exception failure) {
           try {
-            if (sameFileContents(htmlFile, html.getBytes(StandardCharsets.UTF_8))) {
-              restoreFile(htmlFile, previousHtml);
-            }
+            reports.restore();
           } catch (IOException recovery) {
             failure.addSuppressed(recovery);
           }
@@ -871,12 +923,11 @@ public final class LogitCalibration implements AutoCloseable {
       stageGroupParameters(group, behavioral, fitted, groupReport);
       int pivots = 0;
       String pivotHtml = "";
-      if (outputTable != null && estimatePivots) {
+      final boolean withPivots = outputTable != null && estimatePivots;
+      if (withPivots) {
         List<ModalPivotEstimator.Row> pivotRows = new ArrayList<>(rows.size());
         for (Observation row : rows) {
-          pivotRows.add(
-              new ModalPivotEstimator.Row(
-                  row.group, row.origin, row.destination, row.costs, row.times, row.quantities));
+          pivotRows.add(diagnosticRow(row));
         }
         ModalPivotEstimator.Result pivotResult =
             ModalPivotEstimator.estimateWithDiagnostics(
@@ -891,6 +942,8 @@ public final class LogitCalibration implements AutoCloseable {
         pivots = pivotResult.saved;
         pivotHtml = ModalEstimationReport.pivots(pivotResult.groups.get(group));
       }
+      ModalElasticities.Result elasticities = computeElasticities
+          ? calculateElasticities(rows, behavioral, withPivots ? fitted : null, proceed) : null;
       return new GroupFit(
           group,
           behavioral,
@@ -898,8 +951,9 @@ public final class LogitCalibration implements AutoCloseable {
           pivots,
           ModalEstimationReport.group(
               group, method, modes, settings.getReferenceMode(), behavioral,
-              transitTime, boxCoxLimit, jointCommodityGroups),
+              transitTime, boxCoxLimit, jointCommodityGroups, exogenousVot),
           pivotHtml,
+          elasticities,
           behavioral.hasNonNegativeCost() || behavioral.hasNonNegativeTime(),
           behavioral instanceof GeneralizedCostEstimate
               && ((GeneralizedCostEstimate) behavioral).hasNonPositiveTimeValue());
@@ -908,6 +962,26 @@ public final class LogitCalibration implements AutoCloseable {
     } catch (IllegalArgumentException | IllegalStateException failure) {
       throw fittingFailure("group " + group, failure);
     }
+  }
+
+  private static ModalPivotEstimator.Row diagnosticRow(Observation row) {
+    return new ModalPivotEstimator.Row(
+        row.group, row.origin, row.destination, row.costs, row.times, row.quantities,
+        row.fixedRates);
+  }
+
+  private ModalElasticities.Result calculateElasticities(List<Observation> rows,
+      LogCostChoiceEstimate estimate, Properties pivots, BooleanSupplier proceed) {
+    ModalElasticities calculator =
+        new ModalElasticities(modes, estimate, "MNP".equals(method), pivots, pivotMaxAbs);
+    int checked = 0;
+    for (Observation row : rows) {
+      if (checked++ % 256 == 0 && !proceed.getAsBoolean()) {
+        throw new CancellationException("Computing modal elasticities canceled");
+      }
+      calculator.add(diagnosticRow(row), row.monetaryCosts, row.total());
+    }
+    return calculator.result;
   }
 
   private IllegalArgumentException fittingFailure(String scope, RuntimeException failure) {
@@ -922,11 +996,13 @@ public final class LogitCalibration implements AutoCloseable {
     final int pivots;
     final String behavioralHtml;
     final String pivotHtml;
+    final ModalElasticities.Result elasticities;
     final boolean nonNegativeCoefficients;
     final boolean nonPositiveTimeValues;
 
     GroupFit(int group, LogCostChoiceEstimate estimate, String report, int pivots,
-        String behavioralHtml, String pivotHtml, boolean nonNegativeCoefficients,
+        String behavioralHtml, String pivotHtml, ModalElasticities.Result elasticities,
+        boolean nonNegativeCoefficients,
         boolean nonPositiveTimeValues) {
       this.group = group;
       this.estimate = estimate;
@@ -934,6 +1010,7 @@ public final class LogitCalibration implements AutoCloseable {
       this.pivots = pivots;
       this.behavioralHtml = behavioralHtml;
       this.pivotHtml = pivotHtml;
+      this.elasticities = elasticities;
       this.nonNegativeCoefficients = nonNegativeCoefficients;
       this.nonPositiveTimeValues = nonPositiveTimeValues;
     }
@@ -950,34 +1027,111 @@ public final class LogitCalibration implements AutoCloseable {
         .append('\n');
   }
 
+  /** Resolves rates once for all transform trials and adds time to cost for composite models. */
+  private void applyExogenousVot(Properties rates) {
+    final boolean separate = usesSeparateVotTransforms();
+    int checked = 0;
+    for (Observation row : observations.values()) {
+      if (checked++ % 256 == 0) {
+        checkCancelled("Applying exogenous VOT");
+      }
+      if (separate || computeElasticities) {
+        row.fixedRates = new double[modes.length];
+      }
+      if (!separate && computeElasticities) {
+        row.monetaryCosts = row.costs.clone();
+      }
+      for (int column = 0; column < modes.length; column++) {
+        if (Double.isFinite(row.costs[column])) {
+          double rate = transitTime.rateFromHourly(CostParser.baseValueOfTime(
+              rates, modes[column], row.means[column], row.group, row.odClass));
+          if (row.fixedRates != null) {
+            row.fixedRates[column] = rate;
+          }
+          if (separate) {
+            double duration = row.times[column];
+            if (!Double.isFinite(duration) || duration < 0
+                || (timeTransform != ModalTransform.NONE && duration == 0)) {
+              throw new IllegalArgumentException(
+                  "Invalid duration for exogenous VOT at OD " + row.origin + " -> "
+                      + row.destination + ", mode " + modes[column] + ", group " + row.group);
+            }
+          } else {
+            row.costs[column] = GeneralizedCostEstimate.cost(
+                row.costs[column], row.times[column], rate);
+          }
+        }
+      }
+    }
+  }
+
+  /** Geometric means of the positive values among available alternatives in this fit. */
+  private static double referenceValue(List<Observation> rows, boolean useTimes,
+      BooleanSupplier proceed) {
+    double sum = 0;
+    long count = 0;
+    int checked = 0;
+    for (Observation row : rows) {
+      if (checked++ % 256 == 0 && !proceed.getAsBoolean()) {
+        throw new CancellationException("Modal estimation canceled");
+      }
+      double[] values = useTimes ? row.times : row.costs;
+      for (int mode = 0; mode < values.length; mode++) {
+        if (Double.isFinite(row.costs[mode]) && values[mode] > 0) {
+          sum += Math.log(values[mode]);
+          count++;
+        }
+      }
+    }
+    return count == 0 ? 1 : Math.exp(sum / count);
+  }
+
   /** Fits the retained rows using the same mode order as the observed matrices. */
   private Map<Integer, LogCostChoiceEstimate> estimateRows(
       List<Observation> rows, boolean joint, BooleanSupplier proceed) {
     double[][] costs = rows.stream().map(row -> row.costs).toArray(double[][]::new);
-    double[][] times = usesTransitTime()
+    double[][] times = usesTransitTime() && !exogenousVot
         ? rows.stream().map(row -> row.times).toArray(double[][]::new) : null;
     double[][] quantities = rows.stream().map(row -> row.quantities).toArray(double[][]::new);
     int[] groups = joint ? rows.stream().mapToInt(row -> row.group).toArray() : null;
     int reference = Arrays.binarySearch(modes, settings.getReferenceMode());
     boolean proportional = "Proportional".equals(method);
     boolean probit = "MNP".equals(method);
-    boolean logCost = costTransform == ModalTransform.LOG;
+    final boolean separateVot = usesSeparateVotTransforms();
+    ModalTransform activeCostTransform = generalizedCost ? generalizedCostTransform : costTransform;
+    boolean logCost = activeCostTransform == ModalTransform.LOG;
     boolean logTime = timeTransform == ModalTransform.LOG;
-    if (generalizedCost) {
+    if (generalizedCost && !exogenousVot) {
       return GeneralizedCostEstimate.estimateGroups(
           costs, times, quantities, groups, reference, proceed, probit, conditionalTime,
           generalizedCostTransform, boxCoxLimit, true);
     }
+    final double costReference = separateVot ? referenceValue(rows, false, proceed) : 1;
+    final double timeReference = separateVot ? referenceValue(rows, true, proceed) : 1;
+    final boolean positiveTimeRates = separateVot && rows.stream()
+        .anyMatch(row -> Arrays.stream(row.fixedRates).anyMatch(rate -> rate > 0));
+    final boolean profileTime =
+        timeTransform == ModalTransform.BOX_COX && (times != null || positiveTimeRates);
     return BoxCoxProfile.estimate(
-        costTransform == ModalTransform.BOX_COX, timeTransform == ModalTransform.BOX_COX,
+        activeCostTransform == ModalTransform.BOX_COX, profileTime,
         boxCoxLimit,
         (costLambda, timeLambda, start) -> {
+          Double fixedTimeLambda = separateVot && timeTransform == ModalTransform.BOX_COX
+              && !profileTime ? Double.valueOf(0) : timeLambda;
+          ExogenousVot.Separate specification = separateVot
+              ? new ExogenousVot.Separate(costReference, timeReference, logCost, costLambda,
+                  timeTransform, fixedTimeLambda) : null;
           Map<Integer, LogCostChoiceEstimate> fits = LogCostChoiceEstimator.estimateGroups(
               costs, times, quantities, groups, reference, proceed, probit, proportional,
-              proportional || conditional, logCost, logTime, conditionalTime,
-              costLambda, timeLambda, !proportional || joint, start);
+              generalizedCost || proportional || conditional, logCost, logTime, conditionalTime,
+              costLambda, separateVot ? null : timeLambda, !proportional || joint, start,
+              specification == null ? null : (row, mode) -> specification.feature(
+                  costs[row][mode], rows.get(row).times[mode], rows.get(row).fixedRates[mode]));
           if (proportional) {
             fits.replaceAll((group, fit) -> new ProportionalEstimator.Result(fit));
+          } else if (specification != null) {
+            fits.replaceAll((group, fit) ->
+                new ExogenousVot.SeparateEstimate(fit, specification, positiveTimeRates));
           }
           return fits;
         },
@@ -989,10 +1143,17 @@ public final class LogitCalibration implements AutoCloseable {
       StringBuilder report) throws IOException {
     boolean proportional = "Proportional".equals(method);
     boolean probit = "MNP".equals(method);
-    String referenceKey = proportional ? Proportional.REFERENCE_PREFIX
+    final String referenceKey = proportional ? Proportional.REFERENCE_PREFIX
         : probit ? "probit.reference." : "mnl.reference.";
     Properties groupCoefficients = new Properties();
     groupCoefficients.load(new java.io.StringReader(result.toCostFileEntries(modes, group)));
+    if (exogenousVot) {
+      String prefix = ModalParameterTable.modelPrefix(method);
+      groupCoefficients.setProperty(prefix + ExogenousVot.ENABLED + group, "true");
+      if (result instanceof ExogenousVot.SeparateEstimate separate) {
+        separate.specification.store(groupCoefficients, prefix, group);
+      }
+    }
     if (usesTransitTime() && transitTime != ModalTransitTime.COMPLETE_SECONDS) {
       groupCoefficients.setProperty(
           ModalParameterTable.modelPrefix(method) + ModalTransitTime.DEFINITION + group,
@@ -1040,7 +1201,8 @@ public final class LogitCalibration implements AutoCloseable {
         .append("): ")
         .append(Arrays.toString(result.getInterceptStandardErrors()))
         .append('\n');
-    String costLabel = generalizedCost ? ((GeneralizedCostEstimate) result).coefficientLabel()
+    String costLabel = result instanceof GeneralizedCostEstimate fit ? fit.coefficientLabel()
+        : exogenousVot && !usesSeparateVotTransforms() ? "Generalized cost"
         : result.getCostLambda() != null ? "Box–Cox cost"
         : result.isLogCost() ? "Log-cost" : "Cost";
     if (result instanceof GeneralizedCostEstimate) {
@@ -1104,16 +1266,15 @@ public final class LogitCalibration implements AutoCloseable {
     return costFile.resolveSibling(stem + "_params.html");
   }
 
-  private static void writeReport(java.nio.file.Path destination, String contents)
-      throws Exception {
+  private static void writeReport(java.nio.file.Path destination, byte[] contents)
+      throws IOException {
     java.nio.file.Path directory = destination.getParent();
     java.nio.file.Path temporary = Files.createTempFile(directory, ".nodus-params-", ".tmp");
     try {
-      Files.writeString(temporary, contents, StandardCharsets.UTF_8);
+      Files.write(temporary, contents);
       copyPosixPermissions(destination, temporary);
       Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
-      if (!Files.isRegularFile(destination)
-          || !contents.equals(Files.readString(destination, StandardCharsets.UTF_8))) {
+      if (!sameFileContents(destination, contents)) {
         throw new java.io.IOException("Estimation report was not saved: " + destination);
       }
     } finally {
@@ -1146,29 +1307,37 @@ public final class LogitCalibration implements AutoCloseable {
       description.add("Generalized-cost coefficient: Shared across modes, upper bound 0");
       description.add("Transit-time definition: " + transitTime.scope());
       description.add("Transit-time unit: " + transitTime.units());
-      description.add("Value of time: Estimated "
-          + (jointCommodityGroups ? "jointly across commodity groups, " : "per commodity group, ")
-          + (conditionalTime ? "shared across modes" : "mode-specific") + ", lower bound 0");
+      description.add(generalizedVotDescription());
     } else {
       description.add("Cost coefficients: " + (proportional ? "Modal cost factors"
           : conditional ? "Conditional (shared across modes)" : "Mode-specific"));
       description.add("Cost transformation: " + transformDescription(costTransform));
       description.add("Include transit time: "
-          + (withTime ? "Yes (" + transitTime.units() + ")" : "No"));
-      if (withTime) {
+          + (usesTransitTime() ? "Yes (" + transitTime.units() + ")" : "No"));
+      if (withTime && !exogenousVot) {
         description.add("Transit-time definition: " + transitTime.scope());
         description.add("Transit-time coefficients: "
             + (conditionalTime ? "Conditional (shared across modes)" : "Mode-specific"));
         description.add("Transit-time transformation: " + transformDescription(timeTransform));
       }
+      if (exogenousVot) {
+        description.add("Transit-time definition: " + transitTime.scope());
+        description.add("Transit-time unit: " + transitTime.units());
+        description.add(generalizedVotDescription());
+        description.add(exogenousVotFeatureDescription());
+      }
       if (!proportional) {
-        description.add(withTime ? "Upper bound on cost and transit-time coefficients: 0"
+        description.add(withTime && !exogenousVot
+            ? "Upper bound on cost and transit-time coefficients: 0"
             : "Upper bound on cost coefficients: 0");
       }
     }
     description.add("Estimate pivots: " + (estimatePivots ? "Yes" : "No"));
     if (estimatePivots) {
       description.add("Maximum absolute pivot: " + pivotMaxAbs);
+    }
+    if (computeElasticities) {
+      description.add("Compute elasticities: Yes");
     }
     return description;
   }
@@ -1221,18 +1390,17 @@ public final class LogitCalibration implements AutoCloseable {
       ModalParameterTable.SaveAction saveMergedMatrix)
       throws Exception {
     return saveTableOutputs(parameterConnection, table, values, target, reportFile, report,
-        proceed, saveMergedMatrix, "", List.of());
+        proceed, saveMergedMatrix, "", "", List.of());
   }
 
-  private static Properties saveTableOutputs(
+  static Properties saveTableOutputs(
       Connection parameterConnection, String table, Properties values, LogitCostFile.Target target,
       java.nio.file.Path reportFile, StringBuilder report, BooleanSupplier proceed,
-      ModalParameterTable.SaveAction saveMergedMatrix, String htmlGroups, List<String> settings)
+      ModalParameterTable.SaveAction saveMergedMatrix, String htmlGroups, String elasticityTables,
+      List<String> settings)
       throws Exception {
     target.checkUnchanged();
-    java.nio.file.Path htmlFile = reportFile;
-    byte[] previousHtml = Files.exists(htmlFile) ? Files.readAllBytes(htmlFile) : null;
-    String[] installedHtml = {null};
+    ReportFiles reports = new ReportFiles(reportFile, elasticityTables);
     LogitCostFile.SavedParameterLink[] saved = {null};
     long saveStarted = System.nanoTime();
     ModalParameterTable.save(
@@ -1243,17 +1411,13 @@ public final class LogitCalibration implements AutoCloseable {
         () -> {
           saveMergedMatrix.run();
           target.checkUnchanged();
-          if (!sameFileContents(htmlFile, previousHtml)) {
-            throw new IOException("HTML estimation report changed during saving: " + htmlFile);
-          }
           report
               .append("# Saved ")
               .append(values.size())
               .append(" parameter rows in ")
               .append(String.format(Locale.ROOT, "%.3f", (System.nanoTime() - saveStarted) / 1e9))
               .append(" seconds.\n");
-          installedHtml[0] = ModalEstimationReport.document(htmlGroups, report.toString());
-          writeReport(htmlFile, installedHtml[0]);
+          reports.install(htmlGroups, report.toString());
           saved[0] = LogitCostFile.saveParameterTable(target, table, settings);
         },
         () -> {
@@ -1268,10 +1432,7 @@ public final class LogitCalibration implements AutoCloseable {
             recoveryFailure = failure;
           }
           try {
-            if (installedHtml[0] != null && sameFileContents(htmlFile,
-                installedHtml[0].getBytes(StandardCharsets.UTF_8))) {
-              restoreFile(htmlFile, previousHtml);
-            }
+            reports.restore();
           } catch (IOException failure) {
             if (recoveryFailure == null) {
               recoveryFailure = failure;
@@ -1284,6 +1445,99 @@ public final class LogitCalibration implements AutoCloseable {
           }
         });
     return saved[0].properties;
+  }
+
+  /** Publishes the linked HTML files together and supports recovery on a failed model save. */
+  private static final class ReportFiles {
+    private final java.nio.file.Path parameterFile;
+    private final byte[] previousParameters;
+    private final java.nio.file.Path elasticityFile;
+    private final byte[] previousElasticities;
+    private final byte[] newElasticities;
+    private final boolean removeCompanion;
+    private byte[] installedParameters;
+    private boolean touchedCompanion;
+
+    ReportFiles(java.nio.file.Path parameterFile, String tables) throws IOException {
+      this.parameterFile = parameterFile;
+      previousParameters = Files.exists(parameterFile) ? Files.readAllBytes(parameterFile) : null;
+      String name = parameterFile.getFileName().toString();
+      String suffix = "_params.html";
+      String stem =
+          name.endsWith(suffix) ? name.substring(0, name.length() - suffix.length()) : name;
+      elasticityFile = parameterFile.resolveSibling(stem + "_elasticities.html");
+      newElasticities = tables.isEmpty() ? null
+          : ModalEstimationReport.elasticityDocument(tables, parameterFile)
+              .getBytes(StandardCharsets.UTF_8);
+      // Retire only a generated pair whose parameters are being replaced.
+      boolean previouslyLinked = previousParameters != null
+          && new String(previousParameters, StandardCharsets.UTF_8)
+              .contains(ModalEstimationReport.elasticityLink(elasticityFile));
+      boolean readCompanion = newElasticities != null ? Files.exists(elasticityFile)
+          : previouslyLinked && Files.isRegularFile(elasticityFile);
+      previousElasticities = readCompanion ? Files.readAllBytes(elasticityFile) : null;
+      removeCompanion = newElasticities == null && previousElasticities != null
+          && new String(previousElasticities, StandardCharsets.UTF_8)
+              .contains(ModalEstimationReport.parameterLink(parameterFile));
+    }
+
+    void install(String groups, String diagnostics) throws IOException {
+      try {
+        if (newElasticities != null) {
+          checkUnchanged(elasticityFile, previousElasticities);
+          touchedCompanion = true;
+          writeReport(elasticityFile, newElasticities);
+          groups = ModalEstimationReport.elasticityLink(elasticityFile) + groups;
+        }
+        checkUnchanged(parameterFile, previousParameters);
+        installedParameters = ModalEstimationReport.document(groups, diagnostics)
+            .getBytes(StandardCharsets.UTF_8);
+        writeReport(parameterFile, installedParameters);
+        if (removeCompanion) {
+          checkUnchanged(elasticityFile, previousElasticities);
+          touchedCompanion = true;
+          Files.delete(elasticityFile);
+        }
+      } catch (IOException failure) {
+        try {
+          restore();
+        } catch (IOException recovery) {
+          failure.addSuppressed(recovery);
+        }
+        throw failure;
+      }
+    }
+
+    private static void checkUnchanged(java.nio.file.Path file, byte[] previous)
+        throws IOException {
+      if (!sameFileContents(file, previous)) {
+        throw new IOException("HTML estimation report changed during saving: " + file);
+      }
+    }
+
+    void restore() throws IOException {
+      try {
+        if (installedParameters != null && sameFileContents(parameterFile, installedParameters)) {
+          restoreFile(parameterFile, previousParameters);
+          installedParameters = null;
+        }
+      } catch (IOException failure) {
+        try {
+          restoreCompanion();
+        } catch (IOException recovery) {
+          failure.addSuppressed(recovery);
+        }
+        throw failure;
+      }
+      restoreCompanion();
+    }
+
+    private void restoreCompanion() throws IOException {
+      if (touchedCompanion && sameFileContents(elasticityFile, newElasticities)) {
+        restoreFile(elasticityFile, previousElasticities);
+        touchedCompanion = false;
+      }
+    }
   }
 
   private static boolean sameFileContents(java.nio.file.Path file, byte[] expected)
@@ -1405,7 +1659,8 @@ public final class LogitCalibration implements AutoCloseable {
             observations.computeIfAbsent(
                 key,
                 value -> new Observation(
-                    group, origin, destination, odClass, modes.length, usesTransitTime()));
+                    group, origin, destination, odClass, modes.length, usesTransitTime(),
+                    exogenousVot));
         row.quantities[column] += quantity;
         if (!Double.isFinite(row.total())) {
           throw new IllegalArgumentException("Observed quantities overflow in " + name);
@@ -1581,6 +1836,22 @@ public final class LogitCalibration implements AutoCloseable {
    * collected; quantities remain in their original units. Costs are written only by the routing job
    * that owns this OD record, and read for fitting after all routing workers have joined.
    */
+  private String generalizedVotDescription() {
+    if (exogenousVot) {
+      return "Value of time: Fixed from the source cost functions (monetary units per tonne-hour)";
+    }
+    return "Value of time: Estimated "
+        + (jointCommodityGroups ? "jointly across commodity groups, " : "per commodity group, ")
+        + (conditionalTime ? "shared across modes" : "mode-specific") + ", lower bound 0";
+  }
+
+  private String exogenousVotFeatureDescription() {
+    return usesSeparateVotTransforms()
+        ? "VOT anchored at the sample reference cost and duration. Transit-time transformation is "
+            + transformDescription(timeTransform)
+        : "Fixed monetary time charge added before the cost transformation";
+  }
+
   private static final class Observation {
     private final int group;
     private final int origin;
@@ -1589,9 +1860,13 @@ public final class LogitCalibration implements AutoCloseable {
     private final double[] quantities;
     private final double[] costs;
     private final double[] times;
+    private final int[] means;
+    private double[] fixedRates;
+    private double[] monetaryCosts;
 
     private Observation(
-        int group, int origin, int destination, int odClass, int alternatives, boolean withTime) {
+        int group, int origin, int destination, int odClass, int alternatives, boolean withTime,
+        boolean exogenousVot) {
       this.group = group;
       this.origin = origin;
       this.destination = destination;
@@ -1599,6 +1874,7 @@ public final class LogitCalibration implements AutoCloseable {
       quantities = new double[alternatives];
       costs = new double[alternatives];
       times = withTime ? new double[alternatives] : null;
+      means = exogenousVot ? new int[alternatives] : null;
       Arrays.fill(costs, Double.NaN);
     }
 
@@ -1662,6 +1938,9 @@ public final class LogitCalibration implements AutoCloseable {
         row.costs[column] = cost;
         if (row.times != null) {
           row.times[column] = transitTime.duration(alternative.cheapestPathWeights);
+        }
+        if (row.means != null) {
+          row.means[column] = alternative.cheapestPathMeans;
         }
         alternative.marketShare = 1.0 / paths.size();
         for (Path path : alternative.pathList) {

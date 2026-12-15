@@ -178,6 +178,11 @@ final class LogCostChoiceEstimator {
         warmStart).get(0);
   }
 
+  @FunctionalInterface
+  interface CostFeature {
+    double at(int row, int mode);
+  }
+
   /**
    * Validates observations, constructs centered features and runs a damped Newton fit.
    *
@@ -203,6 +208,17 @@ final class LogCostChoiceEstimator {
       Double timeLambda,
       boolean parallel,
       WarmStart warmStart) {
+    return estimateGroups(costs, times, quantities, commodityGroups, referenceMode,
+        continueEstimation, probit, proportional, conditional, logCost, logTime, conditionalTime,
+        costLambda, timeLambda, parallel, warmStart, null);
+  }
+
+  static Map<Integer, LogCostChoiceEstimate> estimateGroups(
+      double[][] costs, double[][] times, double[][] quantities, int[] commodityGroups,
+      int referenceMode, java.util.function.BooleanSupplier continueEstimation,
+      boolean probit, boolean proportional, boolean conditional, boolean logCost, boolean logTime,
+      boolean conditionalTime, Double costLambda, Double timeLambda, boolean parallel,
+      WarmStart warmStart, CostFeature costFeature) {
     if (costs == null
         || quantities == null
         || costs.length == 0
@@ -292,7 +308,7 @@ final class LogCostChoiceEstimator {
         boolean used = quantities[row][mode] > 0;
         group.usedModes[mode] |= used;
         usedModes[mode] |= used;
-        double cost = proportional
+        double cost = costFeature != null ? costFeature.at(row, mode) : proportional
             ? Proportional.costFeature(costs[row][mode], logCost, costLambda)
             : ModalTransform.apply(costs[row][mode], logCost, costLambda);
         double time = withTime

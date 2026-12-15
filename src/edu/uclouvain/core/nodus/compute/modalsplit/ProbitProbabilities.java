@@ -70,6 +70,11 @@ final class ProbitProbabilities {
    * @throws IllegalStateException if integration fails or its probabilities do not sum consistently
    */
   static double[] probabilities(double[] utilities) {
+    return probabilities(utilities, null);
+  }
+
+  /** Optionally fills derivatives of the normalized log probabilities in utility coordinates. */
+  static double[] probabilities(double[] utilities, double[][] logScores) {
     double maximum = Double.NEGATIVE_INFINITY;
     for (double utility : utilities) {
       if (!Double.isFinite(utility)) {
@@ -89,10 +94,21 @@ final class ProbitProbabilities {
     }
     retained = Arrays.copyOf(retained, size);
     double[] probabilities = new double[utilities.length];
+    if (logScores != null) {
+      for (int i = 0; i < utilities.length; i++) {
+        Arrays.fill(logScores[i], 0);
+      }
+    }
     double sum = 0;
     for (int i = 0; i < size; i++) {
-      probabilities[indices[i]] = Math.exp(evaluate(retained, i).logProbability);
+      Evaluation evaluation = evaluate(retained, i);
+      probabilities[indices[i]] = Math.exp(evaluation.logProbability);
       sum += probabilities[indices[i]];
+      if (logScores != null) {
+        for (int j = 0; j < size; j++) {
+          logScores[indices[i]][indices[j]] = evaluation.score[j];
+        }
+      }
     }
     if (!(sum > 0) || Math.abs(sum - 1) > 1e-7) {
       throw new IllegalStateException("Probit probability integration failed");
@@ -100,6 +116,20 @@ final class ProbitProbabilities {
     // Remove only quadrature roundoff; these are already joint choice probabilities.
     for (int i = 0; i < probabilities.length; i++) {
       probabilities[i] /= sum;
+    }
+    if (logScores != null) {
+      // Differentiate the same normalization used to report the shares.
+      for (int j = 0; j < size; j++) {
+        int column = indices[j];
+        double mean = 0;
+        for (int i = 0; i < size; i++) {
+          int row = indices[i];
+          mean += probabilities[row] * logScores[row][column];
+        }
+        for (int i = 0; i < size; i++) {
+          logScores[indices[i]][column] -= mean;
+        }
+      }
     }
     return probabilities;
   }

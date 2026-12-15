@@ -87,6 +87,7 @@ public class MultinomialLogit extends ModalSplitMethod {
   private Double costLambda;
   private Double timeLambda;
   private double[] generalizedTimeValues;
+  private ExogenousVot exogenousVot;
   private double[] timeCoefficients;
   private boolean calibrated;
   private Properties choiceParameters;
@@ -201,7 +202,14 @@ public class MultinomialLogit extends ModalSplitMethod {
         timeValueModes.add(parameterMode(key, timeValuePrefix, suffix));
       }
     }
-    final boolean generalized = sharedTimeValue != null || !timeValueModes.isEmpty();
+    exogenousVot = ExogenousVot.load(costs, getAssignmentParameters().getCostFunctions(),
+        getName(), group, logCost, costLambda);
+    calibrated |= exogenousVot != null;
+    final boolean estimatedVot = sharedTimeValue != null || !timeValueModes.isEmpty();
+    final boolean generalized = estimatedVot || exogenousVot != null;
+    if (exogenousVot != null && estimatedVot) {
+      throw new IllegalArgumentException("Invalid exogenous VOT settings in group " + group);
+    }
     if (logCost && (hasRawCost || costLambda != null)) {
       throw new IllegalArgumentException("Conflicting cost parameters for group " + group);
     }
@@ -301,7 +309,7 @@ public class MultinomialLogit extends ModalSplitMethod {
               coefficientPrefix() + "(intercept)." + mode + suffix,
               mode == reference ? "0" : null);
     }
-    if (generalized && !conditional) {
+    if (estimatedVot && !conditional) {
       throw new IllegalArgumentException(
           "Generalized cost requires a common coefficient in group " + group);
     }
@@ -403,7 +411,14 @@ public class MultinomialLogit extends ModalSplitMethod {
    * @return probabilities summing to one
    */
   protected double[] probabilities(double[] utilities) {
-    double maximum = java.util.Arrays.stream(utilities).max().orElseThrow();
+    return softmax(utilities);
+  }
+
+  static double[] softmax(double[] utilities) {
+    double maximum = Double.NEGATIVE_INFINITY;
+    for (double utility : utilities) {
+      maximum = Math.max(maximum, utility);
+    }
     double[] shares = new double[utilities.length];
     double sum = 0;
     for (int i = 0; i < shares.length; i++) {
@@ -437,12 +452,14 @@ public class MultinomialLogit extends ModalSplitMethod {
     }
     double[] utilities = new double[modes.size()];
     int index = 0;
-    var first = modes.get(0).cheapestPathWeights;
+    PathsForMode first = modes.get(0);
+    int odClass = demand == null ? -1 : demand.getODClass();
     double baseCost =
-        calibrated && conditional ? modalCostFeature(first, modes.get(0).loadingMode) : 0;
+        calibrated && conditional ? modalCostFeature(first, odClass) : 0;
     boolean sharedTime = timeCoefficients.length == 1;
     double baseTime = sharedTime
-        ? LogCostChoiceEstimate.timeFeature(transitTime.duration(first), logTime, timeLambda)
+        ? LogCostChoiceEstimate.timeFeature(
+            transitTime.duration(first.cheapestPathWeights), logTime, timeLambda)
         : 0;
     for (PathsForMode mode : modes) {
       int id = mode.loadingMode;
@@ -464,13 +481,11 @@ public class MultinomialLogit extends ModalSplitMethod {
                       : " requires finite route costs"));
         }
       }
-      mode.utility =
-          calibrated
-              ? intercepts[id]
-                  + coefficients[id]
-                      * (modalCostFeature(mode.cheapestPathWeights, id)
-                          - baseCost)
-              : -mode.cheapestPathWeights.getCost();
+      mode.utility = -mode.cheapestPathWeights.getCost();
+      if (calibrated) {
+        double feature = mode == first && conditional ? baseCost : modalCostFeature(mode, odClass);
+        mode.utility = intercepts[id] + coefficients[id] * (feature - baseCost);
+      }
       if (timeCoefficients.length > 0) {
         double time = LogCostChoiceEstimate.timeFeature(
             transitTime.duration(mode.cheapestPathWeights), logTime, timeLambda);
@@ -508,8 +523,13 @@ public class MultinomialLogit extends ModalSplitMethod {
     return true;
   }
 
-  private double modalCostFeature(PathWeights weights, int mode) {
+  private double modalCostFeature(PathsForMode alternative, int odClass) {
+    PathWeights weights = alternative.cheapestPathWeights;
+    int mode = alternative.loadingMode;
     double cost = weights.getCost();
+    if (exogenousVot != null) {
+      return exogenousVot.feature(alternative, getCurrentGroup(), odClass, logCost, costLambda);
+    }
     if (generalizedTimeValues.length > 0) {
       double timeValue = generalizedTimeValues[generalizedTimeValues.length == 1 ? 0 : mode];
       cost = GeneralizedCostEstimate.cost(cost, transitTime.duration(weights), timeValue);

@@ -326,15 +326,23 @@ final class LogitCostFile {
    * intact.
    */
   private static boolean isCoefficient(String key, String method) {
+    String metadata = ModalParameterTable.modelPrefix(method);
+    if (key.startsWith(metadata)
+        && key.substring(metadata.length()).matches(
+            "(?:generalizedExogenousVot|exogenousVotRate\\..+"
+                + "|exogenousVot(?:CostReference|TimeReference|TimeTransform|TimeLambda))"
+                + "\\.\\d+")) {
+      return true;
+    }
     if ("Proportional".equals(method)) {
       return (key.startsWith(Proportional.LOG_COST_PREFIX)
               && key.substring(Proportional.LOG_COST_PREFIX.length()).matches("\\d+"))
           || (key.startsWith(Proportional.BOX_COX_PREFIX)
               && key.substring(Proportional.BOX_COX_PREFIX.length()).matches("\\d+"))
           || key.matches("proportional\\.costFactor\\.\\d+\\.\\d+")
+          || key.matches("@nodus\\.proportional\\.timeDefinition\\.\\d+")
           || key.matches("proportional\\.reference\\.\\d+");
     }
-    String metadata = ModalParameterTable.modelPrefix(method);
     if (key.startsWith(metadata)
         && key.substring(metadata.length()).matches(
             "(?:cost\\.\\d+|(?:logTime|time|generalizedTimeValue)(?:\\.\\d+)?"

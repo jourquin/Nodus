@@ -65,4 +65,9 @@ public enum ModalTransform {
     }
     throw new IllegalArgumentException("Invalid Box–Cox lambda: " + key);
   }
+
+  /** Derivative of the transformed value under a proportional change in its input. */
+  static double logDerivative(double value, boolean log, Double lambda) {
+    return lambda == null ? (log ? 1 : value) : Math.pow(value, lambda);
+  }
 }

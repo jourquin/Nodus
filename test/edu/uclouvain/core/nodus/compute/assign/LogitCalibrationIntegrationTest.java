@@ -361,8 +361,32 @@ class LogitCalibrationIntegrationTest {
     verifyGeneralizedCost(false, false, false, false, ModalTransform.BOX_COX);
   }
 
+  @Test
+  void exogenousVotUsesModeAndMeansRatesFromTheFittedSnapshot() throws Exception {
+    verifyGeneralizedCost(false, false, true, true, ModalTransform.NONE, true);
+    verifyGeneralizedCost(false, false, false, false, ModalTransform.BOX_COX, true);
+    verifyGeneralizedCost(true, false, false, true, ModalTransform.LOG, true);
+  }
+
+  @Test
+  void costOnlyLogitAndProbitCanUseExogenousVot() throws Exception {
+    verifyGeneralizedCost(false, true, true, false, ModalTransform.LOG, true, false);
+    verifyGeneralizedCost(true, false, false, true, ModalTransform.LOG, true, false);
+  }
+
   private void verifyGeneralizedCost(boolean probit, boolean shared, boolean movingOnly,
       boolean hours, ModalTransform transform) throws Exception {
+    verifyGeneralizedCost(probit, shared, movingOnly, hours, transform, false);
+  }
+
+  private void verifyGeneralizedCost(boolean probit, boolean shared, boolean movingOnly,
+      boolean hours, ModalTransform transform, boolean fixedVot) throws Exception {
+    verifyGeneralizedCost(probit, shared, movingOnly, hours, transform, fixedVot, true);
+  }
+
+  private void verifyGeneralizedCost(boolean probit, boolean shared, boolean movingOnly,
+      boolean hours, ModalTransform transform, boolean fixedVot, boolean generalized)
+      throws Exception {
     int[] roadCosts = {2, 4, 6, 8, 10, 3, 7, 5};
     int[] railCosts = {6, 3, 10, 4, 8, 2, 9, 7};
     double[][] links = new double[2 * roadCosts.length][];
@@ -411,18 +435,27 @@ class LogitCalibrationIntegrationTest {
           "mv@1,1 = 100 + 30*BASECOST*BASECOST\nmv@2,1 = 100 + 25*BASECOST*BASECOST\n"
               + "ld@1,1 = 60\nld@2,1 = 120\n",
           java.nio.file.StandardOpenOption.APPEND);
+      if (fixedVot) {
+        Files.writeString(parameters.getCostFunctionsPath(),
+            "VOT.1.0 = " + roadValue * 3600 + "\nVOT.2.0 = 5\nVOT.2,1.0 = "
+                + railValue * 3600 + "\n",
+            java.nio.file.StandardOpenOption.APPEND);
+      }
       parameters.setCostFunctions("model.costs");
       parameters.setModalSplitMethodName(probit ? "MNP" : "MNL");
       parameters.setThreads(1);
       project.panel.prepareRun(1);
       try (LogitCalibration calibration = new LogitCalibration(parameters, settings(parameters))) {
-        calibration.setGeneralizedCost(true);
+        calibration.setGeneralizedCost(generalized);
+        calibration.setExogenousVot(fixedVot);
         calibration.setGeneralizedCostTransform(transform);
+        calibration.setVariables(transform, false, ModalTransform.NONE);
         calibration.setConditionalTime(shared);
         calibration.setTransitTimeOptions(movingOnly, hours);
         calibration.setBoxCoxLimit(2);
+        calibration.setComputeElasticities(true);
         assertTrue(calibration.estimateToTable(false, "generalized_params", true));
-        assertEquals(roadValue == 0, calibration.hasNonPositiveTimeValues());
+        assertEquals(!fixedVot && roadValue == 0, calibration.hasNonPositiveTimeValues());
       }
       double unitScale = hours ? 3600 : 1;
       String select = "SELECT CAST(PARAM_VALUE AS DOUBLE) FROM generalized_params WHERE PARAM_KEY=";
@@ -439,11 +472,21 @@ class LogitCalibrationIntegrationTest {
       } else {
         assertEquals(0, project.number(storedTimeDefinition));
       }
-      assertEquals(roadValue * unitScale,
-          project.number(select + "'" + timeKey + (shared ? "0" : "1.0") + "'"), 2e-6 * unitScale);
-      if (!shared) {
-        assertEquals(railValue * unitScale,
-            project.number(select + "'" + timeKey + "2.0'"), 2e-6 * unitScale);
+      if (fixedVot) {
+        assertEquals(1, project.number("SELECT COUNT(*) FROM generalized_params WHERE PARAM_KEY='"
+            + modelPrefix + "generalizedExogenousVot.0' AND PARAM_VALUE='true'"));
+        assertEquals(railValue * 3600,
+            project.number(select + "'" + modelPrefix + "exogenousVotRate.VOT.2,1.0.0'"), 1e-12);
+        assertEquals(0, project.number("SELECT COUNT(*) FROM generalized_params WHERE PARAM_KEY"
+            + " LIKE '" + timeKey + "%'"));
+      } else {
+        assertEquals(roadValue * unitScale,
+            project.number(select + "'" + timeKey + (shared ? "0" : "1.0") + "'"),
+            2e-6 * unitScale);
+        if (!shared) {
+          assertEquals(railValue * unitScale,
+              project.number(select + "'" + timeKey + "2.0'"), 2e-6 * unitScale);
+        }
       }
       String coefficientPrefix = probit ? "probit." : "";
       String slopeKey = transform == ModalTransform.LOG
@@ -454,15 +497,26 @@ class LogitCalibrationIntegrationTest {
       }
       assertEquals(
           0.25, project.number(select + "'" + coefficientPrefix + "(intercept).2.0'"), 1e-4);
+      // The one-dimensional Box–Cox profile can leave small residuals at the fitted exponent.
+      double pivotTolerance = fixedVot && transform == ModalTransform.BOX_COX ? 1e-4 : 1e-5;
       assertEquals(0, project.number(
-          "SELECT COUNT(*) FROM generalized_params WHERE PARAM_KEY LIKE 'pivot.%'"
-              + " AND ABS(CAST(PARAM_VALUE AS DOUBLE)) > 1e-5"));
+          "SELECT COALESCE(MAX(ABS(CAST(PARAM_VALUE AS DOUBLE))), 0) FROM generalized_params"
+              + " WHERE PARAM_KEY LIKE 'pivot.%'"), pivotTolerance);
       String costsFile = Files.readString(parameters.getCostFunctionsPath());
       assertTrue(costsFile.contains("# Transit-time definition: " + scope));
       assertTrue(costsFile.contains("# Transit-time unit: " + units));
-      assertTrue(costsFile.contains("# Value of time: Estimated per commodity group, "
-          + (shared ? "shared across modes" : "mode-specific") + ", lower bound 0"));
+      assertTrue(costsFile.contains(fixedVot
+          ? "# Value of time: Fixed from the source cost functions"
+          : "# Value of time: Estimated per commodity group, "
+              + (shared ? "shared across modes" : "mode-specific") + ", lower bound 0"));
       String report = Files.readString(directory.resolve("model_params.html"));
+      String elasticities = Files.readString(directory.resolve("model_elasticities.html"));
+      assertTrue(report.contains("href=\"model_elasticities.html\""));
+      assertFalse(report.contains("Monetary cost elasticities"));
+      assertTrue(elasticities.contains("href=\"model_params.html\""));
+      assertTrue(elasticities.contains("Monetary cost elasticities"));
+      assertTrue(elasticities.contains("Transit-time elasticities"));
+      assertTrue(elasticities.contains("The estimated pivots are included and held fixed."));
       if (transform == ModalTransform.BOX_COX) {
         assertTrue(costsFile.contains("Generalized-cost transformation: Box-Cox"));
         assertTrue(report.contains("Generalized-cost Box–Cox lambda"));
@@ -471,8 +525,16 @@ class LogitCalibrationIntegrationTest {
       }
       String timeUnits = "cost units per " + (hours ? "hour" : "second");
       assertTrue(report.contains(scope + " in " + units));
-      assertTrue(report.contains(timeUnits));
-      if (!shared) {
+      if (fixedVot) {
+        assertTrue(report.contains("Fixed from the source cost functions"));
+        assertFalse(report.contains("improvement over zero value of time"));
+        // Assignment must reuse the rates linked to the fitted coefficients.
+        Files.writeString(parameters.getCostFunctionsPath(),
+            "\nVOT.1.0 = 100\nVOT.2,1.0 = 0\n", java.nio.file.StandardOpenOption.APPEND);
+      } else {
+        assertTrue(report.contains(timeUnits));
+      }
+      if (!shared && !fixedVot) {
         assertTrue(report.contains(timeUnits + "), mode 1"));
         assertTrue(report.contains(timeUnits + "), mode 2"));
         assertTrue(report.contains("At zero lower bound"));
@@ -486,6 +548,130 @@ class LogitCalibrationIntegrationTest {
         assertEquals(0, project.number(
             "SELECT MAX(ABS(p.qty - r.qty)) FROM mini_paths1_header p"
                 + " JOIN observed_rail r ON p.org=r.org WHERE p.ldmode=2"), 1e-3);
+      }
+    }
+  }
+
+  @Test
+  void bivariateExogenousVotPreservesSeparateTransformsAndModeSpecificSlopes() throws Exception {
+    int[] costs = {2, 6, 4, 3, 6, 10, 8, 4, 10, 8, 3, 2, 7, 9, 5, 7};
+    double[][] links = new double[costs.length][];
+    for (int i = 0; i < costs.length; i++) {
+      int origin = (i / 2) * 2 + 1;
+      links[i] = new double[] {10 + i, origin, origin + 1, costs[i], 0};
+    }
+    double costReference = Math.exp(java.util.Arrays.stream(costs).mapToDouble(Math::log)
+        .average().orElseThrow());
+    double timeReference = Math.exp(java.util.stream.IntStream.range(0, costs.length)
+        .mapToDouble(i -> Math.log(bivariateDuration(costs[i], i % 2))).average().orElseThrow());
+    final double lambda = 0.6;
+    try (AssignmentTestProject project =
+        new AssignmentTestProject(directory, costs.length, links)) {
+      project.execute("CREATE TABLE observed_road (grp INT,org INT,dst INT,qty DOUBLE)");
+      project.execute("CREATE TABLE observed_rail (grp INT,org INT,dst INT,qty DOUBLE)");
+      for (int i = 0; i < costs.length; i += 2) {
+        project.links.getModel().setValueAt(2.0, i + 1, NodusC.DBF_IDX_MODE);
+        double road = bivariateFeature(
+            costs[i], bivariateDuration(costs[i], 0), 0.5, costReference, timeReference, lambda);
+        double rail = bivariateFeature(costs[i + 1], bivariateDuration(costs[i + 1], 1),
+            1.25, costReference, timeReference, lambda);
+        double railShare = 1 / (1 + Math.exp(-(0.4 - 1.4 * rail + 0.7 * road)));
+        String od = "(0," + (i + 1) + "," + (i + 2) + ",";
+        project.execute("INSERT INTO observed_road VALUES " + od + (100 * (1 - railShare)) + ")");
+        project.execute("INSERT INTO observed_rail VALUES " + od + (100 * railShare) + ")");
+        project.execute("INSERT INTO mini_od VALUES " + od + "100)");
+      }
+      AssignmentParameters parameters = parameters(project);
+      Files.writeString(parameters.getCostFunctionsPath(),
+          "mv@1,1 = 3600*(0.5 + 0.2*BASECOST*BASECOST)\n"
+              + "mv@2,1 = 3600*(1 + 0.12*BASECOST*BASECOST)\n"
+              + "VOT.1.0 = 0.5\nVOT.2.0 = 1.25\n", java.nio.file.StandardOpenOption.APPEND);
+      parameters.setCostFunctions("model.costs");
+      project.panel.prepareRun(1);
+      try (LogitCalibration calibration = new LogitCalibration(parameters, settings(parameters))) {
+        calibration.setConditional(false);
+        calibration.setVariables(ModalTransform.LOG, true, ModalTransform.BOX_COX);
+        calibration.setExogenousVot(true);
+        calibration.setTransitTimeOptions(false, true);
+        assertTrue(calibration.estimateToTable(false, "fixed_bivariate", false));
+      }
+      String select = "SELECT CAST(PARAM_VALUE AS DOUBLE) FROM fixed_bivariate WHERE PARAM_KEY=";
+      assertEquals(-0.7, project.number(select + "'log(cost).1.0'"), 2e-4);
+      assertEquals(-1.4, project.number(select + "'log(cost).2.0'"), 2e-4);
+      assertEquals(lambda,
+          project.number(select + "'@nodus.mnl.exogenousVotTimeLambda.0'"), 2e-4);
+      String report = Files.readString(directory.resolve("model_params.html"));
+      assertTrue(report.contains("VOT reference duration (hours)"));
+      assertTrue(report.contains("Transit-time Box–Cox lambda"));
+      parameters.setCostFunctions("model.costs");
+      for (boolean exact : new boolean[] {false, true}) {
+        project.run(
+            exact ? new ExactMFAssignment(parameters) : new FastMFAssignment(parameters), 1);
+        assertEquals(0, project.number(
+            "SELECT MAX(ABS(p.qty - r.qty)) FROM mini_paths1_header p"
+                + " JOIN observed_rail r ON p.org=r.org WHERE p.ldmode=2"), 1e-3);
+      }
+    }
+  }
+
+  private static double bivariateDuration(double cost, int mode) {
+    return mode == 0 ? 0.5 + 0.2 * cost * cost : 1 + 0.12 * cost * cost;
+  }
+
+  private static double bivariateFeature(double cost, double duration, double vot,
+      double costReference, double timeReference, double lambda) {
+    return Math.log(cost) + vot / costReference * timeReference
+        * (Math.pow(duration / timeReference, lambda) - 1) / lambda;
+  }
+
+  @Test
+  void proportionalReusesFixedVotWithAJointBoxCoxFit() throws Exception {
+    try (AssignmentTestProject project = project()) {
+      double lambda = 0.7;
+      for (int group = 0; group < 2; group++) {
+        double total = 100 * (group + 1);
+        for (int row = 0; row < 3; row++) {
+          double roadCost = 2 + group;
+          double railCost = (1 << row) + 2 + group;
+          double roadWeight = lambda / (Math.pow(roadCost, lambda) - 1);
+          double railWeight = lambda / (2 * (Math.pow(railCost, lambda) - 1));
+          double rail = total * railWeight / (roadWeight + railWeight);
+          String where = " WHERE grp=" + group + " AND org=" + (2 * row + 1);
+          project.execute("UPDATE observed_road SET qty=" + (total - rail) + where);
+          project.execute("UPDATE observed_rail SET qty=" + rail + where);
+        }
+      }
+      AssignmentParameters parameters = parameters(project);
+      Files.writeString(parameters.getCostFunctionsPath(),
+          "mv@1,1 = 3600\nmv@2,1 = 7200\n"
+              + "VOT.1.0 = 1\nVOT.1.1 = 2\nVOT.2.0 = 1\nVOT.2.1 = 1.5\n",
+          java.nio.file.StandardOpenOption.APPEND);
+      parameters.setCostFunctions("model.costs");
+      parameters.setModalSplitMethodName("Proportional");
+      project.panel.prepareRun(2);
+      try (LogitCalibration calibration = new LogitCalibration(parameters, settings(parameters))) {
+        calibration.setJointCommodityGroups(true);
+        calibration.setVariables(ModalTransform.BOX_COX, false, ModalTransform.NONE);
+        calibration.setExogenousVot(true);
+        calibration.setComputeElasticities(true);
+        assertTrue(calibration.estimateToTable(false, "fixed_prop", true));
+      }
+      String select = "SELECT CAST(PARAM_VALUE AS DOUBLE) FROM fixed_prop WHERE PARAM_KEY=";
+      assertEquals(lambda,
+          project.number(select + "'@nodus.proportional.boxCoxCost.0'"), 2e-4);
+      assertEquals(2, project.number(select + "'proportional.costFactor.2.1'"), 2e-4);
+      String report = Files.readString(directory.resolve("model_params.html"));
+      assertTrue(report.contains("Fixed from the source cost functions"));
+      String elasticities = Files.readString(directory.resolve("model_elasticities.html"));
+      assertTrue(elasticities.contains("<h3>All commodity groups</h3>"));
+      assertTrue(elasticities.contains("Transit-time elasticities"));
+      parameters.setCostFunctions("model.costs");
+      for (boolean exact : new boolean[] {false, true}) {
+        project.run(
+            exact ? new ExactMFAssignment(parameters) : new FastMFAssignment(parameters), 2);
+        assertEquals(0, project.number(
+            "SELECT MAX(ABS(p.qty - r.qty)) FROM mini_paths1_header p"
+                + " JOIN observed_rail r ON p.org=r.org AND p.grp=r.grp WHERE p.ldmode=2"), 1e-3);
       }
     }
   }
@@ -708,9 +894,14 @@ class LogitCalibrationIntegrationTest {
       project.panel.prepareRun(2);
       output.reset();
       try (LogitCalibration calibration = new LogitCalibration(parameters, settings(parameters))) {
+        calibration.setComputeElasticities(true);
         assertTrue(calibration.estimate(false));
       }
       assertEquals("", output.toString(StandardCharsets.UTF_8));
+      assertTrue(Files.readString(directory.resolve("model_params.html"))
+          .contains("href=\"model_elasticities.html\""));
+      assertTrue(Files.readString(directory.resolve("model_elasticities.html"))
+          .contains("href=\"model_params.html\""));
       assertTrue(
           Files.readString(directory.resolve("model.costs")).contains("skipped 2 of 6 OD records"));
       assertEquals(

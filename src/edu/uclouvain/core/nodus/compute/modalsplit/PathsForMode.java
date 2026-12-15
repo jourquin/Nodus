@@ -42,6 +42,9 @@ public class PathsForMode {
   /** Detailed costs of the cheapest path in the list of alternatives. */
   public PathWeights cheapestPathWeights;
 
+  /** Loading means of the same cheapest path used for modal cost and time. */
+  int cheapestPathMeans;
+
   /** List of alternative paths for this mode. */
   public LinkedList<Path> pathList = new LinkedList<>();
 
@@ -60,6 +63,7 @@ public class PathsForMode {
     this.loadingMode = path.loadingMode;
     this.cheapestPathTotalCost = path.weights.getCost();
     this.cheapestPathWeights = path.weights;
+    this.cheapestPathMeans = path.loadingMeans;
     this.pathList.add(path);
   }
 
@@ -74,6 +78,7 @@ public class PathsForMode {
       this.loadingMode = path.loadingMode;
       this.cheapestPathTotalCost = path.weights.getCost();
       this.cheapestPathWeights = path.weights;
+      this.cheapestPathMeans = path.loadingMeans;
     }
 
     this.pathList.add(path);

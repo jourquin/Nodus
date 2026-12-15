@@ -54,6 +54,10 @@ enum ModalTransitTime {
     return hours ? seconds / 3600.0 : seconds;
   }
 
+  double rateFromHourly(double hourlyRate) {
+    return hours ? hourlyRate : hourlyRate / 3600.0;
+  }
+
   String scope() {
     return movingOnly ? "Moving time only" : "Complete route duration";
   }

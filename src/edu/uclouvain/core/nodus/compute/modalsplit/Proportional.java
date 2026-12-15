@@ -66,6 +66,7 @@ public class Proportional extends ModalSplitMethod {
   private boolean calibrated;
   private boolean logCost;
   private Double costLambda;
+  private ExogenousVot exogenousVot;
   private Properties choiceParameters;
   private boolean usePivots;
   private double pivotMaxAbs;
@@ -126,7 +127,10 @@ public class Proportional extends ModalSplitMethod {
       throw new IllegalArgumentException(
           "Conflicting proportional cost transforms for group " + group);
     }
-    calibrated = logCost || costLambda != null || costs.containsKey(REFERENCE_PREFIX + group);
+    exogenousVot = ExogenousVot.load(costs, getAssignmentParameters().getCostFunctions(),
+        getName(), group, logCost, costLambda);
+    calibrated = logCost || costLambda != null || exogenousVot != null
+        || costs.containsKey(REFERENCE_PREFIX + group);
     for (String key : costs.stringPropertyNames()) {
       if (key.startsWith(COST_FACTOR_PREFIX) && key.endsWith(suffix)) {
         calibrated = true;
@@ -192,8 +196,10 @@ public class Proportional extends ModalSplitMethod {
         }
       }
       // Work in utility space so adjusted costs and reciprocal weights cannot overflow.
-      mode.utility = -logFactors[id]
-          - costFeature(mode.cheapestPathWeights.getCost(), logCost, costLambda);
+      double cost = exogenousVot == null ? mode.cheapestPathWeights.getCost()
+          : exogenousVot.combinedCost(
+              mode, getCurrentGroup(), odCell == null ? -1 : odCell.getODClass());
+      mode.utility = -logFactors[id] - costFeature(cost, logCost, costLambda);
       if (calibrated && usePivots && odCell != null) {
         mode.utility +=
             ModalParameterTable.pivot(

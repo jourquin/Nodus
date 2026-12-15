@@ -17,11 +17,15 @@
 package edu.uclouvain.core.nodus.compute.modalsplit;
 
 import edu.uclouvain.core.nodus.NodusC;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Standalone HTML presentation of behavioral estimates and workflow diagnostics. */
 final class ModalEstimationReport {
@@ -35,22 +39,102 @@ final class ModalEstimationReport {
     String workflow = includeWorkflowDiagnostics
         ? "<h2>Workflow diagnostics and saved parameters</h2><pre>" + escape(diagnostics) + "</pre>"
         : "";
+    return page("Nodus modal split estimation", groups + workflow + "<p>Robust errors, bootstrap "
+        + "statistics and optimizer gradient diagnostics are not available in this report. "
+        + "BIC is omitted because aggregate flow quantities do not define an unambiguous "
+        + "independent sample size.</p>");
+  }
+
+  static String elasticityDocument(String tables, Path parameterReport) {
+    return page("Nodus modal elasticities", parameterLink(parameterReport) + tables);
+  }
+
+  static String elasticityLink(Path elasticityReport) {
+    return reportLink(elasticityReport, "View modal elasticities");
+  }
+
+  static String parameterLink(Path parameterReport) {
+    return reportLink(parameterReport, "View the estimation report and model specification");
+  }
+
+  private static String reportLink(Path file, String label) {
+    String href = URLEncoder.encode(file.getFileName().toString(), StandardCharsets.UTF_8)
+        .replace("+", "%20");
+    return "<p><a href=\"" + escape(href) + "\">" + label + "</a></p>";
+  }
+
+  private static String page(String title, String body) {
     String generatedAt = ZonedDateTime.now().format(
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss XXX '['VV']'", Locale.ROOT));
     return "<!doctype html><html lang=\"en\"><head><meta charset=\"UTF-8\">"
         + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        + "<title>Nodus modal split estimation</title><style>"
+        + "<title>" + title + "</title><style>"
         + "body{font:16px system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;"
         + "color:#243044}table{border-collapse:collapse;width:100%;margin:16px 0 28px}"
         + "th,td{border:1px solid #dce2ea;padding:8px;text-align:left}th{background:#edf2f7}"
+        + ".own-elasticity{font-weight:bold;background:#f5f7fa}"
         + "pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fa;padding:16px}"
         + "@media print{body{max-width:none;margin:0}tr{break-inside:avoid}}</style></head><body>"
-        + "<h1>Nodus modal split estimation</h1>"
+        + "<h1>" + title + "</h1>"
         + "<p>Generated at: " + escape(generatedAt) + "</p>"
-        + groups + workflow + "<p>Robust errors, bootstrap "
-        + "statistics and optimizer gradient diagnostics are not available in this report. "
-        + "BIC is omitted because aggregate flow quantities do not define an unambiguous "
-        + "independent sample size.</p></body></html>";
+        + body + "</body></html>";
+  }
+
+  static String elasticities(int[] modes, Map<Integer, ModalElasticities.Result> groups,
+      boolean withTime, ModalTransitTime transitTime, boolean withPivots) {
+    StringBuilder html = new StringBuilder("<section id='elasticities'><h2>Modal elasticities</h2>")
+        .append("<p>Each value is the approximate percent change in predicted quantity for the")
+        .append(" mode in the row after a 1% increase in the attribute of the mode in the column.")
+        .append(" The change applies wherever the mode is available. Bold values are own")
+        .append(" elasticities. Other cells show cross elasticities.</p>")
+        .append("<p>Results use the retained OD records, weighted by observed total demand.")
+        .append(" Routes, available modes, total demand and fitted model parameters are held")
+        .append(" fixed, including VOT and transformation references.");
+    if (withPivots) {
+      html.append(" The estimated pivots are included and held fixed.");
+    }
+    if (withTime) {
+      html.append(" Transit time uses the fitted definition (")
+          .append(escape(transitTime.scope())).append(").");
+    } else {
+      html.append(" This specification has no separate response to a change in transit time");
+      html.append(" at fixed monetary cost.");
+    }
+    html.append(" A dash indicates an unavailable mode or an undefined elasticity.</p>");
+    if (groups.size() > 1) {
+      ModalElasticities.Result pooled = new ModalElasticities.Result(modes.length);
+      groups.values().forEach(pooled::add);
+      html.append("<h3>All commodity groups</h3>");
+      elasticityMatrices(html, modes, pooled);
+    }
+    for (var entry : groups.entrySet()) {
+      html.append("<h3>Commodity group ").append(entry.getKey()).append("</h3>");
+      elasticityMatrices(html, modes, entry.getValue());
+    }
+    return html.append("</section>").toString();
+  }
+
+  private static void elasticityMatrices(StringBuilder html, int[] modes,
+      ModalElasticities.Result values) {
+    for (boolean time : new boolean[] {false, true}) {
+      html.append("<table><caption>")
+          .append(time ? "Transit-time elasticities" : "Monetary cost elasticities")
+          .append("</caption><thead><tr><th scope='col'>Responding mode</th>");
+      for (int mode : modes) {
+        html.append("<th scope='col'>Mode ").append(mode).append("</th>");
+      }
+      html.append("</tr></thead><tbody>");
+      for (int row = 0; row < modes.length; row++) {
+        html.append("<tr><th scope='row'>Mode ").append(modes[row]).append("</th>");
+        for (int column = 0; column < modes.length; column++) {
+          double value = values.elasticity(row, column, time);
+          html.append(row == column ? "<td class='own-elasticity'>" : "<td>")
+              .append(Double.isFinite(value) ? number(value) : "—").append("</td>");
+        }
+        html.append("</tr>");
+      }
+      html.append("</tbody></table>");
+    }
   }
 
   /** Keeps all behavioral group estimates ahead of the separate pivot-calibration layer. */
@@ -129,9 +213,18 @@ final class ModalEstimationReport {
   static String group(int group, String method, int[] modes, int reference,
       LogCostChoiceEstimate estimate, ModalTransitTime transitTime, int boxCoxLimit,
       boolean joint) {
+    return group(group, method, modes, reference, estimate, transitTime, boxCoxLimit, joint, false);
+  }
+
+  static String group(int group, String method, int[] modes, int reference,
+      LogCostChoiceEstimate estimate, ModalTransitTime transitTime, int boxCoxLimit,
+      boolean joint, boolean fixedVot) {
     final boolean proportional = estimate instanceof ProportionalEstimator.Result;
     GeneralizedCostEstimate generalized = estimate instanceof GeneralizedCostEstimate
         ? (GeneralizedCostEstimate) estimate : null;
+    ExogenousVot.Separate separate = estimate instanceof ExogenousVot.SeparateEstimate fixed
+        ? fixed.specification : null;
+    final boolean composite = generalized != null || (fixedVot && separate == null);
     int count = modes.length - 1 + sensitivityCount(modes.length, estimate);
     final double ll = estimate.getLogLikelihood();
     final double baseline = estimate.getNullLogLikelihood();
@@ -141,7 +234,8 @@ final class ModalEstimationReport {
       metric(html, "Estimated behavioral parameters", count);
     }
     html.append("<tr><td>Cost variable</td><td>")
-        .append(generalized != null ? generalizedCostVariable(generalized)
+        .append(separate != null ? "Separate cost and transit-time transforms with anchored VOT"
+            : composite ? generalizedCostVariable(estimate)
             : estimate.getCostLambda() != null ? "Box–Cox of cost"
             : estimate.isLogCost() ? "ln(cost)" : "Cost")
         .append("</td></tr>");
@@ -155,14 +249,29 @@ final class ModalEstimationReport {
                   ? "ln(" + duration + ")" : "Duration in " + transitTime.units())
           .append("</td></tr>");
     }
-    if (generalized != null) {
-      if (estimate.getCostLambda() != null) {
-        html.append("<tr><td>Box–Cox optimization</td><td>")
-            .append(generalized.usedJointBoxCoxFit() ? "Joint bounded fit" : "Profile search")
-            .append("</td></tr>");
-      }
+    if ((generalized != null || fixedVot)
+        && (estimate.getCostLambda() != null || estimate.getTimeLambda() != null)) {
+      html.append("<tr><td>Box–Cox optimization</td><td>")
+          .append(generalized != null && generalized.usedJointBoxCoxFit()
+              ? "Joint bounded fit" : "Profile search")
+          .append("</td></tr>");
+    }
+    if (generalized != null || fixedVot) {
       html.append("<tr><td>Transit-time definition</td><td>").append(transitTime.scope())
           .append(" in ").append(transitTime.units()).append("</td></tr>");
+    }
+    if (fixedVot) {
+      html.append("<tr><td>Value of time</td><td>Fixed from the source cost functions")
+          .append(" (monetary units per tonne-hour)</td></tr>");
+    }
+    if (separate != null) {
+      metric(html, "VOT reference cost", separate.costReference());
+      metric(html, "VOT reference duration (" + transitTime.units() + ")",
+          separate.timeReference());
+      html.append("<tr><td>Transit-time transformation</td><td>")
+          .append(separate.timeTransform()).append("</td></tr>");
+    }
+    if (generalized != null) {
       metric(html, "Log-likelihood with value of time fixed at zero"
           + (estimate.getCostLambda() == null ? "" : " and λ held fixed"),
           generalized.costsOnlyLikelihood);
@@ -209,7 +318,7 @@ final class ModalEstimationReport {
       errors = estimate.getCostStandardErrors();
       for (int i = 0; i < (estimate.isConditional() ? 1 : modes.length); i++) {
         boolean boundary = values[i] == 0;
-        parameter(html, costName(estimate, modes[i]), values[i], errors[i],
+        parameter(html, costName(estimate, modes[i], composite), values[i], errors[i],
             boundary ? "At zero upper bound; curvature SE only" : "Estimated", !boundary);
       }
     }
@@ -230,7 +339,7 @@ final class ModalEstimationReport {
       parameter(html, generalized.isTimeValueShared() ? name : name + ", mode " + modes[i],
           timeValues[i], Double.NaN, status, false);
     }
-    lambda(html, generalized != null ? "Generalized-cost Box–Cox lambda (λ)"
+    lambda(html, composite ? "Generalized-cost Box–Cox lambda (λ)"
         : "Cost Box–Cox lambda (λ)",
         estimate.getCostLambda(),
         estimate.isCostLambdaIdentified(), boxCoxLimit);
@@ -244,13 +353,14 @@ final class ModalEstimationReport {
           .append("]. Coefficient standard errors and correlations are conditional "
               + "on the fitted exponents.</p>");
     }
-    if (generalized != null) {
+    if (generalized != null || fixedVot) {
       html.append("<p>Coefficient standard errors and correlations are conditional on ")
-          .append(generalized.isTimeValueShared() ? "the fitted value of time."
+          .append(fixedVot ? "the supplied values of time."
+              : generalized.isTimeValueShared() ? "the fitted value of time."
               : "the fitted values of time.")
           .append("</p>");
     }
-    appendCorrelations(html, modes, reference, estimate);
+    appendCorrelations(html, modes, reference, estimate, composite);
     return html.toString();
   }
 
@@ -340,9 +450,10 @@ final class ModalEstimationReport {
     return Double.isFinite(value) ? number(value) : "N/A";
   }
 
-  private static String costName(LogCostChoiceEstimate estimate, int mode) {
+  private static String costName(LogCostChoiceEstimate estimate, int mode, boolean composite) {
     String variable = estimate instanceof GeneralizedCostEstimate
         ? ((GeneralizedCostEstimate) estimate).coefficientLabel()
+        : composite ? "Transformed generalized cost"
         : estimate.getCostLambda() != null ? "Box–Cox cost"
         : estimate.isLogCost() ? "Log-cost" : "Cost";
     return estimate.isConditional()
@@ -350,7 +461,7 @@ final class ModalEstimationReport {
         : variable + " coef., mode " + mode;
   }
 
-  private static String generalizedCostVariable(GeneralizedCostEstimate estimate) {
+  private static String generalizedCostVariable(LogCostChoiceEstimate estimate) {
     String cost = "monetary cost + value of time × duration";
     return estimate.getCostLambda() != null ? "Box–Cox(" + cost + ")"
         : estimate.isLogCost() ? "ln(" + cost + ")" : cost;
@@ -364,7 +475,8 @@ final class ModalEstimationReport {
 
   /** Lists each distinct pair once; fixed reference and fixed cost parameters are omitted. */
   private static void appendCorrelations(
-      StringBuilder html, int[] modes, int reference, LogCostChoiceEstimate estimate) {
+      StringBuilder html, int[] modes, int reference, LogCostChoiceEstimate estimate,
+      boolean composite) {
     boolean proportional = estimate instanceof ProportionalEstimator.Result;
     double[][] covariance = proportional
         ? ((ProportionalEstimator.Result) estimate).getCostFactorCovariance()
@@ -401,7 +513,7 @@ final class ModalEstimationReport {
       double[] coefficients = estimate.getCostCoefficients();
       double[] coefficientErrors = estimate.getCostStandardErrors();
       for (int mode = 0; mode < (estimate.isConditional() ? 1 : modes.length); mode++) {
-        names.add(costName(estimate, modes[mode]));
+        names.add(costName(estimate, modes[mode], composite));
         indexes.add(modes.length + mode);
         errors.add(coefficientErrors[mode]);
         boundaries.add(coefficients[mode] == 0);

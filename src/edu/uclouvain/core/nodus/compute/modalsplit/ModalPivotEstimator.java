@@ -45,6 +45,7 @@ final class ModalPivotEstimator {
     final double[] costs;
     final double[] times;
     final double[] quantities;
+    final double[] fixedRates;
 
     Row(int group, int origin, int destination, double[] costs, double[] quantities) {
       this(group, origin, destination, costs, null, quantities);
@@ -52,12 +53,18 @@ final class ModalPivotEstimator {
 
     Row(int group, int origin, int destination,
         double[] costs, double[] times, double[] quantities) {
+      this(group, origin, destination, costs, times, quantities, null);
+    }
+
+    Row(int group, int origin, int destination,
+        double[] costs, double[] times, double[] quantities, double[] fixedRates) {
       this.group = group;
       this.origin = origin;
       this.destination = destination;
       this.costs = costs;
       this.times = times;
       this.quantities = quantities;
+      this.fixedRates = fixedRates;
     }
   }
 
@@ -277,36 +284,11 @@ final class ModalPivotEstimator {
   }
 
   private static double[][] utilities(List<Row> cell, LogCostChoiceEstimate behavioral) {
-    double[] intercepts = behavioral.getIntercepts();
-    double[] coefficients = behavioral.getCostCoefficients();
-    double[] timeCoefficients = behavioral.getTimeCoefficients();
-    boolean sharedTime = behavioral.isConditionalTime();
-    double[][] utilities = new double[cell.size()][intercepts.length];
+    ModalUtility model = new ModalUtility(behavioral);
+    double[][] utilities = new double[cell.size()][cell.get(0).costs.length];
     for (int index = 0; index < cell.size(); index++) {
       Row row = cell.get(index);
-      double baseCost = 0;
-      double baseTime = 0;
-      boolean first = true;
-      for (int mode = 0; mode < intercepts.length; mode++) {
-        if (!available(row, mode)) {
-          utilities[index][mode] = Double.NEGATIVE_INFINITY;
-          continue;
-        }
-        double cost =
-            behavioral.costFeature(row.costs[mode], row.times == null ? 0 : row.times[mode], mode);
-        double time = behavioral.hasTransitTime()
-            ? LogCostChoiceEstimate.timeFeature(
-                row.times[mode], behavioral.isLogTransitTime(), behavioral.getTimeLambda()) : 0;
-        if (first) {
-          baseCost = behavioral.isConditional() ? cost : 0;
-          baseTime = sharedTime ? time : 0;
-          first = false;
-        }
-        utilities[index][mode] = intercepts[mode] + coefficients[mode] * (cost - baseCost);
-        if (timeCoefficients.length > 0) {
-          utilities[index][mode] += timeCoefficients[sharedTime ? 0 : mode] * (time - baseTime);
-        }
-      }
+      model.evaluate(row.costs, row.times, row.fixedRates, utilities[index]);
     }
     return utilities;
   }
@@ -371,21 +353,6 @@ final class ModalPivotEstimator {
       }
       return result;
     }
-    double maximum = Double.NEGATIVE_INFINITY;
-    for (double utility : utilities) {
-      maximum = Math.max(maximum, utility);
-    }
-    double[] result = new double[utilities.length];
-    double denominator = 0;
-    for (int m = 0; m < utilities.length; m++) {
-      if (Double.isFinite(utilities[m])) {
-        result[m] = Math.exp(utilities[m] - maximum);
-        denominator += result[m];
-      }
-    }
-    for (int m = 0; m < result.length; m++) {
-      result[m] /= denominator;
-    }
-    return result;
+    return MultinomialLogit.softmax(utilities);
   }
 }

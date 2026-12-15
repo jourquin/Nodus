@@ -180,6 +180,82 @@ public class CostParser {
   private static final Pattern SCOPED_VOT =
       Pattern.compile("(?:-?\\d+\\.)?" + NodusC.VARNAME_VOT
           + "\\.((\\d{1,2})(?:,(\\d{1,2}))?)\\.(\\d{1,2})(?:-\\d+)?");
+  private static final Pattern GENERIC_VOT =
+      Pattern.compile(NodusC.VARNAME_VOT + "(?:\\.(\\d+))?(?:-\\d+)?");
+
+  /**
+   * Copies the value-of-time declarations available to base-cost routing.
+   *
+   * @param costs source cost functions
+   * @return generic and scoped VOT declarations, excluding numbered scenario overrides
+   */
+  public static Properties baseValueOfTimeProperties(Properties costs) {
+    return baseValueOfTimeProperties(costs, -1);
+  }
+
+  /**
+   * Copies the base VOT declarations that can apply to one commodity group.
+   *
+   * @param costs source cost functions
+   * @param group commodity group, or -1 for all groups
+   * @return the applicable VOT declarations, including generic fallbacks
+   */
+  public static Properties baseValueOfTimeProperties(Properties costs, int group) {
+    Properties rates = new Properties();
+    String groupId = Integer.toString(group);
+    for (String key : costs.stringPropertyNames()) {
+      String base = key.startsWith("-1.") ? key.substring(3) : key;
+      if (!base.startsWith(NodusC.VARNAME_VOT)) {
+        continue;
+      }
+      Matcher generic = GENERIC_VOT.matcher(base);
+      Matcher scoped = SCOPED_VOT.matcher(base);
+      if ((generic.matches()
+              && (group < 0 || generic.group(1) == null || groupId.equals(generic.group(1))))
+          || (base.startsWith(VOT_PREFIX) && scoped.matches()
+              && (group < 0 || groupId.equals(scoped.group(4))))) {
+        rates.setProperty(key, costs.getProperty(key));
+      }
+    }
+    return rates;
+  }
+
+  /**
+   * Resolves a fixed VOT in monetary units per tonne-hour using base-cost precedence.
+   *
+   * @param rates VOT declarations
+   * @param mode loading mode
+   * @param means loading means
+   * @param group commodity group
+   * @param odClass OD class, or -1 without a class
+   * @return the finite, nonnegative VOT for the route
+   */
+  public static double baseValueOfTime(Properties rates, int mode, int means, int group,
+      int odClass) {
+    String key = scopedVotKey(rates, -1, odClass, VOT_PREFIX + mode + "," + means + "." + group);
+    if (key == null) {
+      key = scopedVotKey(rates, -1, odClass, VOT_PREFIX + mode + "." + group);
+    }
+    String text = key != null ? rates.getProperty(key)
+        : getMostSpecificValue(rates, NodusC.VARNAME_VOT, -1, group, odClass);
+    if (text != null) {
+      try {
+        double value = Double.parseDouble(text);
+        if (Double.isFinite(value) && value >= 0) {
+          return value;
+        }
+      } catch (NumberFormatException invalid) {
+        // Report the selected route's scope below.
+      }
+    }
+    String scope = "mode " + mode + ", means " + means + ", commodity group " + group
+        + ", OD class " + odClass;
+    if (text == null) {
+      throw new IllegalArgumentException("Missing exogenous VOT for " + scope);
+    }
+    throw new IllegalArgumentException(
+        "Exogenous VOT for " + scope + " must be finite and nonnegative. Found: " + text);
+  }
 
   /**
    * Return value used when the cost function formula cannot be parsed due to an error. In such a
@@ -954,15 +1030,9 @@ public class CostParser {
         continue;
       }
       String core = VOT_PREFIX + match.group(1) + "." + groupNum;
-      String classKey = core + "-" + classNum;
-      String[] keys = classNum < 0
-          ? new String[] {scenario + "." + core, core}
-          : new String[] {scenario + "." + classKey, scenario + "." + core, classKey, core};
-      for (String key : keys) {
+      String key = scopedVotKey(costFunctions, scenario, classNum, core);
+      if (key != null) {
         String text = costFunctions.getProperty(key);
-        if (text == null) {
-          continue;
-        }
         double value;
         try {
           value = Double.parseDouble(text);
@@ -984,10 +1054,25 @@ public class CostParser {
           scopedValueOfTime[mode] = new Double[NodusC.MAXMM + 1];
         }
         scopedValueOfTime[mode][means] = value;
-        break;
       }
     }
     return true;
+  }
+
+  private static String scopedVotKey(Properties rates, int scenario, int odClass, String core) {
+    String classKey = core + "-" + odClass;
+    String scenarioKey = scenario + "." + core;
+    String scenarioClassKey = scenario + "." + classKey;
+    if (odClass >= 0 && rates.getProperty(scenarioClassKey) != null) {
+      return scenarioClassKey;
+    }
+    if (rates.getProperty(scenarioKey) != null) {
+      return scenarioKey;
+    }
+    if (odClass >= 0 && rates.getProperty(classKey) != null) {
+      return classKey;
+    }
+    return rates.getProperty(core) == null ? null : core;
   }
 
   private void updateValueOfTime(VirtualNode vehicle) {
@@ -1019,6 +1104,11 @@ public class CostParser {
    * @return The "most specific" vaule for a variable.
    */
   private String getMostSpecificValue(String varName) {
+    return getMostSpecificValue(costFunctions, varName, scenario, groupNum, classNum);
+  }
+
+  private static String getMostSpecificValue(Properties costFunctions, String varName,
+      int scenario, int groupNum, int classNum) {
     String propName;
     String propValue = null;
 
