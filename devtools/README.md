@@ -48,7 +48,23 @@ It is based on Google Java Style, with project-specific settings including:
   OpenMap packages. They are accepted by the pattern, not reported at info level.
 - Warning severity by default; see the XML for all naming and Javadoc settings.
 
-Formatting and Checkstyle are separate checks. `ant Test` does not run Checkstyle.
+### Run Checkstyle manually
+
+Download `checkstyle-14.2.0-all.jar` from the [Checkstyle 14.2.0 release](https://github.com/checkstyle/checkstyle/releases/tag/checkstyle-14.2.0)
+and save it in `devtools/`. Run Ant with JDK 21 or later on macOS, Linux, or Windows.
+
+```sh
+ant Checkstyle
+```
+
+To use a JAR stored elsewhere, pass `"-Dcheckstyle.jar=path/to/checkstyle-14.2.0-all.jar"`
+before the target name. In Eclipse, right-click `build-user.xml` and choose
+**Run As > Ant Build...**. Select `Checkstyle` on the **Targets** tab. On the
+**JRE** tab, choose **Run in the same JRE as the workspace** to use Eclipse's
+bundled Java runtime. Checkstyle requires Java 21 or later.
+
+The target prints diagnostics to the Ant console and scans `src` and `test`, excluding
+`src/org/knowm`. Warnings are informational. Checkstyle runs only when requested.
 
 ## SQL lexer generation
 

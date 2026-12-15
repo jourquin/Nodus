@@ -16,6 +16,27 @@
 	<target name="Test" description="Runs the JUnit 5 unit and integration tests without opening the GUI.">
 		<ant antfile="${basedir}/build-tests.xml" target="Test" inheritAll="false" />
 	</target>
+
+	<target name="Checkstyle" description="Runs Checkstyle on the source and test trees.">
+		<property name="checkstyle.jar" location="${basedir}/devtools/checkstyle-14.2.0-all.jar" />
+		<fail message="Checkstyle 14.2.0 requires Java 21 or later. Set JAVA_HOME or select a newer JRE for the Eclipse Ant launch.">
+			<condition>
+				<not><javaversion atleast="21" /></not>
+			</condition>
+		</fail>
+		<fail message="Checkstyle JAR not found at ${checkstyle.jar}. See devtools/README.md or set -Dcheckstyle.jar to the standalone all-in-one JAR.">
+			<condition>
+				<not><available file="${checkstyle.jar}" type="file" /></not>
+			</condition>
+		</fail>
+		<taskdef resource="com/puppycrawl/tools/checkstyle/ant/checkstyle-ant-task.properties"
+			classpath="${checkstyle.jar}" />
+		<checkstyle config="${basedir}/devtools/nodus_checks.xml">
+			<fileset dir="${basedir}/src" includes="**/*.java,**/*.properties,**/*.xml" excludes="org/knowm/**" />
+			<fileset dir="${basedir}/test" includes="**/*.java,**/*.properties,**/*.xml" />
+			<formatter type="plain" />
+		</checkstyle>
+	</target>
 	
 	<!-- Launches the JFlex lexer -->
 	<target name="JFlex" description="Runs the JFlex lexer.">
