@@ -134,11 +134,13 @@ class CostParserTest {
     fixture.costs.setProperty("VOT.1,1.1", "5");
     fixture.costs.setProperty("VOT.1.2", "7");
     fixture.costs.setProperty("1.VOT.1,1.1-0", "6");
-    VirtualNode modeOneMeansTwo = new VirtualNode(5, 1, 11, (byte) 1, (byte) 2, (short) 0, 0, 0);
-    VirtualNode modeTwo = new VirtualNode(6, 1, 11, (byte) 2, (byte) 1, (short) 0, 0, 0);
-    VirtualLink anotherMeans = new VirtualLink(4, 0, 0, modeOneMeansTwo, fixture.second, fixture.real);
-    VirtualLink anotherMode = new VirtualLink(5, 0, 0, modeTwo, fixture.second, fixture.real);
-    VirtualLink unloading =
+    final VirtualNode modeOneMeansTwo =
+        new VirtualNode(5, 1, 11, (byte) 1, (byte) 2, (short) 0, 0, 0);
+    final VirtualNode modeTwo = new VirtualNode(6, 1, 11, (byte) 2, (byte) 1, (short) 0, 0, 0);
+    final VirtualLink anotherMeans =
+        new VirtualLink(4, 0, 0, modeOneMeansTwo, fixture.second, fixture.real);
+    final VirtualLink anotherMode = new VirtualLink(5, 0, 0, modeTwo, fixture.second, fixture.real);
+    final VirtualLink unloading =
         new VirtualLink(6, 0, 0, modeOneMeansTwo, fixture.second, VirtualLink.TYPE_UNLOAD);
     CostParser parser = fixture.parser();
     assertEquals(2 + .24 * 6, parser.compute(fixture.forward, false), 1e-12);

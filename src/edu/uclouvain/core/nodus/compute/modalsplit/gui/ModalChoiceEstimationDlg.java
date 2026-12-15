@@ -167,6 +167,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
   private ModalTransform proportionalCostChoice;
   /** Whether the selected source cost file defines transit-time functions. */
   private boolean sourceHasTime;
+  /** Whether the selected source cost file defines any base value-of-time rates. */
   private boolean sourceHasVot;
   /** Opens the saved HTML report after successful estimation. */
   private final JCheckBox displayReport = new JCheckBox();
