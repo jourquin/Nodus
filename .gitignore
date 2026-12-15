@@ -1,6 +1,5 @@
 /classes/
 /test-build/
-/devtools/checkstyle-*-all.jar
 /api/
 /BinaryDistribution/
 .DS_Store

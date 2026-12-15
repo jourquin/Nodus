@@ -50,8 +50,9 @@ It is based on Google Java Style, with project-specific settings including:
 
 ### Run Checkstyle manually
 
-Download `checkstyle-14.2.0-all.jar` from the [Checkstyle 14.2.0 release](https://github.com/checkstyle/checkstyle/releases/tag/checkstyle-14.2.0)
-and save it in `devtools/`. Run Ant with JDK 21 or later on macOS, Linux, or Windows.
+The target uses `devtools/checkstyle-14.2.0-all.jar`. If you need to replace it,
+get a copy from the [Checkstyle 14.2.0 release](https://github.com/checkstyle/checkstyle/releases/tag/checkstyle-14.2.0).
+Run Ant with Java 21 or later on macOS, Linux, or Windows.
 
 ```sh
 ant Checkstyle
