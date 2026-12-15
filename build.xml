@@ -59,6 +59,7 @@
         <pathelement location="lib/groovy/flatlaf-extras-3.8.jar"/>
         <pathelement location="lib/groovy/groovy-callsite-6.0.1.jar"/>
         <pathelement location="lib/groovy/groovy-grape-ivy-6.0.1.jar"/>
+        <pathelement location="lib/groovy/ivy-2.6.0.jar"/>
         <pathelement location="lib/groovy/jackson-datatype-jsr310-2.23.0.jar"/>
         <pathelement location="lib/groovy/jline-console-ui-4.7.0.jar"/>
         <pathelement location="lib/groovy/jline-shell-4.7.0.jar"/>
@@ -175,6 +176,7 @@
         <pathelement location="lib/groovy/flatlaf-extras-3.8.jar"/>
         <pathelement location="lib/groovy/groovy-callsite-6.0.1.jar"/>
         <pathelement location="lib/groovy/groovy-grape-ivy-6.0.1.jar"/>
+        <pathelement location="lib/groovy/ivy-2.6.0.jar"/>
         <pathelement location="lib/groovy/jackson-datatype-jsr310-2.23.0.jar"/>
         <pathelement location="lib/groovy/jline-console-ui-4.7.0.jar"/>
         <pathelement location="lib/groovy/jline-shell-4.7.0.jar"/>
@@ -289,6 +291,7 @@
         <pathelement location="lib/groovy/flatlaf-extras-3.8.jar"/>
         <pathelement location="lib/groovy/groovy-callsite-6.0.1.jar"/>
         <pathelement location="lib/groovy/groovy-grape-ivy-6.0.1.jar"/>
+        <pathelement location="lib/groovy/ivy-2.6.0.jar"/>
         <pathelement location="lib/groovy/jackson-datatype-jsr310-2.23.0.jar"/>
         <pathelement location="lib/groovy/jline-console-ui-4.7.0.jar"/>
         <pathelement location="lib/groovy/jline-shell-4.7.0.jar"/>

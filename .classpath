@@ -64,6 +64,7 @@
 	<classpathentry kind="lib" path="lib/groovy/flatlaf-extras-3.8.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/groovy-callsite-6.0.1.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/groovy-grape-ivy-6.0.1.jar"/>
+	<classpathentry kind="lib" path="lib/groovy/ivy-2.6.0.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/jackson-datatype-jsr310-2.23.0.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/jline-console-ui-4.7.0.jar"/>
 	<classpathentry kind="lib" path="lib/groovy/jline-shell-4.7.0.jar"/>
