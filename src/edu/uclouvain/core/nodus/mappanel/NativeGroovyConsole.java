@@ -25,6 +25,7 @@ import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.swing.ScriptEditorWindowSupport;
 import edu.uclouvain.core.nodus.utils.NodusGroovyShell;
 import groovy.console.ui.HistoryRecord;
+import groovy.console.ui.ThemeManager;
 import groovy.lang.Binding;
 import groovy.lang.GroovyShell;
 import groovy.lang.Tuple;
@@ -42,6 +43,7 @@ import java.util.EventObject;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.prefs.Preferences;
 import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JTextPane;
@@ -168,6 +170,14 @@ public final class NativeGroovyConsole {
     @Override
     @SuppressWarnings("rawtypes")
     public void run(Map delegates) {
+      // Set the initial theme before Groovy builds the editor and its theme menu.
+      Preferences preferences = Preferences.userNodeForPackage(groovy.console.ui.Console.class);
+      if (preferences.get("theme", null) == null) {
+        String lightTheme = ThemeManager.ThemeMode.LIGHT.name();
+        preferences.put("theme", lightTheme);
+        setCurrentTheme(lightTheme);
+      }
+
       super.run(delegates);
       if (getFrame() != null) {
         Window window = SwingUtilities.getWindowAncestor(getFrame().getRootPane());

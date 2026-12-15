@@ -482,6 +482,11 @@ public class NodusC {
   public static final String VARNAME_AVERAGELOAD = "AVGLOAD";
 
   /**
+   * Cost formula variable for cargo value of time, in currency per tonne-hour.
+   */
+  public static final String VARNAME_VOT = "VOT";
+
+  /**
    * Name of the variable that must be used in cost functions to differentiate Up and DownStream
    * flows.
    */

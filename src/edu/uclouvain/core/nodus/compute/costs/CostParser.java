@@ -32,20 +32,26 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.real.RealLink;
 import edu.uclouvain.core.nodus.compute.virtual.VirtualLink;
+import edu.uclouvain.core.nodus.compute.virtual.VirtualNode;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.text.MessageFormat;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Properties;
+import java.util.Set;
 import java.util.Vector;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import parsii.eval.Expression;
 import parsii.eval.Function;
 import parsii.eval.Parser;
 import parsii.eval.Scope;
+import parsii.eval.Variable;
 import parsii.tokenizer.ParseException;
 
 /**
@@ -87,6 +93,11 @@ import parsii.tokenizer.ParseException;
  * 2.speed = 11 <br>
  * # Scenario and group overridden variables <br>
  * 2.speed.1 = 12 <br>
+ * <br>
+ * # Cargo value of time in currency per tonne-hour for commodity group 1 <br>
+ * VOT.2.1 = 0.04 <br>
+ * VOT.2,3.1 = 0.02 <br>
+ * # The mode/means value takes precedence over the mode value. Formulas use VOT. <br>
  * <br>
  * #- Functions ----------------------------------------- <br>
  * <br>
@@ -165,6 +176,10 @@ import parsii.tokenizer.ParseException;
 public class CostParser {
 
   private static I18n i18n = Environment.getI18n();
+  private static final String VOT_PREFIX = NodusC.VARNAME_VOT + ".";
+  private static final Pattern SCOPED_VOT =
+      Pattern.compile("(?:-?\\d+\\.)?" + NodusC.VARNAME_VOT
+          + "\\.((\\d{1,2})(?:,(\\d{1,2}))?)\\.(\\d{1,2})(?:-\\d+)?");
 
   /**
    * Return value used when the cost function formula cannot be parsed due to an error. In such a
@@ -271,6 +286,10 @@ public class CostParser {
   private final CostExpressionCache expressionCache = new CostExpressionCache();
 
   private byte groupNum;
+
+  /** Rows index the mode and slots index means. The extra slot is the mode-wide value. */
+  private Double[][] scopedValueOfTime;
+  private Double genericValueOfTime;
 
   private boolean hasMoveVariables = false;
 
@@ -433,7 +452,7 @@ public class CostParser {
       setVariable(element.getLayerVariableName(), 0.0);
     }
 
-    if (initialiseVariables()) {
+    if (initialiseVariables() && initialiseValueOfTime()) {
       initialized = true;
     }
 
@@ -878,6 +897,10 @@ public class CostParser {
     }
 
     // Parse each formula on first use, then refresh its bindings and evaluate it.
+    if (scopedValueOfTime != null) {
+      updateValueOfTime(
+          type == VirtualLink.TYPE_LOAD ? vl.getEndVirtualNode() : vl.getBeginVirtualNode());
+    }
     double value;
     try {
       value = expressionCache.evaluate(costFunctionFormula, scope);
@@ -916,6 +939,78 @@ public class CostParser {
    */
   public String getErrorMessage() {
     return errorMessage;
+  }
+
+  /** Loads only the scoped rates selected for this parser's commodity, scenario and OD class. */
+  private boolean initialiseValueOfTime() {
+    Set<String> seen = new HashSet<>();
+    for (String propertyName : costFunctions.stringPropertyNames()) {
+      if (!propertyName.contains(VOT_PREFIX)) {
+        continue;
+      }
+      Matcher match = SCOPED_VOT.matcher(propertyName);
+      if (!match.matches() || Integer.parseInt(match.group(4)) != groupNum
+          || !seen.add(match.group(1))) {
+        continue;
+      }
+      String core = VOT_PREFIX + match.group(1) + "." + groupNum;
+      String classKey = core + "-" + classNum;
+      String[] keys = classNum < 0
+          ? new String[] {scenario + "." + core, core}
+          : new String[] {scenario + "." + classKey, scenario + "." + core, classKey, core};
+      for (String key : keys) {
+        String text = costFunctions.getProperty(key);
+        if (text == null) {
+          continue;
+        }
+        double value;
+        try {
+          value = Double.parseDouble(text);
+        } catch (NumberFormatException e) {
+          value = Double.NaN;
+        }
+        if (!Double.isFinite(value) || value < 0) {
+          errorMessage = key + " = " + text + ". VOT must be a finite, nonnegative number.";
+          return false;
+        }
+        if (scopedValueOfTime == null) {
+          scopedValueOfTime = new Double[NodusC.MAXMM][];
+          Variable generic = scope.find(NodusC.VARNAME_VOT);
+          genericValueOfTime = generic == null ? null : generic.getValue();
+        }
+        int mode = Integer.parseInt(match.group(2));
+        int means = match.group(3) == null ? NodusC.MAXMM : Integer.parseInt(match.group(3));
+        if (scopedValueOfTime[mode] == null) {
+          scopedValueOfTime[mode] = new Double[NodusC.MAXMM + 1];
+        }
+        scopedValueOfTime[mode][means] = value;
+        break;
+      }
+    }
+    return true;
+  }
+
+  private void updateValueOfTime(VirtualNode vehicle) {
+    Double value = null;
+    int mode = vehicle.getMode();
+    int means = vehicle.getMeans();
+    if (mode >= 0 && mode < NodusC.MAXMM && scopedValueOfTime[mode] != null) {
+      Double[] rates = scopedValueOfTime[mode];
+      if (means >= 0 && means < NodusC.MAXMM) {
+        value = rates[means];
+      }
+      if (value == null) {
+        value = rates[NodusC.MAXMM];
+      }
+    }
+    if (value == null) {
+      value = genericValueOfTime;
+    }
+    if (value == null) {
+      scope.remove(NodusC.VARNAME_VOT);
+    } else {
+      setVariable(NodusC.VARNAME_VOT, value);
+    }
   }
 
   /**

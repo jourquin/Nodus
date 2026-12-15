@@ -22,6 +22,7 @@
 package edu.uclouvain.core.nodus.compute.costs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
@@ -117,6 +118,53 @@ class CostParserTest {
     assertEquals(CostParser.UNDEFINED_FUNCTION, parser.compute(fixture.forward, true));
     fixture.costs.setProperty("mv.1,1", "null");
     assertEquals(CostParser.UNDEFINED_FUNCTION, parser.compute(fixture.forward, false));
+  }
+
+  @Test
+  void scopedValueOfTimeFollowsCommodityModeAndMeansAcrossCachedFormulas() {
+    Fixture fixture = new Fixture();
+    String formula = "2 + HOURS(LENGTH, SPEED) * VOT";
+    fixture.costs.setProperty("mv.1,1", formula);
+    fixture.costs.setProperty("mv.1,2", formula);
+    fixture.costs.setProperty("mv.2,1", formula);
+    fixture.costs.setProperty("ld.1,1", "3 + 0.5 * VOT");
+    fixture.costs.setProperty("ul.1,2", "4 + 0.5 * VOT");
+    fixture.costs.setProperty("VOT.1", "4"); // Existing commodity-only fallback.
+    fixture.costs.setProperty("VOT.1.1", "10");
+    fixture.costs.setProperty("VOT.1,1.1", "5");
+    fixture.costs.setProperty("VOT.1.2", "7");
+    fixture.costs.setProperty("1.VOT.1,1.1-0", "6");
+    VirtualNode modeOneMeansTwo = new VirtualNode(5, 1, 11, (byte) 1, (byte) 2, (short) 0, 0, 0);
+    VirtualNode modeTwo = new VirtualNode(6, 1, 11, (byte) 2, (byte) 1, (short) 0, 0, 0);
+    VirtualLink anotherMeans = new VirtualLink(4, 0, 0, modeOneMeansTwo, fixture.second, fixture.real);
+    VirtualLink anotherMode = new VirtualLink(5, 0, 0, modeTwo, fixture.second, fixture.real);
+    VirtualLink unloading =
+        new VirtualLink(6, 0, 0, modeOneMeansTwo, fixture.second, VirtualLink.TYPE_UNLOAD);
+    CostParser parser = fixture.parser();
+    assertEquals(2 + .24 * 6, parser.compute(fixture.forward, false), 1e-12);
+    assertEquals(2 + .24 * 10, parser.compute(anotherMeans, false), 1e-12);
+    assertEquals(2 + .24 * 4, parser.compute(anotherMode, false), 1e-12);
+    assertEquals(6, parser.compute(fixture.handling(0, 0), false), 1e-12);
+    assertEquals(9, parser.compute(unloading, false), 1e-12);
+    assertEquals(2 + .24 * 6, parser.compute(fixture.forward, false), 1e-12);
+
+    CostParser groupTwo = new CostParser(fixture.costs, fixture, 1, (byte) 2, (byte) 0, -1);
+    assertTrue(groupTwo.isInitialized());
+    assertEquals(2 + .24 * 7, groupTwo.compute(fixture.forward, false), 1e-12);
+    assertEquals(CostParser.PARSER_ERROR, groupTwo.compute(anotherMode, false));
+    assertEquals(2 + .24 * 7, groupTwo.compute(fixture.forward, false), 1e-12);
+  }
+
+  @Test
+  void invalidScopedValueOfTimeIsRejectedOnlyWhenSelected() {
+    Fixture fixture = new Fixture();
+    fixture.costs.setProperty("VOT.1,1.1", "-1");
+    fixture.costs.setProperty("1.VOT.1,1.1", "0");
+    fixture.costs.setProperty("mv.1,1", "VOT");
+    assertEquals(0, fixture.parser().compute(fixture.forward, false));
+    CostParser invalid = new CostParser(fixture.costs, fixture, 2, (byte) 1, (byte) 0, -1);
+    assertFalse(invalid.isInitialized());
+    assertTrue(invalid.getErrorMessage().contains("VOT.1,1.1"));
   }
 
   @TestFactory
