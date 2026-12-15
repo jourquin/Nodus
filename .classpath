@@ -21,7 +21,6 @@
 			<attribute name="module" value="true"/>
 		</attributes>
 	</classpathentry>
-	<classpathentry kind="lib" path="lib/guava-19.0.jar"/>
 	<classpathentry kind="lib" path="lib/j4r-1.1.1.jar"/>
 	<classpathentry kind="lib" path="lib/JCheckList.jar"/>
 	<classpathentry kind="lib" path="lib/jfreechart-1.5.6.jar"/>
@@ -131,8 +130,12 @@
 	<classpathentry kind="lib" path="lib/parquet-hadoop-bundle-1.18.2.jar"/>
 	<classpathentry kind="lib" path="devtools/parquet/hadoop-client-api-3.4.3.jar"/>
 	<classpathentry kind="lib" path="devtools/parquet/hadoop-client-runtime-3.4.3.jar">
-		<attributes><attribute name="test" value="true"/></attributes>
+		<attributes>
+			<attribute name="test" value="true"/>
+		</attributes>
 	</classpathentry>
 	<classpathentry kind="lib" path="lib/jts-core-1.20.0.jar"/>
+	<classpathentry kind="lib" path="lib/failureaccess-1.0.3.jar"/>
+	<classpathentry kind="lib" path="lib/guava-33.8.0-jre.jar"/>
 	<classpathentry kind="output" path="classes"/>
 </classpath>
