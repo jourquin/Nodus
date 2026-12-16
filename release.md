@@ -27,7 +27,7 @@ Proportional models can be estimated separately by commodity group or jointly.
 
 Nodus 8.x preserves compatibility with projects developed for Nodus 7.x, but custom modal-choice plugins require adaptation to the revised API.
 
-Nodus 9.x introduces a further package change for modal-choice plugins. Source code requires updated imports; eligible Nodus 8.x plugin JARs can be converted by Nodus without recompilation. See the [modal-choice migration guide](doc/modal-choice-migration.md).
+Nodus 9.x introduces a further package change for modal-choice plugins. Source code requires updated imports; eligible Nodus 8.x plugin JARs can be converted by Nodus without recompilation. See the [modal-choice migration guide](doc/modal-choice/modal-choice-migration.md).
 
 Nodus 9.2 requires Java 17 or later and bundles Groovy 6. Older projects using H2 version 1 require a database migration when moving to H2 version 2. Groovy scripts written for earlier runtimes may also require adjustments.
 

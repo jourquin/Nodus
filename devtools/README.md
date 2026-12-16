@@ -97,19 +97,35 @@ Ant task must come from the installed Ant distribution (`ant-junitlauncher.jar`)
 The application ships these HTML help pages. Update these files directly:
 
 - [services-workflow.html](../doc/services/services-workflow.html)
-- [modal-choice-migration.html](../doc/modal-choice-migration.html)
-- [model-performance.html](../doc/model-performance.html)
+- [modal-choice-estimation.html](../doc/modal-choice/modal-choice-estimation.html)
+- [modal-choice-migration.html](../doc/modal-choice/modal-choice-migration.html)
+- [model-performance.html](../doc/model-performance/model-performance.html)
 
 The matching Markdown versions are also kept in the repository. Ant does not
-convert them; keep both versions consistent when changing these help pages using 
+convert them; keep both versions consistent when changing these help pages using
 [pandoc](https://pandoc.org).
 
-Example:
+Generate the modal-choice help pages from the repository root.
+
+```sh
+render_modal_help() {
+  sed -E 's/(modal-choice-(estimation|migration)|model-performance)\.md\)/\1.html)/g' \
+    "doc/modal-choice/$1.md" |
+    pandoc -f markdown-smart -s --math-method=mathml --toc --toc-depth=2 \
+      --metadata "pagetitle=$2" -c ../style.css -o "doc/modal-choice/$1.html"
+}
+
+render_modal_help modal-choice-estimation "Modal-choice estimation in Nodus"
+render_modal_help modal-choice-migration "Modal-choice plugin migration in Nodus"
 ```
-pandoc doc/model-performance.md \
-  -f markdown-smart -s --mathml --toc --toc-depth=2 \
+
+For the performance indicators page, run the following command.
+
+```sh
+pandoc doc/model-performance/model-performance.md \
+  -f markdown-smart -s --math-method=mathml --toc --toc-depth=2 \
   --metadata 'pagetitle=Model performance indicators in Nodus' \
-  -c style.css -o doc/model-performance.html
+  -c ../style.css -o doc/model-performance/model-performance.html
 ```
 
 See the [license inventory](../licenses/LICENSES.md) for bundled components' licenses.

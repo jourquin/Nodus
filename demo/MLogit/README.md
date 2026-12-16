@@ -24,7 +24,7 @@ built-in estimator. Estimation and demand assignment are separate operations.
    origin, and destination for later use in Assignment. Leave it blank to create no assignment
    demand table. The merge does not retain an OD `class` column. The name must differ from the
    source OD tables and the parameter table.
-5. Choose the [model specification](../../doc/modal-choice-migration.md#choose-a-model-specification).
+5. Choose the [model specification](../../doc/modal-choice/modal-choice-estimation.md#choose-a-model-specification).
    Logit and Probit support cost alone, separate cost and time terms, or generalized cost.
    The time-based options require time functions in the source file. Choose fast or exact
    multi-flow routing, maximum detour ratio, and worker threads. Zero detour disables its limit.
