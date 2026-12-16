@@ -472,44 +472,32 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
     }
   }
 
-  /** Developer/test hook: calls the class configured with the F8 property. */
-  private void callF8() {
-    callFunctionKey("F8");
-  }
-
-  /** Developer/test hook: calls the class configured with the F9 property. */
-  private void callF9() {
-    callFunctionKey("F9");
-  }
-
   /**
-   * Calls a developer/test extension associated with a programmable function key.
+   * Calls the developer/test extension configured for F9.
    *
-   * <p>The class name is read from the open project properties first, using the key {@code F8} or
-   * {@code F9}. If no project-specific value is found, the global Nodus properties are checked. The
-   * target class must be available on the application classpath and must expose a public
-   * constructor accepting one {@link NodusMapPanel} argument.
+   * <p>The class name is read from the open project properties first, using the key {@code F9}. If no
+   * project-specific value is found, the global Nodus properties are checked. The target class must
+   * be available on the application classpath and must expose a public constructor accepting one
+   * {@link NodusMapPanel} argument.
    *
-   * <p><strong>Lifecycle contract:</strong> F8/F9 classes should be short-lived. They must not keep
+   * <p><strong>Lifecycle contract:</strong> F9 classes should be short-lived. They must not keep
    * long-lived strong references to {@code NodusMapPanel}, {@code NodusProject}, layers, Swing
    * components, JDBC objects, timers, threads, or listeners. If such a class creates windows,
    * starts threads, installs listeners, opens resources, or keeps caches, it is responsible for
    * cleaning them up.
    *
-   * <p>There is no automatic project-close callback for these hooks. Long-lived tools should be
+   * <p>There is no automatic project-close callback for the hook. Long-lived tools should be
    * implemented as normal Nodus plugins instead.
-   *
-   * @param functionKey the programmable key name, normally {@code "F8"} or {@code "F9"}
    */
-  private void callFunctionKey(String functionKey) {
+  private void callF9() {
     String className = null;
 
     if (nodusProject != null && nodusProject.isOpen()) {
-      className = nodusProject.getProperty(functionKey);
+      className = nodusProject.getProperty("F9");
     }
 
     if (className == null) {
-      className = nodusProperties.getProperty(functionKey, null);
+      className = nodusProperties.getProperty("F9");
     }
 
     if (className == null || className.isBlank()) {
@@ -660,12 +648,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
               cancelLongTask();
             }
 
-            // F8 key for test functions (not documented)
-            if (evt.getKeyCode() == KeyEvent.VK_F8) {
-              callF8();
-            }
-
-            // F9 key to test functions (not documented)
+            // F9 key for the developer/test hook
             if (evt.getKeyCode() == KeyEvent.VK_F9) {
               callF9();
             }
@@ -768,6 +751,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
           }
         });
 
+    menus.menuItemProjectModalChoice.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F3, 0));
     menus.menuItemProjectModalChoice.addActionListener(
         event -> {
           if (nodusProject.isOpen() && menus.menuItemProjectAssignment.isEnabled()) {
@@ -831,8 +815,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
           }
         });
 
-    menus.menuItemProjectServices.setAccelerator(
-        KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_F3, 0));
+    menus.menuItemProjectServices.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F8, 0));
 
     menus.menuItemProjectServices.addActionListener(
         new java.awt.event.ActionListener() {

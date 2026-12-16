@@ -10,8 +10,8 @@ See the [demo workflow](../../demo/MLogit/README.md) for a runnable example and 
 
 ## Estimate modal choice
 
-Open **Project > Modal choice estimation**. The **Data and routing** tab sets the inputs and
-outputs. The **Model specification** tab sets the statistical model and optional outputs.
+Open **Project > Modal choice estimation** or press **F3**. The **Data and routing** tab sets the
+inputs and outputs. The **Model specification** tab sets the statistical model and optional outputs.
 **Estimate** is available from either tab. The main window shows progress and supports
 cancellation after the dialog closes.
 

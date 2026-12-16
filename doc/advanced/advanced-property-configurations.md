@@ -23,12 +23,11 @@ road_links.variableName=RoadNetwork
 ```
 
 
-## Undocumented hooks
+## Developer hook
 
 | Key | Lookup | Value / default | Behavior |
 | --- | --- | --- | --- |
-| `F8` | Project file first, then `.nodus9.properties` | Fully qualified Java class name; absent or blank disables the hook | Pressing F8 invokes a public constructor accepting `NodusMapPanel`. |
-| `F9` | Project file first, then `.nodus9.properties` | Fully qualified Java class name; absent or blank disables the hook | Same mechanism for F9. |
+| `F9` | Project file first, then `.nodus9.properties` | Fully qualified Java class name. An absent or blank value disables the hook. | Pressing F9 invokes a public constructor accepting `NodusMapPanel`. |
 
 
 ## Legacy inputs still read but no longer written

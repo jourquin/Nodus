@@ -42,7 +42,7 @@ This ordered, service-aware representation is called **Virtual Network Version 4
 
 ## Services Editor
 
-Open the services editor from the Project|Edit services menu (or use F3).
+Open the services editor with **Project > Edit services** or press **F8**.
 
 <img src="../images/services/services-editor.png" alt="Services editor" style="display:block; width:100%; max-width:900px; height:auto; margin:0.8em auto;">
 
