@@ -353,9 +353,9 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
           menus.menuHelp);
 
   /**
-   * Creates an uninitialized panel for adapters that provide their own project and UI callbacks.
-   * No application UI, plugins or update checks are started. Subclasses must supply the callbacks
-   * they use.
+   * Creates an uninitialized panel for adapters that provide their own project and UI callbacks. No
+   * application UI, plugins or update checks are started. Subclasses must supply the callbacks they
+   * use.
    */
   protected NodusMapPanel() {
     nodusProperties = new Properties();
@@ -475,10 +475,10 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
   /**
    * Calls the developer/test extension configured for F9.
    *
-   * <p>The class name is read from the open project properties first, using the key {@code F9}. If no
-   * project-specific value is found, the global Nodus properties are checked. The target class must
-   * be available on the application classpath and must expose a public constructor accepting one
-   * {@link NodusMapPanel} argument.
+   * <p>The class name is read from the open project properties first, using the key {@code F9}. If
+   * no project-specific value is found, the global Nodus properties are checked. The target class
+   * must be available on the application classpath and must expose a public constructor accepting
+   * one {@link NodusMapPanel} argument.
    *
    * <p><strong>Lifecycle contract:</strong> F9 classes should be short-lived. They must not keep
    * long-lived strong references to {@code NodusMapPanel}, {@code NodusProject}, layers, Swing
