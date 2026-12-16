@@ -35,24 +35,32 @@ import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
 import edu.uclouvain.core.nodus.compute.results.DetailedPathSelection;
 import edu.uclouvain.core.nodus.compute.results.LinkResults;
 import edu.uclouvain.core.nodus.compute.results.NodeResults;
+import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration;
+import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Position;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.database.gui.StatDlg;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
+import edu.uclouvain.core.nodus.swing.JPositionChooser;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.sql.SQLException;
+import java.text.MessageFormat;
 import java.util.Iterator;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
+import javax.swing.JTextField;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 
@@ -170,6 +178,12 @@ public class ResultsDlg extends EscapeDialog {
   /** . */
   private final JCheckBox relativeToViewCheckBox = new JCheckBox();
 
+  private String mapTitle = "";
+  private String mapUnit = "";
+  private Position mapPosition = Position.UPPER_LEFT;
+  private final JCheckBox showLegend = new JCheckBox();
+  private final JButton legendButton = new JButton();
+
   /**
    * Initializes the dialog box.
    *
@@ -198,6 +212,7 @@ public class ResultsDlg extends EscapeDialog {
     sqlTextPane.setText("");
 
     int index = actionsComboBox.getSelectedIndex();
+    currentAction = -1;
     getExportCheckBox().setEnabled(true);
     if (index > 0) {
       index--;
@@ -250,6 +265,24 @@ public class ResultsDlg extends EscapeDialog {
         }
       }
     }
+    updateMapDecorationFields();
+  }
+
+  private void updateMapDecorationFields() {
+    boolean selected = currentAction >= 0;
+    showLegend.setEnabled(selected);
+    legendButton.setEnabled(selected);
+    mapTitle =
+        selected
+            ? MessageFormat.format(
+                i18n.get(ResultsDlg.class, "Default_map_title", "{0} — Scenario {1}"),
+                actionsComboBox.getSelectedItem(),
+                Integer.toString(currentScenario))
+            : "";
+    mapUnit =
+        currentAction == actionLinkVehicles || currentAction == actionLinkTimeDependentVehicles
+            ? i18n.get(ResultsDlg.class, "Vehicle_units", "vehicles")
+            : "";
   }
 
   /**
@@ -460,7 +493,7 @@ public class ResultsDlg extends EscapeDialog {
     final GridBagConstraints resetButtonConstraints =
         new GridBagConstraints(
             2,
-            3,
+            4,
             1,
             1,
             0.0,
@@ -538,7 +571,7 @@ public class ResultsDlg extends EscapeDialog {
     statsButtonConstraints.anchor = GridBagConstraints.EAST;
     statsButtonConstraints.insets = new Insets(5, 5, 0, 0);
     statsButtonConstraints.gridx = 5;
-    statsButtonConstraints.gridy = 3;
+    statsButtonConstraints.gridy = 4;
     statsButton.addActionListener(
         new ActionListener() {
           public void actionPerformed(ActionEvent e) {
@@ -575,7 +608,7 @@ public class ResultsDlg extends EscapeDialog {
         performanceButton,
         new GridBagConstraints(
             4,
-            3,
+            4,
             1,
             1,
             0,
@@ -639,10 +672,24 @@ public class ResultsDlg extends EscapeDialog {
             0,
             0));
     mainPanel.add(
-        cancelButton,
+        mapDecorationControls(),
         new GridBagConstraints(
             0,
             3,
+            6,
+            1,
+            1,
+            0,
+            GridBagConstraints.WEST,
+            GridBagConstraints.HORIZONTAL,
+            new Insets(0, 5, 0, 5),
+            0,
+            0));
+    mainPanel.add(
+        cancelButton,
+        new GridBagConstraints(
+            0,
+            4,
             1,
             1,
             0.0,
@@ -656,7 +703,7 @@ public class ResultsDlg extends EscapeDialog {
         okButton,
         new GridBagConstraints(
             1,
-            3,
+            4,
             1,
             1,
             0.0,
@@ -711,7 +758,7 @@ public class ResultsDlg extends EscapeDialog {
     setActions();
 
     defaultQueryButtonConstraints.gridx = 3;
-    defaultQueryButtonConstraints.gridy = 3;
+    defaultQueryButtonConstraints.gridy = 4;
     defaultQueryButtonConstraints.insets = new Insets(5, 5, 0, 5);
     defaultQueryButtonConstraints.anchor = GridBagConstraints.WEST;
     resetButtonConstraints.anchor = java.awt.GridBagConstraints.WEST;
@@ -719,6 +766,85 @@ public class ResultsDlg extends EscapeDialog {
     mainPanel.add(getDefaultQueryButton(), defaultQueryButtonConstraints);
 
     pack();
+  }
+
+  private JPanel mapDecorationControls() {
+    showLegend.setText(i18n.get(ResultsDlg.class, "Show_legend", "Show legend"));
+    showLegend.setSelected(true);
+    legendButton.setText(i18n.get(ResultsDlg.class, "Legend", "Legend"));
+    legendButton.addActionListener(event -> editLegend());
+    JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
+    controls.add(showLegend);
+    controls.add(legendButton);
+    return controls;
+  }
+
+  private void editLegend() {
+    JTextField title = new JTextField(mapTitle, 24);
+    JTextField unit = new JTextField(mapUnit, 12);
+    title.setToolTipText(
+        i18n.get(ResultsDlg.class, "tooltip.mapTitle", "Leave blank to omit the map title."));
+    unit.setToolTipText(
+        i18n.get(ResultsDlg.class, "tooltip.mapUnit", "Units shown in the map legend."));
+
+    JPanel fields = new JPanel(new GridBagLayout());
+    addLegendField(fields, 0, i18n.get(ResultsDlg.class, "Map_title", "Map title"), title);
+    addLegendField(fields, 1, i18n.get(ResultsDlg.class, "Map_units", "Units"), unit);
+    JPositionChooser position =
+        new JPositionChooser(JPositionChooser.SIX_POSITIONS, chooserPosition(mapPosition));
+    addLegendField(fields, 2, i18n.get(ResultsDlg.class, "Map_position", "Position"), position);
+    int choice =
+        JOptionPane.showConfirmDialog(
+            this,
+            fields,
+            legendButton.getText(),
+            JOptionPane.OK_CANCEL_OPTION,
+            JOptionPane.PLAIN_MESSAGE);
+    if (choice == JOptionPane.OK_OPTION) {
+      mapTitle = title.getText();
+      mapUnit = unit.getText();
+      mapPosition = resultPosition(position.getPosition());
+    }
+  }
+
+  private static void addLegendField(JPanel fields, int row, String name, JComponent field) {
+    JLabel label = new JLabel(name);
+    label.setLabelFor(field);
+    GridBagConstraints constraints = new GridBagConstraints();
+    constraints.gridx = 0;
+    constraints.gridy = row;
+    constraints.anchor =
+        field instanceof JTextField
+            ? GridBagConstraints.BASELINE_LEADING
+            : GridBagConstraints.LINE_START;
+    constraints.insets = new Insets(3, 0, 3, 8);
+    fields.add(label, constraints);
+    constraints.gridx = 1;
+    constraints.insets.right = 0;
+    fields.add(field, constraints);
+  }
+
+  private static JPositionChooser.Position chooserPosition(Position position) {
+    return switch (position) {
+      case UPPER_LEFT -> JPositionChooser.Position.TOP_LEFT;
+      case CENTER_TOP -> JPositionChooser.Position.TOP_CENTER;
+      case UPPER_RIGHT -> JPositionChooser.Position.TOP_RIGHT;
+      case BOTTOM_LEFT -> JPositionChooser.Position.BOTTOM_LEFT;
+      case CENTER_BOTTOM -> JPositionChooser.Position.BOTTOM_CENTER;
+      case BOTTOM_RIGHT -> JPositionChooser.Position.BOTTOM_RIGHT;
+    };
+  }
+
+  private static Position resultPosition(JPositionChooser.Position position) {
+    return switch (position) {
+      case TOP_LEFT -> Position.UPPER_LEFT;
+      case TOP_CENTER -> Position.CENTER_TOP;
+      case TOP_RIGHT -> Position.UPPER_RIGHT;
+      case BOTTOM_LEFT -> Position.BOTTOM_LEFT;
+      case BOTTOM_CENTER -> Position.CENTER_BOTTOM;
+      case BOTTOM_RIGHT -> Position.BOTTOM_RIGHT;
+      default -> throw new IllegalArgumentException("Invalid legend position: " + position);
+    };
   }
 
   /**
@@ -749,6 +875,8 @@ public class ResultsDlg extends EscapeDialog {
 
     boolean export = exportCheckBox.isSelected();
     boolean relativeToView = relativeToViewCheckBox.isSelected();
+    ResultMapDecoration.Options decoration =
+        new ResultMapDecoration.Options(mapTitle, mapUnit, showLegend.isSelected(), mapPosition);
 
     setVisible(false);
 
@@ -760,7 +888,7 @@ public class ResultsDlg extends EscapeDialog {
       index--;
 
       if (nodeRadioButton.isSelected()) {
-        NodeResults nr = new NodeResults(nodusMapPanel, relativeToView, export);
+        NodeResults nr = new NodeResults(nodusMapPanel, relativeToView, export, decoration);
 
         switch (index) {
           case 0: // Display volumes
@@ -775,7 +903,7 @@ public class ResultsDlg extends EscapeDialog {
             break;
         }
       } else {
-        LinkResults lr = new LinkResults(nodusMapPanel, relativeToView, export);
+        LinkResults lr = new LinkResults(nodusMapPanel, relativeToView, export, decoration);
 
         switch (index) {
           case 0: // Display assigned quantities
@@ -869,6 +997,7 @@ public class ResultsDlg extends EscapeDialog {
   public void resetLayers() {
     NodusEsriLayer[] layers;
 
+    ResultMapDecoration.clear(nodusMapPanel.getMapBean(), linkRadioButton.isSelected());
     if (nodeRadioButton.isSelected()) {
       layers = nodusProject.getNodeLayers();
     } else {
@@ -948,5 +1077,7 @@ public class ResultsDlg extends EscapeDialog {
     for (String element : actions) {
       actionsComboBox.addItem(element);
     }
+    mapPosition =
+        ResultMapDecoration.positionFor(nodusMapPanel.getMapBean(), linkRadioButton.isSelected());
   }
 }

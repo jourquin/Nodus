@@ -620,13 +620,13 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
 
         if (rl.getSize() != 0) {
           float width = rl.getSize();
+          lineColor = model.getResultLinePaint(width < 0);
 
           /* Make a visual difference between positive and negative values,
            * using the alternative colors.
            */
           if (width < 0) {
             width *= -1;
-            lineColor = model.getAltLinePaint();
             matingColor = model.getAltMattingPaint();
           }
 

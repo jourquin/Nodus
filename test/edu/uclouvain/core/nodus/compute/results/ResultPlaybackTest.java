@@ -503,6 +503,25 @@ class ResultPlaybackTest {
   }
 
   @TestFactory
+  Stream<DynamicTest> queuedPlaybackCannotRestoreResultsAfterAScenarioChange() {
+    return examples(
+        "scenario change before queued tick",
+        (f, lr) ->
+            edt(
+                () -> {
+                  final List<Boolean> done = new ArrayList<>();
+                  assertTrue(lr.displayTimeDependentFlows(QUERY, done::add));
+                  f.properties.setProperty(NodusC.PROP_SCENARIO, "1");
+                  f.label.setLabelText("new scenario");
+                  lr.tick();
+                  assertFalse(lr.isPlaybackProjectOpen());
+                  assertEquals(List.of(0), periods(f));
+                  assertEquals("new scenario", f.label.getLabelText());
+                  assertEquals(List.of(true), done);
+                }));
+  }
+
+  @TestFactory
   Stream<DynamicTest> closedConnectionsStopBeforeQueryOrDialogRefresh() {
     return examples(
         "connection closed before queued tick",

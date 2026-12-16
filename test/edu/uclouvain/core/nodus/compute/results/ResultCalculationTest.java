@@ -10,11 +10,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bbn.openmap.omGraphics.OMPoint;
+import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Position;
 import edu.uclouvain.core.nodus.compute.results.ResultsFixture.Links;
 import edu.uclouvain.core.nodus.compute.results.ResultsFixture.Nodes;
 import edu.uclouvain.core.nodus.database.dbf.DBFReader;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -24,6 +28,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,6 +68,155 @@ class ResultCalculationTest {
     return links
         ? new Links(f, relative, export).displayVolumes(sql)
         : new Nodes(f, relative, export).readOD(sql);
+  }
+
+  @Test
+  void nodeAndLinkAnnotationsFollowTheirOwnResultLayers() throws Exception {
+    try (ResultsFixture f = new ResultsFixture(directory, false)) {
+      f.add(30, 80, 8, 1, 0);
+      ResultMapDecoration.Options linkOptions =
+          new ResultMapDecoration.Options("Assigned freight", "tonnes", true);
+      ResultMapDecoration.Options nodeOptions =
+          new ResultMapDecoration.Options("Demand by origin", "", false);
+      assertTrue(
+          new LinkResults(f.panel, false, false, linkOptions)
+              .displayVolumes("SELECT id,qty FROM results"));
+      assertTrue(
+          new NodeResults(f.panel, false, false, nodeOptions).readOD("SELECT id,qty FROM results"));
+      BufferedImage combined = paintAnnotations(f);
+      assertTrue(combined.getRGB(20, 22) != 0, "Link title and legend on the left");
+      assertTrue(combined.getRGB(780, 22) != 0, "Node title on the right");
+
+      ResultMapDecoration.clear(f.panel.map, true);
+      BufferedImage nodesOnly = paintAnnotations(f);
+      assertTrue(nodesOnly.getRGB(20, 22) != 0, "Remaining node title moves to the left");
+      assertEquals(0, nodesOnly.getRGB(780, 22));
+
+      assertTrue(new NodeResults(f.panel, false, false).readOD("SELECT id,qty FROM results"));
+      assertFalse(ResultMapDecoration.isPresent(f.panel.map));
+      assertEquals(0, paintAnnotations(f).getRGB(20, 22));
+      f.assertClean();
+    }
+  }
+
+  @Test
+  void titleAndLegendCanBePlacedAtEachMapPosition() throws Exception {
+    try (ResultsFixture f = new ResultsFixture(directory, false)) {
+      f.add(30, 80, 8, 1, 0);
+      Map<Position, Point> positions =
+          Map.of(
+              Position.UPPER_LEFT, new Point(20, 22),
+              Position.CENTER_TOP, new Point(400, 22),
+              Position.UPPER_RIGHT, new Point(780, 22),
+              Position.BOTTOM_LEFT, new Point(20, 578),
+              Position.CENTER_BOTTOM, new Point(400, 578),
+              Position.BOTTOM_RIGHT, new Point(780, 578));
+      for (Position position : Position.values()) {
+        ResultMapDecoration.Options options =
+            new ResultMapDecoration.Options("Assigned freight", "tonnes", true, position);
+        assertTrue(
+            new LinkResults(f.panel, false, false, options)
+                .displayVolumes("SELECT id,qty FROM results"));
+        assertEquals(position, ResultMapDecoration.positionFor(f.panel.map, true));
+
+        BufferedImage map = paintAnnotations(f);
+        positions.forEach(
+            (anchor, point) ->
+                assertEquals(
+                    anchor == position,
+                    map.getRGB(point.x, point.y) != 0,
+                    position + " placement at " + anchor));
+      }
+      f.assertClean();
+    }
+  }
+
+  @Test
+  void resultsThatChooseTheSamePositionStackTowardTheMapInterior() throws Exception {
+    try (ResultsFixture f = new ResultsFixture(directory, false)) {
+      f.add(30, 80, 8, 1, 0);
+      ResultMapDecoration.Options links =
+          new ResultMapDecoration.Options("Assigned freight", "", false, Position.BOTTOM_RIGHT);
+      ResultMapDecoration.Options nodes =
+          new ResultMapDecoration.Options("Demand by origin", "", false, Position.BOTTOM_RIGHT);
+      assertTrue(
+          new LinkResults(f.panel, false, false, links)
+              .displayVolumes("SELECT id,qty FROM results"));
+      assertTrue(
+          new NodeResults(f.panel, false, false, nodes).readOD("SELECT id,qty FROM results"));
+      BufferedImage combined = paintAnnotations(f);
+      assertTrue(combined.getRGB(780, 578) != 0, "Link title at the selected edge");
+      assertEquals(0, combined.getRGB(780, 542), "Gap between the titles");
+      assertTrue(combined.getRGB(780, 524) != 0, "Node title stacked above the link title");
+
+      ResultMapDecoration.clear(f.panel.map, true);
+      BufferedImage nodesOnly = paintAnnotations(f);
+      assertTrue(nodesOnly.getRGB(780, 578) != 0, "Remaining node title at the selected edge");
+      assertEquals(0, nodesOnly.getRGB(780, 524));
+      f.assertClean();
+    }
+  }
+
+  @Test
+  void signedLinkLegendUsesTheMapColorsAndTheSameScaleForBothSigns() throws Exception {
+    try (ResultsFixture f = new ResultsFixture(directory, false)) {
+      f.add(30, 80, 8, 1, 0);
+      f.add(10, -80, -8, 1, 0);
+      f.add(20, -40, -4, 1, 0);
+      f.links[1].getStyle(f.graphic(true, 20), 0).setAltLinePaint(Color.ORANGE);
+      ResultMapDecoration.Options options =
+          new ResultMapDecoration.Options("Scenario 2 minus scenario 1", "tonnes", true);
+      LinkResults result = new LinkResults(f.panel, false, false, options);
+      assertTrue(result.displayVolumes("SELECT id,qty FROM results"));
+
+      BufferedImage comparison = paintAnnotations(f);
+      assertTrue(firstSwatchRow(comparison, Color.BLUE) >= 0);
+      assertTrue(firstSwatchRow(comparison, Color.RED) > firstSwatchRow(comparison, Color.BLUE));
+      assertEquals(
+          firstSwatchRow(comparison, Color.RED), firstSwatchRow(comparison, Color.ORANGE));
+      assertEquals(swatchThickness(comparison, Color.BLUE), swatchThickness(comparison, Color.RED));
+
+      assertTrue(result.displayVolumes("SELECT id,qty FROM results WHERE qty < 0"));
+      BufferedImage negativeOnly = paintAnnotations(f);
+      assertEquals(-1, firstSwatchRow(negativeOnly, Color.BLUE));
+      assertTrue(firstSwatchRow(negativeOnly, Color.RED) >= 0);
+      f.assertClean();
+    }
+  }
+
+  private static int firstSwatchRow(BufferedImage image, Color color) {
+    for (int y = 0; y < image.getHeight(); y++) {
+      if (rowContainsColor(image, color, y)) {
+        return y;
+      }
+    }
+    return -1;
+  }
+
+  private static long swatchThickness(BufferedImage image, Color color) {
+    return java.util.stream.IntStream.range(0, image.getHeight())
+        .filter(y -> rowContainsColor(image, color, y))
+        .count();
+  }
+
+  private static boolean rowContainsColor(BufferedImage image, Color color, int y) {
+    for (int x = 0; x < image.getWidth(); x++) {
+      if (image.getRGB(x, y) == color.getRGB()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static BufferedImage paintAnnotations(ResultsFixture fixture) {
+    BufferedImage image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_ARGB);
+    Graphics2D graphics = image.createGraphics();
+    try {
+      ResultMapDecoration.paint(fixture.panel.map, graphics, image.getWidth(), image.getHeight());
+    } finally {
+      graphics.dispose();
+    }
+    return image;
   }
 
   @TestFactory

@@ -7,6 +7,7 @@ package edu.uclouvain.core.nodus.compute.results;
 
 import com.bbn.openmap.dataAccess.shape.DbfTableModel;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
+import com.bbn.openmap.omGraphics.NodusOMGraphic;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.omGraphics.OMPoint;
 import com.bbn.openmap.omGraphics.OMPoly;
@@ -27,15 +28,20 @@ import java.util.Set;
 
 /** Shared SQL value validation and signed, bounded map sizing. */
 final class ResultDisplay {
+  private final NodusMapPanel panel;
   private final NodusProject project;
+  private final ResultMapDecoration.Options decoration;
   private final boolean relativeToView;
   private final double north;
   private final double south;
   private final double west;
   private final double east;
 
-  ResultDisplay(NodusMapPanel panel, boolean relativeToView) {
+  ResultDisplay(
+      NodusMapPanel panel, boolean relativeToView, ResultMapDecoration.Options decoration) {
+    this.panel = panel;
     project = panel.getNodusProject();
+    this.decoration = decoration;
     this.relativeToView = relativeToView;
     LatLonPoint upper = panel.getMapBean().getProjection().inverse(0, 0);
     LatLonPoint lower =
@@ -110,7 +116,8 @@ final class ResultDisplay {
       Map<RealNetworkObject, Double> values,
       boolean links,
       boolean export,
-      double fixedMagnitude) {
+      double fixedMagnitude,
+      String defaultUnit) {
     for (NodusEsriLayer layer : layers) {
       for (OMGraphic graphic : layer.getEsriGraphicList()) {
         RealNetworkObject object = (RealNetworkObject) graphic.getAttribute(0);
@@ -139,29 +146,40 @@ final class ResultDisplay {
         }
       }
     }
+    int maximum =
+        Math.max(
+            1,
+            links
+                ? project.getLocalProperty(NodusC.PROP_MAX_WIDTH, NodusC.MAX_WIDTH)
+                : project.getLocalProperty(NodusC.PROP_MAX_RADIUS, NodusC.MAX_RADIUS));
     boolean saved = true;
+    boolean hasNegative = false;
+    boolean collectLinkColors = links && decoration != null && decoration.showLegend();
+    Map<NodusEsriLayer, ResultMapDecoration.LinkColors> linkColors = new LinkedHashMap<>();
     for (NodusEsriLayer layer : layers) {
       if (!layer.isVisible()) {
         continue;
       }
-      final int maximum =
-          Math.max(
-              1,
-              links
-                  ? project.getLocalProperty(NodusC.PROP_MAX_WIDTH, NodusC.MAX_WIDTH)
-                  : project.getLocalProperty(NodusC.PROP_MAX_RADIUS, NodusC.MAX_RADIUS));
+      ResultMapDecoration.LinkColors colors = null;
+      if (collectLinkColors) {
+        colors = new ResultMapDecoration.LinkColors();
+        linkColors.put(layer, colors);
+      }
       DbfTableModel output = export ? exportModel(layer) : null;
       int index = 0;
       for (OMGraphic graphic : layer.getEsriGraphicList()) {
         RealNetworkObject object = (RealNetworkObject) graphic.getAttribute(0);
         if (object != null) {
           double value = object.getResult();
-          double ratio = magnitude > 0 ? Math.min(1, Math.abs(value) / magnitude) : 1;
-          double size =
-              links
-                  ? 1 + Math.round(maximum * ratio)
-                  : Math.max(Math.max(1, maximum / 10.0), Math.round(maximum * ratio));
-          object.setSize(value == 0 ? 0 : (float) Math.copySign(size, value));
+          object.setSize(symbolSize(value, magnitude, maximum, links));
+          if (graphic.isVisible()) {
+            hasNegative |= value < 0;
+            if (colors != null && value != 0) {
+              NodusOMGraphic style = layer.getStyle(graphic, index);
+              boolean negative = value < 0;
+              colors.add(negative, style == null ? null : style.getResultLinePaint(negative));
+            }
+          }
           if (export) {
             output.setValueAt(value, index, 1);
           }
@@ -179,7 +197,36 @@ final class ResultDisplay {
     }
     project.getLocationLayer().reloadData();
     project.getLocationLayer().doPrepare();
+    if (decoration == null || decoration.title().isEmpty() && !decoration.showLegend()) {
+      ResultMapDecoration.clear(panel.getMapBean(), links);
+    } else {
+      new ResultMapDecoration(
+              decoration,
+              defaultUnit,
+              links,
+              layers,
+              panel,
+              magnitude,
+              maximum,
+              relativeToView,
+              linkColors,
+              hasNegative)
+          .displayOn(panel.getMapBean());
+    }
     return saved;
+  }
+
+  /** Returns the signed stroke width or point radius used for a result. */
+  static float symbolSize(double value, double magnitude, int maximum, boolean links) {
+    if (value == 0) {
+      return 0;
+    }
+    double ratio = magnitude > 0 ? Math.min(1, Math.abs(value) / magnitude) : 1;
+    double size =
+        links
+            ? 1 + Math.round(maximum * ratio)
+            : Math.max(Math.max(1, maximum / 10.0), Math.round(maximum * ratio));
+    return (float) Math.copySign(size, value);
   }
 
   private static DbfTableModel exportModel(NodusEsriLayer layer) {

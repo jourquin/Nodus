@@ -47,9 +47,25 @@ public class NodeResults implements ShapeConstants {
    * @param export export the numeric values to DBF, retaining two decimal places
    */
   public NodeResults(NodusMapPanel mapPanel, boolean relativeToView, boolean export) {
+    this(mapPanel, relativeToView, export, null);
+  }
+
+  /**
+   * Creates a node-result display with optional map annotations.
+   *
+   * @param mapPanel map receiving the results
+   * @param relativeToView scale using only results in the current view
+   * @param export export the numeric values to DBF
+   * @param decoration title and legend options for the displayed result
+   */
+  public NodeResults(
+      NodusMapPanel mapPanel,
+      boolean relativeToView,
+      boolean export,
+      ResultMapDecoration.Options decoration) {
     nodusMapPanel = mapPanel;
     nodusProject = mapPanel.getNodusProject();
-    display = new ResultDisplay(mapPanel, relativeToView);
+    display = new ResultDisplay(mapPanel, relativeToView, decoration);
     this.export = export;
   }
 
@@ -74,7 +90,7 @@ public class NodeResults implements ShapeConstants {
           }
         }
       }
-      return display.apply(layers, values, false, export, -1);
+      return display.apply(layers, values, false, export, -1, "");
     } catch (Exception failure) {
       showError(failure.getMessage());
       return false;

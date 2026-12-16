@@ -98,6 +98,16 @@ public class NodusOMGraphic extends OMGraphicAdapter {
   }
 
   /**
+   * Returns the line paint for a signed result value.
+   *
+   * @param negative whether the result is negative
+   * @return the configured result line paint
+   */
+  public Paint getResultLinePaint(boolean negative) {
+    return negative ? getAltLinePaint() : getLineColor();
+  }
+
+  /**
    * Returns the "alternative" paint color used for matting.
    *
    * @return Paint

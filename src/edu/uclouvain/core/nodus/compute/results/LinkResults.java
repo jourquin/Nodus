@@ -67,6 +67,7 @@ public class LinkResults implements ShapeConstants {
   private VehiclesParser currentVehiclesParser;
   private Playback playback;
   private Connection playbackConnection;
+  private int playbackScenario;
   private boolean cleanupRegistered;
   private volatile boolean closed;
 
@@ -78,9 +79,25 @@ public class LinkResults implements ShapeConstants {
    * @param export export the numeric values to DBF, retaining two decimal places
    */
   public LinkResults(NodusMapPanel mapPanel, boolean relativeToView, boolean export) {
+    this(mapPanel, relativeToView, export, null);
+  }
+
+  /**
+   * Creates a link-result display with optional map annotations.
+   *
+   * @param mapPanel map receiving the results
+   * @param relativeToView scale using only results in the current view
+   * @param export export the numeric values to DBF
+   * @param decoration title and legend options for the displayed result
+   */
+  public LinkResults(
+      NodusMapPanel mapPanel,
+      boolean relativeToView,
+      boolean export,
+      ResultMapDecoration.Options decoration) {
     nodusMapPanel = mapPanel;
     nodusProject = mapPanel.getNodusProject();
-    display = new ResultDisplay(mapPanel, relativeToView);
+    display = new ResultDisplay(mapPanel, relativeToView, decoration);
     this.export = export;
   }
 
@@ -257,7 +274,8 @@ public class LinkResults implements ShapeConstants {
               values,
               true,
               export && playback == null,
-              playback == null ? -1 : playback.magnitude);
+              playback == null ? -1 : playback.magnitude,
+              "");
       DetailedPathSelection.clear(nodusMapPanel);
       return success;
     } catch (Exception failure) {
@@ -318,7 +336,8 @@ public class LinkResults implements ShapeConstants {
           }
         }
       }
-      boolean success = display.apply(layers, values, true, export, -1);
+      String unit = units == 1 ? i18n.get(LinkResults.class, "Vehicles", "Vehicles") : "";
+      boolean success = display.apply(layers, values, true, export, -1, unit);
       boolean hasPath = values.values().stream().anyMatch(value -> value != 0);
       if (hasPath) {
         new DetailedPathSelection(scenario, identified ? pathIds : null).displayOn(nodusMapPanel);
@@ -376,6 +395,7 @@ public class LinkResults implements ShapeConstants {
     if (playback != null) {
       playback.finish(false, true);
     }
+    playbackScenario = nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0);
     Integer interval = askForDisplayInterval();
     if (interval == null) {
       if (onDone != null) {
@@ -390,10 +410,7 @@ public class LinkResults implements ShapeConstants {
       }
       Properties costs = new Properties();
       try (FileInputStream input =
-          new FileInputStream(
-              getCostFunctionsFileName(
-                      nodusProject, nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0))
-                  .trim())) {
+          new FileInputStream(getCostFunctionsFileName(nodusProject, playbackScenario).trim())) {
         costs.load(input);
       }
       int start = Integer.parseInt(costs.getProperty(NodusC.VARNAME_STARTTIME, "-1").trim());
@@ -461,13 +478,14 @@ public class LinkResults implements ShapeConstants {
   /**
    * Checks whether a completion callback may still refresh this playback's project layers.
    *
-   * @return false after project cleanup, connection closure or a change of project
+   * @return false after project cleanup, connection closure or a change of project or scenario
    */
   public boolean isPlaybackProjectOpen() {
     try {
       return !closed
           && nodusProject.isOpen()
           && nodusMapPanel.getNodusProject() == nodusProject
+          && nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0) == playbackScenario
           && (playbackConnection == null || !playbackConnection.isClosed());
     } catch (java.sql.SQLException failure) {
       return false;
@@ -605,7 +623,8 @@ public class LinkResults implements ShapeConstants {
       }
       nodusMapPanel.getMapBean().removeKeyListener(keys);
       playback = null;
-      if (nodusMapPanel.getNodusProject() == nodusProject) {
+      if (nodusMapPanel.getNodusProject() == nodusProject
+          && nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0) == playbackScenario) {
         if (label != null) {
           label.setLabelText(oldText == null ? "" : oldText);
           label.doPrepare();
