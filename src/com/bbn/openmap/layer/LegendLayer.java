@@ -1,0 +1,420 @@
+/*
+ * Copyright (c) 1991-2026 Université catholique de Louvain
+ * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
+ */
+
+package com.bbn.openmap.layer;
+
+import com.bbn.openmap.Environment;
+import com.bbn.openmap.Layer;
+import com.bbn.openmap.event.ProjectionEvent;
+import com.bbn.openmap.proj.Length;
+import com.bbn.openmap.proj.Projection;
+import com.bbn.openmap.util.I18n;
+import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration;
+import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Options;
+import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Position;
+import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Presentation;
+import java.awt.Component;
+import java.awt.FlowLayout;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.Rectangle;
+import java.util.List;
+import java.util.Properties;
+import java.util.function.DoubleSupplier;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JPositionChooser;
+import javax.swing.JTextField;
+
+/** Project layer for result titles and legends and an optional cartographic scale bar. */
+public final class LegendLayer extends Layer {
+  private static final long serialVersionUID = 1L;
+  private static final I18n i18n = Environment.getI18n();
+  private static final String VISIBLE = "legend.visible";
+  private static final String SHOW_LEGEND = "legend.show";
+  private static final String LEGEND_POSITION = "legend.position";
+  private static final String SCALE_VISIBLE = "legend.scale.visible";
+  private static final String SCALE_POSITION = "legend.scale.position";
+  private static final String SCALE_UNIT = "legend.scale.unit";
+  private static final List<Length> SCALE_UNITS =
+      List.of(Length.KM, Length.METER, Length.NM, Length.MILE);
+
+  private record Labels(String title, String unit) {}
+
+  private record Result(ResultMapDecoration decoration, Position position, Labels edited) {
+    Result at(Position position) {
+      return new Result(decoration, position, edited);
+    }
+
+    Labels labels() {
+      Options defaults = decoration.options();
+      return edited == null ? new Labels(defaults.title(), defaults.unit()) : edited;
+    }
+
+    static Result visible(Result result) {
+      return result != null && result.decoration().isVisible() ? result : null;
+    }
+  }
+
+  private record Scale(boolean visible, Position position, Length unit) {}
+
+  private final DoubleSupplier renderingScaleThreshold;
+  private volatile Result links;
+  private volatile Result nodes;
+  private volatile boolean showLegend = true;
+  private volatile Position legendPosition;
+  private volatile Scale scale = new Scale(false, Position.BOTTOM_RIGHT, Length.KM);
+
+  /** Creates a legend layer with no zoom threshold for result styles. */
+  public LegendLayer() {
+    this(() -> -1);
+  }
+
+  /**
+   * Creates a mandatory layer for an open project.
+   *
+   * @param renderingScaleThreshold the map's current threshold for detailed result styles
+   */
+  public LegendLayer(DoubleSupplier renderingScaleThreshold) {
+    this.renderingScaleThreshold = renderingScaleThreshold;
+    setName(text("Legend", "Legend"));
+    setRemovable(false);
+    setVisible(true);
+  }
+
+  /**
+   * Replaces the annotation for one result family.
+   *
+   * @param linkResult whether the result represents links
+   * @param decoration the new annotation, or {@code null} to clear it
+   */
+  public synchronized void setResult(boolean linkResult, ResultMapDecoration decoration) {
+    Result previous = linkResult ? links : nodes;
+    Result result = null;
+    if (decoration != null) {
+      Position position = decoration.position();
+      Labels edited = previous == null ? null : previous.edited();
+      if (position == null && previous != null) {
+        position = previous.position();
+      }
+      result = new Result(decoration, position, edited);
+    }
+    if (linkResult) {
+      links = result;
+    } else {
+      nodes = result;
+    }
+    repaint();
+  }
+
+  /** Clears result annotations when the scenario changes. */
+  public synchronized void clearResults() {
+    links = null;
+    nodes = null;
+    repaint();
+  }
+
+  /**
+   * Returns the current or suggested position for the corresponding result dialog.
+   *
+   * @param linkResult whether the position applies to links
+   * @return the result position
+   */
+  public Position positionFor(boolean linkResult) {
+    return resolvePosition(linkResult ? links : nodes, linkResult || Result.visible(links) == null);
+  }
+
+  private Position resolvePosition(Result result, boolean preferLeft) {
+    if (result != null && result.position() != null) {
+      return result.position();
+    }
+    Position configured = legendPosition;
+    if (configured != null) {
+      return configured;
+    }
+    return preferLeft ? Position.UPPER_LEFT : Position.UPPER_RIGHT;
+  }
+
+  @Override
+  public void projectionChanged(ProjectionEvent event) {
+    if (setProjection(event) != null) {
+      repaint();
+    }
+  }
+
+  @Override
+  public void paint(Graphics graphics) {
+    renderDataForProjection(getProjection(), graphics);
+  }
+
+  @Override
+  public void renderDataForProjection(Projection projection, Graphics graphics) {
+    if (!isVisible() || !isProjectionOK(projection) || !(graphics instanceof Graphics2D g)) {
+      return;
+    }
+    Scale scaleSettings = scale;
+    Rectangle scaleBounds =
+        scaleSettings.visible()
+            ? MapScaleBar.paint(g, projection, scaleSettings.position(), scaleSettings.unit())
+            : null;
+    Result link = Result.visible(links);
+    Result node = Result.visible(nodes);
+    if (link == null && node == null) {
+      return;
+    }
+    Rectangle view = new Rectangle(projection.getWidth(), projection.getHeight());
+    double threshold = renderingScaleThreshold.getAsDouble();
+    Projection current = getProjection();
+    boolean renderStyles =
+        threshold == -1 || (current == null ? projection : current).getScale() <= threshold;
+    boolean legendsVisible = showLegend;
+    Presentation linkPresentation = presentation(link, true, legendsVisible);
+    Presentation nodePresentation = presentation(node, linkPresentation == null, legendsVisible);
+    ResultMapDecoration.paint(
+        g, view, scaleBounds, linkPresentation, nodePresentation, renderStyles);
+  }
+
+  private Presentation presentation(Result result, boolean preferLeft, boolean legendsVisible) {
+    if (result == null) {
+      return null;
+    }
+    Labels labels = result.labels();
+    boolean show = legendsVisible && result.decoration().options().showLegend();
+    if (!show && labels.title().isEmpty()) {
+      return null;
+    }
+    return new Presentation(
+        result.decoration(),
+        new Options(labels.title(), labels.unit(), show, resolvePosition(result, preferLeft)));
+  }
+
+  @Override
+  public Component getGUI() {
+    JPanel controls = new JPanel(new GridBagLayout());
+    int checkboxInset = 5;
+    JCheckBox showResultLegend = new JCheckBox(text("Show_legend", "Show legend"), showLegend);
+    showResultLegend.addActionListener(
+        event -> {
+          showLegend = showResultLegend.isSelected();
+          repaint();
+        });
+    JButton legendButton = new JButton(text("Legend", "Legend"));
+    legendButton.addActionListener(event -> editLegend(controls));
+    JPanel legendControls = new JPanel(new FlowLayout(FlowLayout.LEADING, checkboxInset, 0));
+    legendControls.add(showResultLegend);
+    legendControls.add(legendButton);
+    GridBagConstraints toolbar = new GridBagConstraints();
+    toolbar.gridx = 0;
+    toolbar.gridy = 0;
+    toolbar.gridwidth = 2;
+    toolbar.anchor = GridBagConstraints.LINE_START;
+    controls.add(legendControls, toolbar);
+
+    boolean chooseLinkPosition = Result.visible(links) != null || Result.visible(nodes) == null;
+    JPositionChooser legendChooser = positionChooser(positionFor(chooseLinkPosition));
+    legendChooser.addPropertyChangeListener(
+        JPositionChooser.POSITION_PROPERTY,
+        event -> moveLegends(Position.fromChooser(legendChooser.getPosition())));
+    addSetting(controls, 1, text("Legend_position", "Legend position"), legendChooser);
+
+    Scale scaleSettings = scale;
+    JCheckBox showScale = new JCheckBox(text("Show_scale", "Show scale"), scaleSettings.visible());
+    JPositionChooser scaleChooser = positionChooser(scaleSettings.position());
+    JComboBox<Length> units = new JComboBox<>(SCALE_UNITS.toArray(Length[]::new));
+    units.setSelectedItem(scaleSettings.unit());
+    Runnable updateScale =
+        () -> {
+          scale =
+              new Scale(
+                  showScale.isSelected(),
+                  Position.fromChooser(scaleChooser.getPosition()),
+                  (Length) units.getSelectedItem());
+          repaint();
+        };
+    showScale.addActionListener(event -> updateScale.run());
+    units.addActionListener(event -> updateScale.run());
+    scaleChooser.addPropertyChangeListener(
+        JPositionChooser.POSITION_PROPERTY, event -> updateScale.run());
+    GridBagConstraints checkbox = new GridBagConstraints();
+    checkbox.gridx = 0;
+    checkbox.gridy = 2;
+    checkbox.gridwidth = 2;
+    checkbox.anchor = GridBagConstraints.LINE_START;
+    checkbox.insets = new Insets(8, checkboxInset, 0, checkboxInset);
+    controls.add(showScale, checkbox);
+    addSetting(controls, 3, text("Scale_position", "Scale position"), scaleChooser);
+    addSetting(controls, 4, text("Scale_units", "Scale units"), units);
+    return controls;
+  }
+
+  private static JPositionChooser positionChooser(Position position) {
+    JPositionChooser chooser =
+        new JPositionChooser(JPositionChooser.SIX_POSITIONS, position.chooserPosition());
+    chooser.setCompact(true);
+    return chooser;
+  }
+
+  private void editLegend(Component owner) {
+    Result link = links;
+    Result node = nodes;
+    String dialogTitle = text("Legend", "Legend");
+    if (link == null && node == null) {
+      JOptionPane.showMessageDialog(
+          owner,
+          text("Display_result_first", "Display a result to edit its legend."),
+          dialogTitle,
+          JOptionPane.INFORMATION_MESSAGE);
+      return;
+    }
+
+    JComboBox<String> resultChoice =
+        new JComboBox<>(
+            new String[] {
+              text("Link_results", "Link results"), text("Node_results", "Node results")
+            });
+    resultChoice.setSelectedIndex(link == null ? 1 : 0);
+    JTextField title = new JTextField(24);
+    title.setToolTipText(text("Map_title_tooltip", "Leave blank to omit the map title."));
+    JTextField unit = new JTextField(12);
+    JPositionChooser position = positionChooser(Position.UPPER_LEFT);
+    Runnable load =
+        () -> {
+          boolean editLinks = resultChoice.getSelectedIndex() == 0;
+          Result result = editLinks ? link : node;
+          Labels labels = result.labels();
+          title.setText(labels.title());
+          unit.setText(labels.unit());
+          position.setPosition(
+              resolvePosition(result, editLinks || link == null).chooserPosition());
+        };
+    resultChoice.addActionListener(event -> load.run());
+    load.run();
+
+    JPanel fields = new JPanel(new GridBagLayout());
+    if (link != null && node != null) {
+      addSetting(fields, 0, text("Result", "Result"), resultChoice);
+    }
+    addSetting(fields, 1, text("Map_title", "Map title"), title);
+    addSetting(fields, 2, text("Units", "Units"), unit);
+    addSetting(fields, 3, text("Position", "Position"), position);
+    if (JOptionPane.showConfirmDialog(
+            owner, fields, dialogTitle, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+        == JOptionPane.OK_OPTION) {
+      editResult(
+          resultChoice.getSelectedIndex() == 0,
+          new Labels(title.getText().strip(), unit.getText().strip()),
+          Position.fromChooser(position.getPosition()));
+    }
+  }
+
+  private synchronized void editResult(boolean linkResult, Labels labels, Position position) {
+    Result result = linkResult ? links : nodes;
+    if (result == null) {
+      return;
+    }
+    Result edited = new Result(result.decoration(), position, labels);
+    if (linkResult) {
+      links = edited;
+    } else {
+      nodes = edited;
+    }
+    repaint();
+  }
+
+  private synchronized void moveLegends(Position position) {
+    legendPosition = position;
+    Result link = links;
+    Result node = nodes;
+    if (link != null) {
+      links = link.at(position);
+    }
+    if (node != null) {
+      nodes = node.at(position);
+    }
+    repaint();
+  }
+
+  private static void addSetting(JPanel controls, int row, String text, JComponent control) {
+    JLabel label = new JLabel(text);
+    label.setLabelFor(control);
+    GridBagConstraints cell = new GridBagConstraints();
+    cell.gridx = 0;
+    cell.gridy = row;
+    cell.anchor =
+        control instanceof JTextField
+            ? GridBagConstraints.BASELINE_LEADING
+            : GridBagConstraints.LINE_START;
+    cell.insets = new Insets(4, 8, 4, 8);
+    controls.add(label, cell);
+    cell.gridx = 1;
+    cell.insets.left = 0;
+    controls.add(control, cell);
+  }
+
+  /**
+   * Restores the project-local visibility and placement settings.
+   *
+   * @param properties the project's local settings
+   */
+  public void restoreSettings(Properties properties) {
+    setVisible(Boolean.parseBoolean(properties.getProperty(VISIBLE, "true")));
+    showLegend = Boolean.parseBoolean(properties.getProperty(SHOW_LEGEND, "true"));
+    legendPosition = readPosition(properties, LEGEND_POSITION, null);
+    Length unit = Length.get(properties.getProperty(SCALE_UNIT, Length.KM.getAbbr()));
+    scale =
+        new Scale(
+            Boolean.parseBoolean(properties.getProperty(SCALE_VISIBLE, "false")),
+            readPosition(properties, SCALE_POSITION, Position.BOTTOM_RIGHT),
+            unit != null && SCALE_UNITS.contains(unit) ? unit : Length.KM);
+    repaint();
+  }
+
+  /**
+   * Stores the layer preferences with the project's other map settings.
+   *
+   * @param properties the project's local settings
+   */
+  public void saveSettings(Properties properties) {
+    properties.setProperty(VISIBLE, Boolean.toString(isVisible()));
+    properties.setProperty(SHOW_LEGEND, Boolean.toString(showLegend));
+    if (legendPosition != null) {
+      properties.setProperty(LEGEND_POSITION, legendPosition.name());
+    } else {
+      properties.remove(LEGEND_POSITION);
+    }
+    Scale scaleSettings = scale;
+    properties.setProperty(SCALE_VISIBLE, Boolean.toString(scaleSettings.visible()));
+    properties.setProperty(SCALE_POSITION, scaleSettings.position().name());
+    properties.setProperty(SCALE_UNIT, scaleSettings.unit().getAbbr());
+  }
+
+  private static Position readPosition(Properties properties, String key, Position fallback) {
+    String saved = properties.getProperty(key);
+    try {
+      return saved == null ? fallback : Position.valueOf(saved);
+    } catch (IllegalArgumentException ex) {
+      return fallback;
+    }
+  }
+
+  @Override
+  public synchronized void dispose() {
+    links = null;
+    nodes = null;
+    super.dispose();
+  }
+
+  private static String text(String key, String fallback) {
+    return i18n.get(LegendLayer.class, key, fallback);
+  }
+}

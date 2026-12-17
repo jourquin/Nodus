@@ -34,6 +34,7 @@ import com.bbn.openmap.LayerHandler;
 import com.bbn.openmap.MapBean;
 import com.bbn.openmap.gui.NodusLayersPanel;
 import com.bbn.openmap.gui.ToolPanel;
+import com.bbn.openmap.layer.LegendLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.layer.shape.PoliticalBoundariesLayer;
 import com.bbn.openmap.proj.Mercator;
@@ -155,6 +156,37 @@ public class NodusProjectOpenWorkflowTest {
 
       fixture.open();
       assertFalse(fixture.project.getLocationLayer().getUseDeclutterMatrix());
+    }
+  }
+
+  @Test
+  void legendLayerBelongsToTheProjectAndRestoresItsSettingsOnReopen() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      fixture.open();
+      LegendLayer first = fixture.project.getLegendLayer();
+      assertSame(first, fixture.panel.layers.getLayers()[0]);
+      assertFalse(first.isRemovable());
+
+      Properties settings = new Properties();
+      settings.setProperty("legend.visible", "false");
+      settings.setProperty("legend.show", "false");
+      settings.setProperty("legend.position", "CENTER_TOP");
+      settings.setProperty("legend.scale.visible", "true");
+      settings.setProperty("legend.scale.position", "BOTTOM_LEFT");
+      settings.setProperty("legend.scale.unit", "nm");
+      SwingUtilities.invokeAndWait(() -> first.restoreSettings(settings));
+      fixture.closeProject();
+      assertNull(fixture.project.getLegendLayer());
+      assertDefaultMap(fixture.panel);
+
+      fixture.open();
+      LegendLayer reopened = fixture.project.getLegendLayer();
+      assertNotSame(first, reopened);
+      assertSame(reopened, fixture.panel.layers.getLayers()[0]);
+      assertFalse(reopened.isRemovable());
+      Properties restored = new Properties();
+      reopened.saveSettings(restored);
+      assertEquals(settings, restored);
     }
   }
 

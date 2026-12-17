@@ -23,8 +23,9 @@
  * Map annotations, scale bars, compass graphics and supplementary images.
  *
  * <p>{@link com.bbn.openmap.layer.NodusLabelLayer} adds editable text to an OpenMap label layer.
- * {@link com.bbn.openmap.layer.ScaleAndCompassLayer} prepares map decorations such as a scale,
- * compass, copyright text and an external image.
+ * {@link com.bbn.openmap.layer.LegendLayer} displays project result legends and a scale bar.
+ * {@link com.bbn.openmap.layer.ScaleAndCompassLayer} prepares scale, compass, copyright and image
+ * graphics for additional OpenMap layers.
  *
  * <p>These layers annotate the map display. Transport-network geometry and assignment results are
  * managed by the Nodus shapefile layers and computation packages.

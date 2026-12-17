@@ -8,12 +8,9 @@
 package edu.uclouvain.core.nodus;
 
 import com.bbn.openmap.BufferedMapBean;
-import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.event.MouseWheelEvent;
 
-/** Main map with result annotations and a wheel zoom threshold. */
+/** Main map with a wheel zoom threshold. */
 final class NodusMapBean extends BufferedMapBean {
   private static final long serialVersionUID = 1L;
   private static final long WHEEL_GESTURE_GAP_MILLIS = 150L;
@@ -21,14 +18,6 @@ final class NodusMapBean extends BufferedMapBean {
   private long lastWheelEventTime;
   private double lastThreshold;
   private double pendingRotation;
-
-  @Override
-  public void paint(Graphics graphics) {
-    super.paint(graphics);
-    if (graphics instanceof Graphics2D g) {
-      ResultMapDecoration.paint(this, g, getWidth(), getHeight());
-    }
-  }
 
   @Override
   protected void processMouseWheelEvent(MouseWheelEvent event) {

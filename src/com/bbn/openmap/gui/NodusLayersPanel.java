@@ -24,6 +24,7 @@ package com.bbn.openmap.gui;
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.LayerHandler;
+import com.bbn.openmap.layer.LegendLayer;
 import com.bbn.openmap.layer.drawing.NodusDrawingToolLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.util.I18n;
@@ -161,11 +162,17 @@ public class NodusLayersPanel extends LayersPanel {
   @Override
   protected LayerPane createLayerPaneForLayer(
       Layer layer, LayerHandler layerHandler, ButtonGroup bg) {
-    if (showStatus) {
-      return new EscapePaletteLayerStatusPane(layer, layerHandler, bg);
+    LayerPane pane =
+        showStatus
+            ? new EscapePaletteLayerStatusPane(layer, layerHandler, bg)
+            : new EscapePaletteLayerPane(layer, layerHandler, bg);
+    if (layer instanceof LegendLayer) {
+      // OpenMap disables the bulb for non-removable layers. The Legend can be hidden.
+      pane.onoffButton.setEnabled(true);
+      // The Legend renders directly, so it does not emit a worker-finished status event.
+      pane.onoffButton.setSelectedIcon(LayerStatusPane.layerDone);
     }
-
-    return new EscapePaletteLayerPane(layer, layerHandler, bg);
+    return pane;
   }
 
   /**

@@ -27,6 +27,7 @@ import com.bbn.openmap.LayerHandler;
 import com.bbn.openmap.dataAccess.shape.ShapeConstants;
 import com.bbn.openmap.event.SelectMouseMode;
 import com.bbn.openmap.layer.DeclutterMatrix;
+import com.bbn.openmap.layer.LegendLayer;
 import com.bbn.openmap.layer.drawing.NodusDrawingToolLayer;
 import com.bbn.openmap.layer.location.NodusLocationHandler;
 import com.bbn.openmap.layer.location.NodusLocationLayer;
@@ -194,6 +195,7 @@ public class NodusProject implements ShapeConstants {
    * details on LocationLayers.
    */
   private NodusLocationLayer labelsLayer = null;
+  private LegendLayer legendLayer;
 
   /**
    * Array of ESRI layers that contain the links of the network. See OpenMap documentation for more
@@ -701,6 +703,9 @@ public class NodusProject implements ShapeConstants {
       localProperties.setProperty(
           labelsLayer.getName() + NodusC.PROP_VISIBLE, Boolean.toString(labelsLayer.isVisible()));
       setLocalProperty(NodusC.PROP_LABELS_DECLUTTER, labelsLayer.getUseDeclutterMatrix());
+      if (legendLayer != null) {
+        legendLayer.saveSettings(localProperties);
+      }
       localProperties.setProperty(
           NodusC.PROP_DISPLAY_POLITICAL_BOUNDARIES,
           Boolean.toString(nodusMapPanel.isPoliticalBoundariesVisible()));
@@ -761,6 +766,9 @@ public class NodusProject implements ShapeConstants {
    */
   private boolean finalizeProjectClose(Layer[] layer) {
     labelsLayer.setRemovable(true);
+    if (legendLayer != null) {
+      legendLayer.setRemovable(true);
+    }
 
     if (nodeLayers != null) {
       for (NodusEsriLayer nodeLayer : nodeLayers) {
@@ -776,7 +784,7 @@ public class NodusProject implements ShapeConstants {
 
     /*
      * Additional OpenMap layers and the invisible drawing layer are removed from the LayerHandler
-     * below, but they are not part of nodeLayers/linkLayers/labelsLayer. Dispose them explicitly
+     * below, but they are not part of the project's core layers. Dispose them explicitly
      * before losing the LayerHandler references.
      */
     disposeAdditionalProjectLayers(layer);
@@ -961,7 +969,7 @@ public class NodusProject implements ShapeConstants {
    * Disposes project-owned layers that are removed from the {@link LayerHandler} but are not
    * disposed through {@link #disposeProjectObjectGraph()}.
    *
-   * <p>The node layers, link layers, and labels layer are intentionally skipped here because they
+   * <p>The node, link, labels, and legend layers are intentionally skipped here because they
    * still hold state used while the project close sequence saves settings, and they are disposed in
    * a controlled order by {@code disposeProjectObjectGraph()}. The application-level political
    * boundaries layer is also skipped because it is managed by {@link NodusMapPanel}.
@@ -994,6 +1002,7 @@ public class NodusProject implements ShapeConstants {
   /** Returns true when the layer is disposed later by {@link #disposeProjectObjectGraph()}. */
   private boolean isDisposedElsewhere(Layer layer) {
     return layer == labelsLayer
+        || layer == legendLayer
         || containsLayer(nodeLayers, layer)
         || containsLayer(linkLayers, layer);
   }
@@ -1037,6 +1046,10 @@ public class NodusProject implements ShapeConstants {
     if (labelsLayer != null) {
       labelsLayer.dispose();
       labelsLayer = null;
+    }
+    if (legendLayer != null) {
+      legendLayer.dispose();
+      legendLayer = null;
     }
 
     styles.clear();
@@ -1224,6 +1237,15 @@ public class NodusProject implements ShapeConstants {
    */
   public NodusLocationLayer getLocationLayer() {
     return labelsLayer;
+  }
+
+  /**
+   * Returns the open project's legend and scale layer.
+   *
+   * @return the legend layer, or {@code null} if a project has yet to load it
+   */
+  public LegendLayer getLegendLayer() {
+    return legendLayer;
   }
 
   /**
@@ -1738,11 +1760,15 @@ public class NodusProject implements ShapeConstants {
       addOpenMapLayers(props);
     }
 
+    legendLayer = new LegendLayer(nodusMapPanel::getRenderingScaleThreshold);
+    legendLayer.restoreSettings(localProperties);
+    nodusMapPanel.getLayerHandler().addLayer(legendLayer, 0);
+
     Layer[] layer = nodusMapPanel.getLayerHandler().getLayers();
     String layerOrder = localProperties.getProperty(NodusC.PROP_MAP_ORDER, "");
 
     StringTokenizer st = new StringTokenizer(layerOrder, ",");
-    int position = 0;
+    int position = List.of(layerOrder.split(",")).contains(legendLayer.getName()) ? 0 : 1;
     while (st.hasMoreTokens()) {
       String currentLayer = st.nextToken();
 

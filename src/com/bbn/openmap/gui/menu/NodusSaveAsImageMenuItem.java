@@ -23,17 +23,12 @@ package com.bbn.openmap.gui.menu;
 
 import com.bbn.openmap.MapBean;
 import com.bbn.openmap.image.AbstractImageFormatter;
-import com.bbn.openmap.image.ImageFormatter;
-import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.event.ActionEvent;
-import java.awt.image.BufferedImage;
 import javax.swing.border.Border;
 import javax.swing.border.EmptyBorder;
 
 /**
- * Exports the map without the component border and includes result annotations at any image size.
+ * Exports the map without the component border.
  *
  * @author Bart Jourquin
  */
@@ -63,78 +58,11 @@ public class NodusSaveAsImageMenuItem extends SaveAsImageMenuItem {
       Border oldBorder = mb.getBorder();
       mb.setBorder(new EmptyBorder(0, 0, 0, 0));
 
-      AbstractImageFormatter formatter = getFormatter();
       try {
-        if (formatter != null && ResultMapDecoration.isPresent(mb)) {
-          setFormatter(new DecoratedFormatter(mb, formatter));
-        }
         super.actionPerformed(ae);
       } finally {
-        setFormatter(formatter);
         mb.setBorder(oldBorder);
       }
-    }
-  }
-
-  /** Adds annotations before encoding resized renders, which OpenMap paints layer by layer. */
-  static final class DecoratedFormatter extends AbstractImageFormatter {
-    private final MapBean map;
-    private final AbstractImageFormatter delegate;
-
-    DecoratedFormatter(MapBean map, AbstractImageFormatter delegate) {
-      this.map = map;
-      this.delegate = delegate;
-    }
-
-    @Override
-    public byte[] getImageFromMapBean(MapBean bean, int width, int height, boolean scaleImage) {
-      if (width == bean.getProjection().getWidth() && height == bean.getProjection().getHeight()) {
-        return delegate.getImageFromMapBean(bean, width, height, scaleImage);
-      }
-      return super.getImageFromMapBean(bean, width, height, scaleImage);
-    }
-
-    @Override
-    public Graphics getGraphics(int width, int height) {
-      Graphics graphics = delegate.getGraphics(width, height);
-      setBufferedImage(delegate.getBufferedImage());
-      return graphics;
-    }
-
-    @Override
-    public byte[] formatImage(BufferedImage image) {
-      Graphics2D graphics = image.createGraphics();
-      try {
-        ResultMapDecoration.paint(map, graphics, image.getWidth(), image.getHeight());
-      } finally {
-        graphics.dispose();
-      }
-      return delegate.formatImage(image);
-    }
-
-    @Override
-    public ImageFormatter makeClone() {
-      return delegate.makeClone();
-    }
-
-    @Override
-    public String getFormatLabel() {
-      return delegate.getFormatLabel();
-    }
-
-    @Override
-    public String getContentType() {
-      return delegate.getContentType();
-    }
-
-    @Override
-    protected boolean imageFormatSupportTransparentPixel() {
-      return false;
-    }
-
-    @Override
-    protected boolean imageFormatSupportAlphaChannel() {
-      return false;
     }
   }
 }

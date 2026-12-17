@@ -6,6 +6,7 @@
 package edu.uclouvain.core.nodus.compute.results;
 
 import com.bbn.openmap.dataAccess.shape.DbfTableModel;
+import com.bbn.openmap.layer.LegendLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.omGraphics.NodusOMGraphic;
 import com.bbn.openmap.omGraphics.OMGraphic;
@@ -28,7 +29,6 @@ import java.util.Set;
 
 /** Shared SQL value validation and signed, bounded map sizing. */
 final class ResultDisplay {
-  private final NodusMapPanel panel;
   private final NodusProject project;
   private final ResultMapDecoration.Options decoration;
   private final boolean relativeToView;
@@ -39,7 +39,6 @@ final class ResultDisplay {
 
   ResultDisplay(
       NodusMapPanel panel, boolean relativeToView, ResultMapDecoration.Options decoration) {
-    this.panel = panel;
     project = panel.getNodusProject();
     this.decoration = decoration;
     this.relativeToView = relativeToView;
@@ -197,21 +196,23 @@ final class ResultDisplay {
     }
     project.getLocationLayer().reloadData();
     project.getLocationLayer().doPrepare();
-    if (decoration == null || decoration.title().isEmpty() && !decoration.showLegend()) {
-      ResultMapDecoration.clear(panel.getMapBean(), links);
-    } else {
-      new ResultMapDecoration(
-              decoration,
-              defaultUnit,
-              links,
-              layers,
-              panel,
-              magnitude,
-              maximum,
-              relativeToView,
-              linkColors,
-              hasNegative)
-          .displayOn(panel.getMapBean());
+    LegendLayer legend = project.getLegendLayer();
+    if (legend != null) {
+      ResultMapDecoration result = null;
+      if (decoration != null && (!decoration.title().isEmpty() || decoration.showLegend())) {
+        result =
+            new ResultMapDecoration(
+                decoration,
+                defaultUnit,
+                links,
+                layers,
+                magnitude,
+                maximum,
+                relativeToView,
+                linkColors,
+                hasNegative);
+      }
+      legend.setResult(links, result);
     }
     return saved;
   }

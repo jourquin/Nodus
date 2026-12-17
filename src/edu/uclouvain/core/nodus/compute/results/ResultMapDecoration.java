@@ -6,16 +6,15 @@
 package edu.uclouvain.core.nodus.compute.results;
 
 import com.bbn.openmap.Environment;
-import com.bbn.openmap.MapBean;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.util.I18n;
-import edu.uclouvain.core.nodus.NodusMapPanel;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Paint;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
@@ -27,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.swing.JPositionChooser;
 
 /** Paints the titles and quantitative legends for the node and link results on a map. */
 public final class ResultMapDecoration {
@@ -37,36 +37,60 @@ public final class ResultMapDecoration {
   private static final Color INK = new Color(35, 44, 54);
   private static final Color BORDER = new Color(147, 156, 166);
 
-  private enum Key {
-    LINKS,
-    NODES
-  }
-
   /** Map positions for a title and legend. */
   public enum Position {
     /** Left end of the upper edge. */
-    UPPER_LEFT(0, false),
+    UPPER_LEFT(JPositionChooser.Position.TOP_LEFT),
     /** Center of the upper edge. */
-    CENTER_TOP(1, false),
+    CENTER_TOP(JPositionChooser.Position.TOP_CENTER),
     /** Right end of the upper edge. */
-    UPPER_RIGHT(2, false),
+    UPPER_RIGHT(JPositionChooser.Position.TOP_RIGHT),
     /** Left end of the lower edge. */
-    BOTTOM_LEFT(0, true),
+    BOTTOM_LEFT(JPositionChooser.Position.BOTTOM_LEFT),
     /** Center of the lower edge. */
-    CENTER_BOTTOM(1, true),
+    CENTER_BOTTOM(JPositionChooser.Position.BOTTOM_CENTER),
     /** Right end of the lower edge. */
-    BOTTOM_RIGHT(2, true);
+    BOTTOM_RIGHT(JPositionChooser.Position.BOTTOM_RIGHT);
 
+    private final JPositionChooser.Position chooserPosition;
     private final int column;
     private final boolean bottom;
 
-    Position(int column, boolean bottom) {
-      this.column = column;
-      this.bottom = bottom;
+    Position(JPositionChooser.Position chooserPosition) {
+      this.chooserPosition = chooserPosition;
+      column = chooserPosition.getColumn();
+      bottom = chooserPosition.getRow() == 2;
     }
 
-    private int edge(int height) {
-      return bottom ? height - MARGIN : MARGIN;
+    /**
+     * Returns the corresponding selection in a six-position chooser.
+     *
+     * @return the chooser position
+     */
+    public JPositionChooser.Position chooserPosition() {
+      return chooserPosition;
+    }
+
+    /**
+     * Converts a six-position chooser selection to a map position.
+     *
+     * @param position the selected position
+     * @return the corresponding map position
+     */
+    public static Position fromChooser(JPositionChooser.Position position) {
+      return switch (position) {
+        case TOP_LEFT -> UPPER_LEFT;
+        case TOP_CENTER -> CENTER_TOP;
+        case TOP_RIGHT -> UPPER_RIGHT;
+        case BOTTOM_LEFT -> BOTTOM_LEFT;
+        case BOTTOM_CENTER -> CENTER_BOTTOM;
+        case BOTTOM_RIGHT -> BOTTOM_RIGHT;
+        default -> throw new IllegalArgumentException("Invalid legend position: " + position);
+      };
+    }
+
+    private int edge(Rectangle view) {
+      return bottom ? view.y + view.height - MARGIN : view.y + MARGIN;
     }
   }
 
@@ -97,6 +121,14 @@ public final class ResultMapDecoration {
     }
   }
 
+  /**
+   * A result and the legend layer settings to use for this render.
+   *
+   * @param decoration result symbols and values
+   * @param options title, unit, visibility, and resolved position
+   */
+  public record Presentation(ResultMapDecoration decoration, Options options) {}
+
   private record Sample(String label, float size) {}
 
   private record SampleRow(String sign, List<Paint> paints) {}
@@ -115,8 +147,7 @@ public final class ResultMapDecoration {
   private final Options options;
   private final boolean links;
   private final List<NodusEsriLayer> layers;
-  private final NodusMapPanel panel;
-  private final String heading;
+  private final String symbol;
   private final String scope;
   private final String signNote;
   private final Map<NodusEsriLayer, LinkColors> linkColors;
@@ -127,22 +158,21 @@ public final class ResultMapDecoration {
       String defaultUnit,
       boolean links,
       NodusEsriLayer[] layers,
-      NodusMapPanel panel,
       double magnitude,
       int maximum,
       boolean relativeToView,
       Map<NodusEsriLayer, LinkColors> linkColors,
       boolean hasNegative) {
-    this.options = options;
+    this.options =
+        options.unit().isEmpty() && !defaultUnit.isEmpty()
+            ? new Options(options.title(), defaultUnit, options.showLegend(), options.position())
+            : options;
     this.links = links;
     this.layers = List.of(layers);
-    this.panel = panel;
-    String unit = options.unit().isEmpty() ? defaultUnit : options.unit();
-    String symbol =
+    symbol =
         links
             ? text("Link_width", "Link width by magnitude")
             : text("Node_size", "Node size by magnitude");
-    heading = unit.isEmpty() ? symbol : symbol + " (" + unit + ")";
     scope = relativeToView ? text("View_scale", "Scale based on the selected view") : "";
     this.linkColors = linkColors;
     signNote =
@@ -174,96 +204,81 @@ public final class ResultMapDecoration {
     return samples;
   }
 
-  void displayOn(MapBean map) {
-    map.putClientProperty(links ? Key.LINKS : Key.NODES, this);
-    map.repaint();
-  }
-
   /**
-   * Clears one result's title and legend when its layers are reset.
+   * Returns the result's requested position.
    *
-   * @param map map displaying the result
-   * @param links whether to clear the link result or the node result
+   * @return the position, or {@code null} for the layer's default
    */
-  public static void clear(MapBean map, boolean links) {
-    Key key = links ? Key.LINKS : Key.NODES;
-    if (map.getClientProperty(key) != null) {
-      map.putClientProperty(key, null);
-      map.repaint();
-    }
+  public Position position() {
+    return options.position();
   }
 
   /**
-   * Clears the map's result annotations when the scenario or project changes.
+   * Returns the result's default legend options, including the resolved display unit.
    *
-   * @param map map displaying the results
+   * @return the default options
    */
-  public static void clear(MapBean map) {
-    clear(map, true);
-    clear(map, false);
+  public Options options() {
+    return options;
   }
 
   /**
-   * Checks whether a map export might need a title or legend.
+   * Checks whether this result has a visible map layer.
    *
-   * @param map map to export
-   * @return whether the map has a result decoration
+   * @return whether the result's annotation can be displayed
    */
-  public static boolean isPresent(MapBean map) {
-    return map.getClientProperty(Key.LINKS) != null || map.getClientProperty(Key.NODES) != null;
+  public boolean isVisible() {
+    return layers.stream().anyMatch(layer -> layer.isVisible() && layer.isDisplayResults());
   }
 
   /**
-   * Returns the current or suggested position for a result in the dialog.
+   * Draws the visible result annotations in the area allocated by the legend layer.
    *
-   * @param map map displaying the results
-   * @param links whether the position applies to link results or node results
-   * @return the map position to select
-   */
-  public static Position positionFor(MapBean map, boolean links) {
-    ResultMapDecoration current =
-        (ResultMapDecoration) map.getClientProperty(links ? Key.LINKS : Key.NODES);
-    if (current != null && current.options.position() != null) {
-      return current.options.position();
-    }
-    return links || visibleDecoration(map, Key.LINKS) == null
-        ? Position.UPPER_LEFT
-        : Position.UPPER_RIGHT;
-  }
-
-  /**
-   * Draws the same result annotations on the map and on an exported render.
-   *
-   * @param map map holding the current results
    * @param graphics drawing surface
-   * @param width drawing width
-   * @param height drawing height
+   * @param view available area of the map
+   * @param reserved area occupied by the scale, if displayed
+   * @param link link result to draw, if any
+   * @param node node result to draw, if any
+   * @param renderStyles whether the map's zoom allows full result symbology
    */
-  public static void paint(MapBean map, Graphics2D graphics, int width, int height) {
-    ResultMapDecoration link = visibleDecoration(map, Key.LINKS);
-    ResultMapDecoration node = visibleDecoration(map, Key.NODES);
-    if (link == null && node == null || width <= 2 * MARGIN || height <= 2 * MARGIN) {
+  public static void paint(
+      Graphics2D graphics,
+      Rectangle view,
+      Rectangle reserved,
+      Presentation link,
+      Presentation node,
+      boolean renderStyles) {
+    if (link == null && node == null || view.width <= 2 * MARGIN || view.height <= 2 * MARGIN) {
       return;
     }
-    Position linkPosition = positionFor(map, true);
-    Position nodePosition = positionFor(map, false);
-    int availableWidth = width - 2 * MARGIN;
-    int availableHeight = height - 2 * MARGIN;
+    int availableWidth = view.width - 2 * MARGIN;
+    int availableHeight = view.height - 2 * MARGIN;
+    Position linkPosition = link == null ? null : link.options().position();
+    Position nodePosition = node == null ? null : node.options().position();
     if (link != null && node != null) {
       if (linkPosition == nodePosition) {
-        int edge = linkPosition.edge(height);
+        int edge = linkPosition.edge(view);
         int linkHeight =
-            link.paintCard(
+            link.decoration().paintCard(
                 graphics,
-                linkPosition,
-                width,
+                link.options(),
+                view,
                 availableWidth,
                 edge,
-                (availableHeight - MARGIN) / 2);
+                (availableHeight - MARGIN) / 2,
+                reserved,
+                renderStyles);
         int used = linkHeight == 0 ? 0 : linkHeight + MARGIN;
         int nextEdge = edge + (nodePosition.bottom ? -used : used);
-        node.paintCard(
-            graphics, nodePosition, width, availableWidth, nextEdge, availableHeight - used);
+        node.decoration().paintCard(
+            graphics,
+            node.options(),
+            view,
+            availableWidth,
+            nextEdge,
+            availableHeight - used,
+            reserved,
+            renderStyles);
         return;
       }
       if (linkPosition.bottom == nodePosition.bottom) {
@@ -275,44 +290,44 @@ public final class ResultMapDecoration {
       }
     }
     if (link != null) {
-      link.paintCard(
+      link.decoration().paintCard(
           graphics,
-          linkPosition,
-          width,
+          link.options(),
+          view,
           availableWidth,
-          linkPosition.edge(height),
-          availableHeight);
+          linkPosition.edge(view),
+          availableHeight,
+          reserved,
+          renderStyles);
     }
     if (node != null) {
-      node.paintCard(
+      node.decoration().paintCard(
           graphics,
-          nodePosition,
-          width,
+          node.options(),
+          view,
           availableWidth,
-          nodePosition.edge(height),
-          availableHeight);
+          nodePosition.edge(view),
+          availableHeight,
+          reserved,
+          renderStyles);
     }
-  }
-
-  private static ResultMapDecoration visibleDecoration(MapBean map, Key key) {
-    ResultMapDecoration decoration = (ResultMapDecoration) map.getClientProperty(key);
-    return decoration != null
-            && decoration.layers.stream()
-                .anyMatch(layer -> layer.isVisible() && layer.isDisplayResults())
-        ? decoration
-        : null;
   }
 
   private int paintCard(
       Graphics2D graphics,
-      Position position,
-      int width,
+      Options presentation,
+      Rectangle view,
       int availableWidth,
       int edge,
-      int availableHeight) {
+      int availableHeight,
+      Rectangle reserved,
+      boolean renderStyles) {
     if (availableWidth <= 2 * PADDING || availableHeight <= 2 * PADDING) {
       return 0;
     }
+    Position position = presentation.position();
+    String heading =
+        presentation.unit().isEmpty() ? symbol : symbol + " (" + presentation.unit() + ")";
     Graphics2D g = (Graphics2D) graphics.create();
     try {
       g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -323,9 +338,12 @@ public final class ResultMapDecoration {
       FontMetrics metrics = g.getFontMetrics(normal);
       FontMetrics titleMetrics = g.getFontMetrics(bold);
       List<String> notes = new ArrayList<>(2);
-      boolean showStyles = options.showLegend() && stylesVisible();
+      boolean showStyles =
+          presentation.showLegend()
+              && renderStyles
+              && layers.stream().anyMatch(ResultMapDecoration::showsResultStyles);
       List<SampleRow> rows = showStyles && !samples.isEmpty() ? sampleRows() : List.of();
-      if (options.showLegend()) {
+      if (presentation.showLegend()) {
         if (!showStyles) {
           notes.add(text("Styles_disabled", "Result symbols are currently hidden"));
         } else if (samples.isEmpty()) {
@@ -350,19 +368,25 @@ public final class ResultMapDecoration {
         cellWidth = Math.max(cellWidth, links ? 56 : Math.min(208, (int) largest + 8));
       }
       int contentWidth =
-          Math.max(cellWidth * samples.size(), titleMetrics.stringWidth(options.title()));
-      if (options.showLegend()) {
+          Math.max(cellWidth * samples.size(), titleMetrics.stringWidth(presentation.title()));
+      if (presentation.showLegend()) {
         contentWidth = Math.max(contentWidth, metrics.stringWidth(heading));
         for (String note : notes) {
           contentWidth = Math.max(contentWidth, metrics.stringWidth(note));
         }
       }
       int cardWidth = Math.min(availableWidth, contentWidth + 2 * PADDING);
+      int x = view.x + MARGIN + (view.width - 2 * MARGIN - cardWidth) * position.column / 2;
+      int inset = clearance(reserved, x, cardWidth, edge, position.bottom);
+      availableHeight -= inset;
+      if (availableHeight <= 2 * PADDING) {
+        return 0;
+      }
+      edge += position.bottom ? -inset : inset;
       int innerWidth = cardWidth - 2 * PADDING;
-      int x = MARGIN + (width - 2 * MARGIN - cardWidth) * position.column / 2;
       int textHeight =
-          (options.title().isEmpty() ? 0 : titleMetrics.getHeight() + 3)
-              + (options.showLegend() ? metrics.getHeight() * (1 + notes.size()) : 0);
+          (presentation.title().isEmpty() ? 0 : titleMetrics.getHeight() + 3)
+              + (presentation.showLegend() ? metrics.getHeight() * (1 + notes.size()) : 0);
       int cell = rows.isEmpty() ? 0 : innerWidth / samples.size();
       int symbolRoom =
           (availableHeight - 2 * PADDING - textHeight) / Math.max(1, rows.size())
@@ -380,12 +404,12 @@ public final class ResultMapDecoration {
       g.setColor(INK);
       g.clipRect(x + PADDING, top, innerWidth, cardHeight);
       int y = top + PADDING;
-      if (!options.title().isEmpty()) {
+      if (!presentation.title().isEmpty()) {
         g.setFont(bold);
-        drawText(g, options.title(), x + PADDING, y + titleMetrics.getAscent(), innerWidth);
+        drawText(g, presentation.title(), x + PADDING, y + titleMetrics.getAscent(), innerWidth);
         y += titleMetrics.getHeight() + 3;
       }
-      if (options.showLegend()) {
+      if (presentation.showLegend()) {
         g.setFont(normal);
         drawText(g, heading, x + PADDING, y + metrics.getAscent(), innerWidth);
         y += metrics.getHeight();
@@ -400,17 +424,21 @@ public final class ResultMapDecoration {
           y += metrics.getHeight();
         }
       }
-      return cardHeight;
+      return cardHeight + inset;
     } finally {
       g.dispose();
     }
   }
 
-  private boolean stylesVisible() {
-    float limit = panel.getRenderingScaleThreshold();
-    return (limit == -1 || panel.getMapBean().getScale() <= limit)
-        && layers.stream()
-            .anyMatch(ResultMapDecoration::showsResultStyles);
+  private static int clearance(Rectangle reserved, int x, int width, int edge, boolean bottom) {
+    if (reserved == null
+        || x >= reserved.x + reserved.width
+        || x + width <= reserved.x
+        || edge < reserved.y
+        || edge > reserved.y + reserved.height) {
+      return 0;
+    }
+    return (bottom ? edge - reserved.y : reserved.y + reserved.height - edge) + MARGIN;
   }
 
   private static boolean showsResultStyles(NodusEsriLayer layer) {

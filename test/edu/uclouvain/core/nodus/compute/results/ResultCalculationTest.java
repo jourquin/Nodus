@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.bbn.openmap.Layer;
+import com.bbn.openmap.event.LayerEvent;
+import com.bbn.openmap.gui.menu.PNGImageFormatter;
 import com.bbn.openmap.omGraphics.OMPoint;
 import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Position;
 import edu.uclouvain.core.nodus.compute.results.ResultsFixture.Links;
@@ -16,9 +19,11 @@ import edu.uclouvain.core.nodus.compute.results.ResultsFixture.Nodes;
 import edu.uclouvain.core.nodus.database.dbf.DBFReader;
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -26,6 +31,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
+import javax.imageio.ImageIO;
+import javax.swing.JCheckBox;
+import javax.swing.JPanel;
+import javax.swing.JPositionChooser;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -87,13 +97,12 @@ class ResultCalculationTest {
       assertTrue(combined.getRGB(20, 22) != 0, "Link title and legend on the left");
       assertTrue(combined.getRGB(780, 22) != 0, "Node title on the right");
 
-      ResultMapDecoration.clear(f.panel.map, true);
+      f.legend.setResult(true, null);
       BufferedImage nodesOnly = paintAnnotations(f);
       assertTrue(nodesOnly.getRGB(20, 22) != 0, "Remaining node title moves to the left");
       assertEquals(0, nodesOnly.getRGB(780, 22));
 
       assertTrue(new NodeResults(f.panel, false, false).readOD("SELECT id,qty FROM results"));
-      assertFalse(ResultMapDecoration.isPresent(f.panel.map));
       assertEquals(0, paintAnnotations(f).getRGB(20, 22));
       f.assertClean();
     }
@@ -117,7 +126,7 @@ class ResultCalculationTest {
         assertTrue(
             new LinkResults(f.panel, false, false, options)
                 .displayVolumes("SELECT id,qty FROM results"));
-        assertEquals(position, ResultMapDecoration.positionFor(f.panel.map, true));
+        assertEquals(position, f.legend.positionFor(true));
 
         BufferedImage map = paintAnnotations(f);
         positions.forEach(
@@ -149,12 +158,135 @@ class ResultCalculationTest {
       assertEquals(0, combined.getRGB(780, 542), "Gap between the titles");
       assertTrue(combined.getRGB(780, 524) != 0, "Node title stacked above the link title");
 
-      ResultMapDecoration.clear(f.panel.map, true);
+      f.legend.setResult(true, null);
       BufferedImage nodesOnly = paintAnnotations(f);
       assertTrue(nodesOnly.getRGB(780, 578) != 0, "Remaining node title at the selected edge");
       assertEquals(0, nodesOnly.getRGB(780, 524));
       f.assertClean();
     }
+  }
+
+  @Test
+  void openMapImageExporterRendersTheScaleAndResultLegendAtSeparatePositions() throws Exception {
+    try (ResultsFixture f = new ResultsFixture(directory, false)) {
+      f.panel.map.setBckgrnd(Color.BLACK);
+      f.panel.map.setLayers(
+          new LayerEvent(f.panel.layers, LayerEvent.REPLACE, new Layer[] {f.legend}));
+      f.add(30, 80, 8, 1, 0);
+      ResultMapDecoration.Options options =
+          new ResultMapDecoration.Options("Assigned freight", "tonnes", true);
+      assertTrue(
+          new LinkResults(f.panel, false, false, options)
+              .displayVolumes("SELECT id,qty FROM results"));
+      SwingUtilities.invokeAndWait(
+          () -> {
+            Container palette = (Container) f.legend.getGUI();
+            List<JPositionChooser> choosers = positionChoosers(palette);
+            assertEquals(2, choosers.size());
+            assertEquals(6, choosers.get(0).getNumberOfPositions());
+            assertEquals(6, choosers.get(1).getNumberOfPositions());
+            choosers.get(0).setPosition(JPositionChooser.Position.BOTTOM_LEFT);
+            choosers.get(1).setPosition(JPositionChooser.Position.TOP_RIGHT);
+            JCheckBox showLegend =
+                Stream.of(palette.getComponents())
+                    .filter(Container.class::isInstance)
+                    .map(Container.class::cast)
+                    .flatMap(container -> Stream.of(container.getComponents()))
+                    .filter(JCheckBox.class::isInstance)
+                    .map(JCheckBox.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            palette.setSize(palette.getPreferredSize());
+            palette.doLayout();
+            showLegend.getParent().doLayout();
+            JCheckBox showScale =
+                Stream.of(palette.getComponents())
+                    .filter(JCheckBox.class::isInstance)
+                    .map(JCheckBox.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(
+                showLegend.getParent().getX() + showLegend.getX(), showScale.getX());
+            assertFalse(showScale.isSelected());
+            showScale.doClick(0);
+          });
+
+      BufferedImage exported = exportResized(f);
+      assertTrue(new Color(exported.getRGB(620, 22)).getRed() > 200, "Scale at upper right");
+      assertTrue(new Color(exported.getRGB(20, 458)).getRed() > 200, "Legend at bottom left");
+
+      moveLegend(f, JPositionChooser.Position.TOP_LEFT);
+      BufferedImage bothAtTop = exportResized(f);
+      assertTrue(new Color(bothAtTop.getRGB(620, 22)).getRed() > 200, "Scale stays at upper right");
+      assertTrue(new Color(bothAtTop.getRGB(20, 22)).getRed() > 200, "Legend stays at upper left");
+
+      moveLegend(f, JPositionChooser.Position.TOP_RIGHT);
+      BufferedImage stacked = exportResized(f);
+      assertTrue(new Color(stacked.getRGB(620, 22)).getRed() > 200, "Scale stays at upper right");
+      assertTrue(new Color(stacked.getRGB(620, 70)).getRed() > 200, "Legend clears the scale");
+
+      f.legend.clearResults();
+      BufferedImage scaleOnly = exportResized(f);
+      assertTrue(new Color(scaleOnly.getRGB(620, 22)).getRed() > 200);
+      assertEquals(Color.BLACK.getRGB(), scaleOnly.getRGB(20, 458));
+
+      f.legend.setVisible(false);
+      BufferedImage hidden = exportResized(f);
+      assertEquals(Color.BLACK.getRGB(), hidden.getRGB(620, 22));
+      f.assertClean();
+    }
+  }
+
+  @Test
+  void layerSettingsCanHideAndRestoreAnAlreadyDisplayedResultLegend() throws Exception {
+    try (ResultsFixture f = new ResultsFixture(directory, false)) {
+      f.add(30, 80, 8, 1, 0);
+      ResultMapDecoration.Options options =
+          new ResultMapDecoration.Options("Assigned freight", "t", true);
+      assertTrue(
+          new LinkResults(f.panel, false, false, options)
+              .displayVolumes("SELECT id,qty FROM results"));
+      assertTrue(firstSwatchRow(paintAnnotations(f), Color.BLUE) >= 0);
+
+      SwingUtilities.invokeAndWait(
+          () -> {
+            Container palette = (Container) f.legend.getGUI();
+            JPanel legendControls = (JPanel) palette.getComponent(0);
+            JCheckBox showLegend =
+                Stream.of(legendControls.getComponents())
+                    .filter(JCheckBox.class::isInstance)
+                    .map(JCheckBox.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertTrue(showLegend.isSelected());
+            showLegend.doClick(0);
+            BufferedImage titleOnly = paintAnnotations(f);
+            assertEquals(-1, firstSwatchRow(titleOnly, Color.BLUE));
+            assertTrue(titleOnly.getRGB(20, 22) != 0, "The map title is still visible");
+
+            showLegend.doClick(0);
+            assertTrue(firstSwatchRow(paintAnnotations(f), Color.BLUE) >= 0);
+          });
+      f.assertClean();
+    }
+  }
+
+  private static List<JPositionChooser> positionChoosers(Container palette) {
+    return Stream.of(palette.getComponents())
+        .filter(JPositionChooser.class::isInstance)
+        .map(JPositionChooser.class::cast)
+        .toList();
+  }
+
+  private static void moveLegend(ResultsFixture fixture, JPositionChooser.Position position)
+      throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> positionChoosers((Container) fixture.legend.getGUI()).get(0).setPosition(position));
+  }
+
+  private static BufferedImage exportResized(ResultsFixture fixture) throws Exception {
+    byte[] bytes = new PNGImageFormatter().getImageFromMapBean(fixture.panel.map, 640, 480);
+    return ImageIO.read(new ByteArrayInputStream(bytes));
   }
 
   @Test
@@ -212,7 +344,7 @@ class ResultCalculationTest {
     BufferedImage image = new BufferedImage(800, 600, BufferedImage.TYPE_INT_ARGB);
     Graphics2D graphics = image.createGraphics();
     try {
-      ResultMapDecoration.paint(fixture.panel.map, graphics, image.getWidth(), image.getHeight());
+      fixture.legend.renderDataForProjection(fixture.panel.map.getProjection(), graphics);
     } finally {
       graphics.dispose();
     }

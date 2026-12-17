@@ -18,6 +18,7 @@ import com.bbn.openmap.dataAccess.shape.EsriPointList;
 import com.bbn.openmap.dataAccess.shape.EsriPolyline;
 import com.bbn.openmap.dataAccess.shape.EsriPolylineList;
 import com.bbn.openmap.layer.LabelLayer;
+import com.bbn.openmap.layer.LegendLayer;
 import com.bbn.openmap.layer.location.NodusLocationHandler;
 import com.bbn.openmap.layer.location.NodusLocationLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
@@ -67,6 +68,7 @@ final class ResultsFixture implements AutoCloseable {
   final NodusEsriLayer[] links;
   final NodusEsriLayer[] nodes;
   final RecordingLabel label = new RecordingLabel();
+  final LegendLayer legend = new LegendLayer();
   final NodusLocationLayer locations =
       new NodusLocationLayer() {
         private static final long serialVersionUID = 1L;
@@ -153,6 +155,11 @@ final class ResultsFixture implements AutoCloseable {
           @Override
           public NodusLocationLayer getLocationLayer() {
             return locations;
+          }
+
+          @Override
+          public LegendLayer getLegendLayer() {
+            return legend;
           }
 
           @Override
@@ -287,6 +294,7 @@ final class ResultsFixture implements AutoCloseable {
     if (open) {
       closeProject();
     }
+    legend.dispose();
     panel.map.dispose();
     JDBCUtils.setConnection(null);
   }

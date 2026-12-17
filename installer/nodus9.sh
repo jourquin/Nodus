@@ -35,4 +35,5 @@ java -cp "$NODUSCP" -DNODUS_HOME="$NODUS9_HOME" edu.uclouvain.core.nodus.utils.S
 . "$NODUS9_HOME"/jvmargs.sh
 
 # Launch Nodus
-java -cp "$NODUSCP" $JVMARGS -DNODUS_HOME="$NODUS9_HOME" edu.uclouvain.core.nodus.Nodus "$@"
+java -cp "$NODUSCP" $JVMARGS "--patch-module=java.desktop=$NODUS9_HOME/lib/JPositionChooser.jar" \
+    -DNODUS_HOME="$NODUS9_HOME" edu.uclouvain.core.nodus.Nodus "$@"

@@ -2,8 +2,9 @@
 <project basedir=".">
 	<!--import file="build.xml"/-->
 
-	<!-- Eclipse regenerates build.xml without javac's source encoding. Apply the
-	     project default here, including to the generated compiler tasks. -->
+	<!-- Keep the compiler and runtime module patches in sync. -->
+	<property name="swing.patch" value="--patch-module=java.desktop=${basedir}/lib/JPositionChooser.jar" />
+	<!-- Eclipse regenerates build.xml without javac's source encoding. -->
 	<presetdef name="javac">
 		<javac encoding="UTF-8" />
 	</presetdef>
@@ -71,14 +72,19 @@
 	    
 	<target name="ApiDoc" description="Makes the javadoc API html documents.">
 	    <antcall target="PrepareApiDoc" />
-		<javadoc sourcepath="${basedir}/src" destdir="${basedir}/api" maxmemory="256m"
-			excludepackagenames="com.bbn.openmap.layer.shape.displayindex,com.bbn.openmap.layer.image.capabilities,edu.uclouvain.core.nodus.database.sql" 
+		<javadoc destdir="${basedir}/api" maxmemory="256m" useexternalfile="true"
 			encoding="UTF-8" docencoding="UTF-8" charset="UTF-8" 
-			packagenames="com.bbn.openmap.*, edu.uclouvain.core.*" 
 			author="true" version="true" use="true" 
 			windowtitle="Nodus 9.2 API"
 			doctitle="Nodus" bottom="${copyrightString}"
-			classpathref="Nodus.classpath" failonerror="false" />
+			classpathref="Nodus.classpath" failonerror="false">
+			<arg value="${swing.patch}" />
+			<!-- Javadoc needs explicit source files when an unnamed module uses a patch. -->
+			<arg value="-sourcepath" />
+			<arg file="${basedir}/src" />
+			<fileset dir="${basedir}/src" includes="com/bbn/openmap/**/*.java,edu/uclouvain/core/**/*.java"
+				excludes="com/bbn/openmap/layer/shape/displayindex/*.java,com/bbn/openmap/layer/image/capabilities/*.java,edu/uclouvain/core/nodus/database/sql/*.java" />
+		</javadoc>
 	</target>
 
 	<!-- Launches IzPack installer -->
@@ -118,6 +124,7 @@
 		<javac debug="true" debuglevel="${debuglevel}" destdir="classes" includeantruntime="false" release="${target}" encoding="UTF-8">
 			<src path="src"/>
 		    <classpath refid="Nodus.classpath"/>
+			<compilerarg value="${swing.patch}"/>
 		</javac>
 		
 		

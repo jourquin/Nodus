@@ -39,6 +39,7 @@ projects. This index does not replace those texts.
 | [JCheckList][jchecklist] `JCheckList.jar` | Unversioned filename | Apache-2.0 |
 | [JFreeChart][jfreechart] `jfreechart-*` | 1.5.6 | LGPL-2.1-or-later |
 | [json-simple][json-simple] `json-simple-*` | 1.1.1 | Apache-2.0 |
+| [JPositionChooser](../JPositionChooser) `JPositionChooser.jar` | Unversioned filename | GPL-3.0-or-later |
 | [JResourcesMonitor][monitor] `JResourcesMonitor.jar` | Unversioned filename | Apache-2.0 |
 | [JUNG][jung] `jung-*` | 2.1.1 | BSD-3-Clause |
 | [Apache Log4j][log4j] `log4j-api-*` | 2.25.6 | Apache-2.0 |

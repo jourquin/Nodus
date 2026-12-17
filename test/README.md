@@ -89,7 +89,14 @@ run on the JDK that starts Ant.
 Eclipse also recognizes `test/` as a test source folder with a separate output
 directory. To use Eclipse's test results view, select the folder or a test class
 and choose **Run As > JUnit Test** with JUnit 5. This does not use the Ant targets
-or produce Ant's reports. Assignment tests replace the message presentation callback,
+or produce Ant's reports. Add the following VM argument to the JUnit launch configuration
+so Eclipse loads the Swing component used by the Legend layer.
+
+```text
+--patch-module=java.desktop="${workspace_loc:/Nodus/lib/JPositionChooser.jar}"
+```
+
+Assignment tests replace the message presentation callback,
 so completion dialogs do not appear even without `-Djava.awt.headless=true`.
 
 ## Build-file arrangement

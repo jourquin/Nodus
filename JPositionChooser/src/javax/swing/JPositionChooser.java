@@ -5,11 +5,11 @@
  *
  * <p>http://www.uclouvain.be
  *
- * <p>This file is part of Nodus.
+ * <p>This file is part of JPositionChooser, originally developed for Nodus.
  *
- * <p>Nodus is free software: you can redistribute it and/or modify it under the terms of the GNU
- * General Public License as published by the Free Software Foundation, either version 3 of the
- * License, or (at your option) any later version.
+ * <p>JPositionChooser is free software: you can redistribute it and/or modify it under the terms
+ * of the GNU General Public License as published by the Free Software Foundation, either version
+ * 3 of the License, or (at your option) any later version.
  *
  * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
@@ -19,11 +19,12 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.swing;
+package javax.swing;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
@@ -31,22 +32,17 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.util.Objects;
-
-import javax.swing.ButtonGroup;
-import javax.swing.Icon;
-import javax.swing.JPanel;
-import javax.swing.JToggleButton;
-import javax.swing.SwingConstants;
-import javax.swing.UIManager;
 
 /**
  * A Swing component for selecting the position of text or another object within a rectangular area.
  *
  * <p>The chooser displays either nine positions in a 3-by-3 grid or six positions in a 2-by-3 grid
  * (the middle row is omitted). Exactly one position is selected at all times. The icons are drawn
- * using Java2D and require no image resources or third-party libraries.
+ * using Java2D and require no image resources or third-party libraries. The default mode uses
+ * map thumbnails. Compact mode displays directional arrows in the same grid.
  *
  * <p>The number of positions can be changed after construction. When the middle row is removed, an
  * existing selection in that row is moved to the top row in the same column.
@@ -75,6 +71,9 @@ public class JPositionChooser extends JPanel {
 
   /** Name of the bound grid-size property. */
   public static final String NUMBER_OF_POSITIONS_PROPERTY = "numberOfPositions";
+
+  /** Name of the bound compact-mode property. */
+  public static final String COMPACT_PROPERTY = "compact";
 
   /**
    * The nine possible locations, ordered from left to right and from top to bottom. Coordinates are
@@ -176,6 +175,7 @@ public class JPositionChooser extends JPanel {
   private final ButtonGroup group = new ButtonGroup();
   private Position position;
   private int numberOfPositions;
+  private boolean compact;
 
   /** Creates a nine-position chooser with the center selected initially. */
   public JPositionChooser() {
@@ -283,7 +283,7 @@ public class JPositionChooser extends JPanel {
       return;
     }
 
-    Position oldPosition = position;
+    final Position oldPosition = position;
     this.numberOfPositions = numberOfPositions;
 
     if (!isPositionAvailable(position)) {
@@ -304,6 +304,39 @@ public class JPositionChooser extends JPanel {
    */
   public boolean isPositionAvailable(Position position) {
     return isAvailable(position, numberOfPositions);
+  }
+
+  /**
+   * Returns whether the chooser uses compact directional arrows.
+   *
+   * @return whether compact mode is enabled
+   */
+  public boolean isCompact() {
+    return compact;
+  }
+
+  /**
+   * Switches between compact arrows and full position thumbnails.
+   *
+   * @param compact whether to use compact arrows
+   */
+  public void setCompact(boolean compact) {
+    boolean oldCompact = this.compact;
+    if (oldCompact == compact) {
+      return;
+    }
+
+    this.compact = compact;
+    for (Position p : Position.values()) {
+      JToggleButton button = buttons[p.ordinal()];
+      button.setIcon(compact ? new ArrowIcon(p) : new PositionIcon(p));
+      button.setMargin(compact ? new Insets(0, 0, 0, 0) : new Insets(4, 5, 4, 5));
+      button.setContentAreaFilled(!compact);
+      button.setBorderPainted(!compact);
+      button.setPreferredSize(compact ? new Dimension(22, 22) : null);
+    }
+    rebuildGrid();
+    firePropertyChange(COMPACT_PROPERTY, oldCompact, compact);
   }
 
   /**
@@ -341,7 +374,8 @@ public class JPositionChooser extends JPanel {
    */
   private void rebuildGrid() {
     removeAll();
-    setLayout(new GridLayout(numberOfPositions / 3, 3, 2, 2));
+    int gap = compact ? 0 : 2;
+    setLayout(new GridLayout(numberOfPositions / 3, 3, gap, gap));
 
     for (Position p : Position.values()) {
       JToggleButton button = buttons[p.ordinal()];
@@ -353,6 +387,70 @@ public class JPositionChooser extends JPanel {
     buttons[position.ordinal()].setSelected(true);
     revalidate();
     repaint();
+  }
+
+  /** A directional arrow, with a square for the center of the grid. */
+  private static final class ArrowIcon implements Icon, java.io.Serializable {
+    private static final long serialVersionUID = 1L;
+    private static final int SIZE = 18;
+    private static final Color BLUE = new Color(0x1971C2);
+    private final Position position;
+
+    ArrowIcon(Position position) {
+      this.position = position;
+    }
+
+    @Override
+    public int getIconWidth() {
+      return SIZE;
+    }
+
+    @Override
+    public int getIconHeight() {
+      return SIZE;
+    }
+
+    @Override
+    public void paintIcon(Component component, Graphics graphics, int x, int y) {
+      Graphics2D g = (Graphics2D) graphics.create();
+      try {
+        g.translate(x, y);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        boolean selected =
+            component instanceof AbstractButton && ((AbstractButton) component).isSelected();
+        boolean enabled = component == null || component.isEnabled();
+        boolean focused = component != null && component.isFocusOwner();
+        if (selected) {
+          g.setColor(new Color(25, 113, 194, 70));
+          g.fillRoundRect(0, 0, SIZE, SIZE, 5, 5);
+        }
+        if (selected || focused) {
+          g.setColor(enabled ? BLUE : Color.GRAY);
+          g.drawRoundRect(0, 0, SIZE - 1, SIZE - 1, 5, 5);
+        }
+        g.setColor(enabled ? BLUE : Color.GRAY);
+        g.translate(SIZE / 2.0, SIZE / 2.0);
+        if (position == Position.CENTER) {
+          g.setStroke(new BasicStroke(2));
+          g.draw(new Rectangle2D.Double(-3, -3, 6, 6));
+          return;
+        }
+
+        g.rotate(Math.atan2(position.getColumn() - 1, 1 - position.getRow()));
+        Path2D arrow = new Path2D.Double();
+        arrow.moveTo(0, -7);
+        arrow.lineTo(5, -1);
+        arrow.lineTo(2, -1);
+        arrow.lineTo(2, 5);
+        arrow.lineTo(-2, 5);
+        arrow.lineTo(-2, -1);
+        arrow.lineTo(-5, -1);
+        arrow.closePath();
+        g.fill(arrow);
+      } finally {
+        g.dispose();
+      }
+    }
   }
 
   /**

@@ -18,6 +18,7 @@
         <pathelement location="lib/groovy/opentest4j-1.3.0.jar"/>
         <pathelement location="lib/j4r-1.1.1.jar"/>
         <pathelement location="lib/JCheckList.jar"/>
+        <pathelement location="lib/JPositionChooser.jar"/>
         <pathelement location="lib/jfreechart-1.5.6.jar"/>
         <pathelement location="lib/JResourcesMonitor.jar"/>
         <pathelement location="lib/jung-algorithms-2.1.1.jar"/>
@@ -136,6 +137,7 @@
         <pathelement location="lib"/>
         <pathelement location="lib/j4r-1.1.1.jar"/>
         <pathelement location="lib/JCheckList.jar"/>
+        <pathelement location="lib/JPositionChooser.jar"/>
         <pathelement location="lib/jfreechart-1.5.6.jar"/>
         <pathelement location="lib/JResourcesMonitor.jar"/>
         <pathelement location="lib/jung-api-2.1.1.jar"/>
@@ -252,6 +254,7 @@
         <pathelement location="lib"/>
         <pathelement location="lib/j4r-1.1.1.jar"/>
         <pathelement location="lib/JCheckList.jar"/>
+        <pathelement location="lib/JPositionChooser.jar"/>
         <pathelement location="lib/jfreechart-1.5.6.jar"/>
         <pathelement location="lib/JResourcesMonitor.jar"/>
         <pathelement location="lib/jung-api-2.1.1.jar"/>
@@ -390,10 +393,12 @@
         <javac debug="true" debuglevel="${debuglevel}" destdir="classes" includeantruntime="false" source="${source}" target="${target}">
             <src path="src"/>
             <classpath refid="Nodus.classpath"/>
+            <compilerarg value="${swing.patch}"/>
         </javac>
         <javac debug="true" debuglevel="${debuglevel}" destdir="test-build/classes" includeantruntime="false" source="${source}" target="${target}">
             <src path="test"/>
             <classpath refid="Nodus.classpath"/>
+            <compilerarg value="${swing.patch}"/>
         </javac>
     </target>
     <target description="Build all projects which reference this project. Useful to propagate changes." name="build-refprojects"/>
@@ -402,12 +407,14 @@
         <junit fork="yes" printsummary="withOutAndErr">
             <formatter type="xml"/>
             <jvmarg line="-ea"/>
+            <jvmarg value="${swing.patch}"/>
             <classpath refid="run.Nodus (1).classpath"/>
         </junit>
     </target>
     <target name="Nodus">
         <java classname="edu.uclouvain.core.nodus.Nodus" failonerror="true" fork="yes">
             <jvmarg line="-Xmx6G -Xms4G -Dfile.encoding=UTF-8 --add-exports=java.desktop/com.apple.eawt=ALL-UNNAMED"/>
+            <jvmarg value="${swing.patch}"/>
             <classpath refid="run.Nodus.classpath"/>
         </java>
     </target>

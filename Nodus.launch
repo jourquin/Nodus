@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<launchConfiguration type="org.eclipse.jdt.launching.localJavaApplication">
+	<stringAttribute key="org.eclipse.jdt.launching.MAIN_TYPE" value="edu.uclouvain.core.nodus.Nodus"/>
+	<stringAttribute key="org.eclipse.jdt.launching.PROJECT_ATTR" value="Nodus"/>
+	<stringAttribute key="org.eclipse.jdt.launching.VM_ARGUMENTS" value="-Xmx6G -Xms4G -Dfile.encoding=UTF-8 --add-exports=java.desktop/com.apple.eawt=ALL-UNNAMED --patch-module=java.desktop=&quot;${workspace_loc:/Nodus/lib/JPositionChooser.jar}&quot;"/>
+</launchConfiguration>

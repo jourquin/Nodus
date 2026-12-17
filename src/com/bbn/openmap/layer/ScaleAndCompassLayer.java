@@ -26,10 +26,8 @@ import com.bbn.openmap.omGraphics.OMGraphicList;
 import com.bbn.openmap.omGraphics.OMLine;
 import com.bbn.openmap.omGraphics.OMRaster;
 import com.bbn.openmap.omGraphics.OMText;
-import com.bbn.openmap.proj.GreatCircle;
 import com.bbn.openmap.proj.Length;
 import com.bbn.openmap.proj.Projection;
-import com.bbn.openmap.proj.coords.LatLonPoint;
 import com.bbn.openmap.util.I18n;
 import com.bbn.openmap.util.PropUtils;
 import java.awt.BasicStroke;
@@ -309,13 +307,7 @@ public class ScaleAndCompassLayer extends OMGraphicHandlerLayer {
     int leftX = w + locationXoffset - currentWidth;
     int rightX = w + locationXoffset;
 
-    LatLonPoint.Double loc1 = projection.inverse(leftX, lowerY);
-    LatLonPoint.Double loc2 = projection.inverse(rightX, lowerY);
-
-    double dist =
-        GreatCircle.sphericalDistance(
-            loc1.getRadLat(), loc1.getRadLon(), loc2.getRadLat(), loc2.getRadLon());
-    dist = unitOfMeasure.fromRadians(dist);
+    double dist = MapScaleBar.distance(projection, leftX, rightX, lowerY, unitOfMeasure);
 
     // Find the relevant scale
     int scaleIndex = 0;
@@ -334,13 +326,7 @@ public class ScaleAndCompassLayer extends OMGraphicHandlerLayer {
       leftX = w + locationXoffset - currentWidth;
       rightX = w + locationXoffset;
 
-      loc1 = projection.inverse(leftX, lowerY);
-      loc2 = projection.inverse(rightX, lowerY);
-
-      dist =
-          GreatCircle.sphericalDistance(
-              loc1.getRadLat(), loc1.getRadLon(), loc2.getRadLat(), loc2.getRadLon());
-      dist = unitOfMeasure.fromRadians(dist);
+      dist = MapScaleBar.distance(projection, leftX, rightX, lowerY, unitOfMeasure);
     }
 
     OMGraphicList graphics = new OMGraphicList();

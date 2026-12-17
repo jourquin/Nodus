@@ -70,6 +70,11 @@ class ExtensionApiCompatibilityTest {
     assertTrue(
         current.remove(
             "public boolean edu.uclouvain.core.nodus.NodusProject.supportsDatabaseCompaction()"));
+    // The project exposes its mandatory legend layer alongside the location layer.
+    assertTrue(
+        current.remove(
+            "public com.bbn.openmap.layer.LegendLayer "
+                + "edu.uclouvain.core.nodus.NodusProject.getLegendLayer()"));
     assertEquals(Files.readAllLines(FIXTURES.resolve("api.txt")), current);
   }
 
