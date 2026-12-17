@@ -1,5 +1,6 @@
 # Nodus 9.2 <a href="https://doi.org/10.5281/zenodo.3634540"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.3634540.svg" alt="DOI 10.5281/zenodo.3634540"></a>
 
+**Nodus 9.2 is work in progress, not yet released. Latest release is Nodus 9.1**
 
 Nodus is transportation network modeling software designed specifically for multimodal and
 intermodal freight transport. It is developed at the Center for Operations Research and
