@@ -30,11 +30,15 @@ import com.bbn.openmap.omGraphics.MapPolylineDetail;
 import com.bbn.openmap.omGraphics.MapPolylineDetail.Measurement;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.omGraphics.OMGraphicList;
+import com.bbn.openmap.omGraphics.OMPoly;
 import com.bbn.openmap.omGraphics.event.NodusMapMouseInterpreter;
 import com.bbn.openmap.proj.Projection;
 import com.bbn.openmap.proj.coords.LatLonPoint;
 import com.bbn.openmap.util.MoreMath;
 import edu.uclouvain.core.nodus.NodusC;
+import java.awt.Shape;
+import java.awt.geom.PathIterator;
+import java.awt.geom.Rectangle2D;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Properties;
@@ -70,6 +74,9 @@ public class FastEsriLayer extends EsriLayer {
     final DisplaySpatialIndex index;
     final MapPolylineDetail detail;
     final OMGraphicList visible;
+    final OMGraphicList matches;
+    final String projectionId;
+    volatile OMGraphicList inView;
 
     RenderCache(
         long revision,
@@ -77,13 +84,17 @@ public class FastEsriLayer extends EsriLayer {
         int sourceSize,
         DisplaySpatialIndex index,
         MapPolylineDetail detail,
-        OMGraphicList visible) {
+        OMGraphicList visible,
+        OMGraphicList matches,
+        String projectionId) {
       this.revision = revision;
       this.source = source;
       this.sourceSize = sourceSize;
       this.index = index;
       this.detail = detail;
       this.visible = visible;
+      this.matches = matches;
+      this.projectionId = projectionId;
     }
   }
 
@@ -238,6 +249,103 @@ public class FastEsriLayer extends EsriLayer {
   }
 
   /**
+   * Returns the source graphics whose projected geometry intersects the requested viewport.
+   *
+   * @param projection map viewport, or {@code null} for all source graphics
+   * @return intersecting graphics in source order without selection overlays
+   */
+  public OMGraphicList getGraphicsInView(Projection projection) {
+    if (disposed) {
+      return new OMGraphicList();
+    }
+    EsriGraphicList source = getEsriGraphicList();
+    if (source == null || projection == null) {
+      return source == null ? new OMGraphicList() : source;
+    }
+    RenderCache cache = renderCache;
+    DisplaySpatialIndex index;
+    if (cache != null && cache.source == source && cache.sourceSize == source.size()
+        && cache.revision == geometryRevision.get()) {
+      if (projection.getProjectionID().equals(cache.projectionId)) {
+        OMGraphicList inView = cache.inView;
+        if (inView == null) {
+          inView = intersectingGraphics(cache.matches, projection, true);
+          cache.inView = inView;
+        }
+        return inView;
+      }
+      index = cache.index;
+    } else {
+      OMGraphicList snapshot;
+      synchronized (source) {
+        snapshot = new OMGraphicList(source);
+      }
+      index = createSpatialIndex(snapshot);
+    }
+    try {
+      return intersectingGraphics(getSpatialList(index, projection), projection, false);
+    } catch (IOException | FormatException ex) {
+      return new OMGraphicList();
+    }
+  }
+
+  private static OMGraphicList intersectingGraphics(
+      OMGraphicList candidates, Projection projection, boolean projected) {
+    Rectangle2D viewport =
+        new Rectangle2D.Double(0, 0, projection.getWidth(), projection.getHeight());
+    OMGraphicList result = new OMGraphicList();
+    for (OMGraphic graphic : candidates) {
+      Shape shape = projected ? graphic.getShape() : null;
+      if (shape == null) {
+        OMGraphic copy = (OMGraphic) graphic.clone();
+        copy.setShape(null);
+        if (copy.generate(projection)) {
+          shape = copy.getShape();
+        }
+      }
+      if (shape != null
+          && (graphic instanceof OMPoly
+              ? crossesViewport(shape, viewport)
+              : shape.intersects(viewport))) {
+        result.add(graphic);
+      }
+    }
+    return result;
+  }
+
+  private static boolean crossesViewport(Shape shape, Rectangle2D viewport) {
+    if (viewport.contains(shape.getBounds2D())) {
+      return true;
+    }
+    // Shape.intersects treats an open polyline as a filled polygon.
+    PathIterator path = shape.getPathIterator(null, 0.5);
+    double[] point = new double[2];
+    double x = 0;
+    double y = 0;
+    double startX = 0;
+    double startY = 0;
+    while (!path.isDone()) {
+      int segment = path.currentSegment(point);
+      if (segment == PathIterator.SEG_MOVETO) {
+        startX = point[0];
+        startY = point[1];
+      } else {
+        if (segment == PathIterator.SEG_CLOSE) {
+          point[0] = startX;
+          point[1] = startY;
+        }
+        if (viewport.intersectsLine(x, y, point[0], point[1])) {
+          return true;
+        }
+      }
+      x = point[0];
+      y = point[1];
+      path.next();
+    }
+    return false;
+  }
+
+  /**
    * Returns source graphics without building a display index during database or editing work.
    *
    * @return The layer's source graphics.
@@ -348,7 +456,8 @@ public class FastEsriLayer extends EsriLayer {
         if (disposed || revision != geometryRevision.get() || sourceSize != source.size()) {
           return null;
         }
-        renderCache = new RenderCache(revision, source, sourceSize, index, detail, null);
+        renderCache =
+            new RenderCache(revision, source, sourceSize, index, detail, null, null, null);
       }
     } else {
       index = cache.index;
@@ -397,7 +506,10 @@ public class FastEsriLayer extends EsriLayer {
           || !projection.equals(getProjection())) {
         return null;
       }
-      renderCache = new RenderCache(revision, source, sourceSize, index, detail, visible);
+      renderCache =
+          new RenderCache(
+              revision, source, sourceSize, index, detail, visible, matches,
+              projection.getProjectionID());
     }
     if (audit) {
       long finished = System.nanoTime();

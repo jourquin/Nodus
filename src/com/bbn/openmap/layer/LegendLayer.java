@@ -8,6 +8,8 @@ package com.bbn.openmap.layer;
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.event.ProjectionEvent;
+import com.bbn.openmap.layer.NetworkLegend.Grouping;
+import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.proj.Length;
 import com.bbn.openmap.proj.Projection;
 import com.bbn.openmap.util.I18n;
@@ -15,6 +17,8 @@ import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration;
 import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Options;
 import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Position;
 import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Presentation;
+import edu.uclouvain.swing.DefaultCheckListModel;
+import edu.uclouvain.swing.JCheckList;
 import edu.uclouvain.swing.JPositionChooser;
 import java.awt.Component;
 import java.awt.FlowLayout;
@@ -24,9 +28,16 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Rectangle;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.function.DoubleSupplier;
+import java.util.function.IntFunction;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import javax.swing.Box;
+import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -34,6 +45,8 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JRadioButton;
+import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 
 /** Project layer for result titles and legends and an optional cartographic scale bar. */
@@ -44,6 +57,9 @@ public final class LegendLayer extends Layer {
   private static final String SHOW_LEGEND = "legend.show";
   private static final String MAP_TITLE = "legend.map.title";
   private static final String LEGEND_POSITION = "legend.position";
+  private static final String LEGEND_LAYER = "legend.layer.";
+  private static final String LINKS_BY_MODE = "legend.links.byMode";
+  private static final String NODES_BY_SYMBOL = "legend.nodes.bySymbol";
   private static final String SCALE_VISIBLE = "legend.scale.visible";
   private static final String SCALE_POSITION = "legend.scale.position";
   private static final String SCALE_UNIT = "legend.scale.unit";
@@ -51,6 +67,19 @@ public final class LegendLayer extends Layer {
       List.of(Length.KM, Length.METER, Length.NM, Length.MILE);
 
   private record Labels(String title, String unit) {}
+
+  private record LayerChoice(String id, String label) {
+    @Override
+    public String toString() {
+      return label;
+    }
+  }
+
+  private record GroupingChoices(JRadioButton byMode, JRadioButton bySymbol) {
+    Grouping selection() {
+      return new Grouping(byMode.isSelected(), bySymbol.isSelected());
+    }
+  }
 
   private record Result(ResultMapDecoration decoration, Position position, Labels edited) {
     Result at(Position position) {
@@ -70,9 +99,12 @@ public final class LegendLayer extends Layer {
   private record Scale(boolean visible, Position position, Length unit) {}
 
   private final DoubleSupplier renderingScaleThreshold;
+  private volatile NetworkLegend networkLegend;
   private volatile Result links;
   private volatile Result nodes;
   private volatile boolean showLegend = true;
+  private volatile Set<String> excludedLayers = Set.of();
+  private volatile Grouping grouping = Grouping.BY_LAYER;
   private volatile String mapTitle = "";
   private volatile Position legendPosition;
   private volatile Scale scale = new Scale(false, Position.BOTTOM_RIGHT, Length.KM);
@@ -92,6 +124,23 @@ public final class LegendLayer extends Layer {
     setName(text("Legend", "Legend"));
     setRemovable(false);
     setVisible(true);
+  }
+
+  /**
+   * Supplies the base network layers and labels to use when no result is visible.
+   *
+   * @param links project link layers
+   * @param nodes project node layers
+   * @param projectProperties project properties containing optional mode labels
+   * @param nodeStyleName lookup for a configured node style name
+   */
+  public void setNetwork(
+      NodusEsriLayer[] links,
+      NodusEsriLayer[] nodes,
+      Properties projectProperties,
+      IntFunction<String> nodeStyleName) {
+    networkLegend = new NetworkLegend(links, nodes, projectProperties, nodeStyleName);
+    repaint();
   }
 
   /**
@@ -173,26 +222,42 @@ public final class LegendLayer extends Layer {
     Result node = Result.visible(nodes);
     Rectangle view = new Rectangle(projection.getWidth(), projection.getHeight());
     boolean legendsVisible = showLegend;
-    Presentation linkPresentation = presentation(link, true, legendsVisible);
-    Presentation nodePresentation = presentation(node, linkPresentation == null, legendsVisible);
-    if (linkPresentation == null && nodePresentation == null) {
-      ResultMapDecoration.paintTitle(g, view, scaleBounds, mapTitle, resolvePosition(null, true));
-      return;
-    }
+    Set<String> excluded = excludedLayers;
+    Predicate<NodusEsriLayer> included = layer -> !excluded.contains(layerId(layer));
+    Presentation linkPresentation = presentation(link, true, legendsVisible, included);
+    Presentation nodePresentation =
+        presentation(node, linkPresentation == null, legendsVisible, included);
     double threshold = renderingScaleThreshold.getAsDouble();
     Projection current = getProjection();
     boolean renderStyles =
         threshold == -1 || (current == null ? projection : current).getScale() <= threshold;
+    if (linkPresentation == null && nodePresentation == null) {
+      NetworkLegend network = networkLegend;
+      Position position = resolvePosition(null, true);
+      if (network != null && legendsVisible && link == null && node == null) {
+        ResultMapDecoration.paintNetwork(
+            g, view, scaleBounds, mapTitle, position,
+            network.entries(renderStyles, included, grouping));
+      } else {
+        ResultMapDecoration.paintTitle(g, view, scaleBounds, mapTitle, position);
+      }
+      return;
+    }
     ResultMapDecoration.paint(
-        g, view, scaleBounds, linkPresentation, nodePresentation, renderStyles);
+        g, view, scaleBounds, linkPresentation, nodePresentation, renderStyles, projection,
+        included);
   }
 
-  private Presentation presentation(Result result, boolean preferLeft, boolean legendsVisible) {
+  private Presentation presentation(
+      Result result, boolean preferLeft, boolean legendsVisible,
+      Predicate<NodusEsriLayer> included) {
     if (result == null) {
       return null;
     }
     Labels labels = result.labels();
-    boolean show = legendsVisible && result.decoration().options().showLegend();
+    boolean show =
+        legendsVisible && result.decoration().options().showLegend()
+            && result.decoration().isVisible(included);
     if (!show && labels.title().isEmpty()) {
       return null;
     }
@@ -274,10 +339,13 @@ public final class LegendLayer extends Layer {
     JTextField title = new JTextField(24);
     title.setToolTipText(text("Map_title_tooltip", "Leave blank to omit the map title."));
     JPanel fields = new JPanel(new GridBagLayout());
+    DefaultCheckListModel<LayerChoice> layers = addLayerChoices(fields);
+    GroupingChoices groupingChoices = addGroupingChoices(fields);
     if (Result.visible(link) == null && Result.visible(node) == null) {
       title.setText(mapTitle);
       addSetting(fields, 0, text("Map_title", "Map title"), title);
       if (confirmLegendEdit(owner, fields, dialogTitle)) {
+        saveNetworkChoices(layers, groupingChoices);
         mapTitle = title.getText().strip();
         repaint();
       }
@@ -307,10 +375,84 @@ public final class LegendLayer extends Layer {
     addSetting(fields, 1, text("Map_title", "Map title"), title);
     addSetting(fields, 2, text("Units", "Units"), unit);
     if (confirmLegendEdit(owner, fields, dialogTitle)) {
+      saveNetworkChoices(layers, groupingChoices);
       editResult(
           resultChoice.getSelectedIndex() == 0,
           new Labels(title.getText().strip(), unit.getText().strip()));
     }
+  }
+
+  private DefaultCheckListModel<LayerChoice> addLayerChoices(JPanel fields) {
+    DefaultCheckListModel<LayerChoice> model = new DefaultCheckListModel<>();
+    NetworkLegend network = networkLegend;
+    if (network == null) {
+      return model;
+    }
+    Set<String> excluded = excludedLayers;
+    for (NodusEsriLayer layer : network.layers()) {
+      LayerChoice choice = new LayerChoice(layerId(layer), layer.getName());
+      model.addItem(choice);
+      if (!excluded.contains(choice.id())) {
+        model.checkItem(model.getSize() - 1);
+      }
+    }
+    if (model.getSize() > 0) {
+      JCheckList<LayerChoice> list = new JCheckList<>(model);
+      list.setVisibleRowCount(Math.min(6, model.getSize()));
+      String label = text("Legend_layers", "Legend layers");
+      list.getAccessibleContext().setAccessibleName(label);
+      addSetting(fields, 5, label, new JScrollPane(list));
+    }
+    return model;
+  }
+
+  private GroupingChoices addGroupingChoices(JPanel fields) {
+    Grouping saved = grouping;
+    JRadioButton byMode = new JRadioButton(text("By_mode", "By mode"), saved.linksByMode());
+    JRadioButton bySymbol = new JRadioButton(text("By_symbol", "By symbol"), saved.nodesBySymbol());
+    NetworkLegend network = networkLegend;
+    if (network != null && network.hasLinks()) {
+      addGroupingChoice(fields, 3, text("Network_links", "Network links"), byMode);
+    }
+    if (network != null && network.hasNodes()) {
+      addGroupingChoice(fields, 4, text("Network_nodes", "Network nodes"), bySymbol);
+    }
+    return new GroupingChoices(byMode, bySymbol);
+  }
+
+  private static void addGroupingChoice(
+      JPanel fields, int row, String label, JRadioButton alternative) {
+    JRadioButton byLayer =
+        new JRadioButton(text("By_layer", "By layer"), !alternative.isSelected());
+    ButtonGroup buttons = new ButtonGroup();
+    buttons.add(byLayer);
+    buttons.add(alternative);
+    JPanel choices = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+    choices.add(byLayer);
+    choices.add(Box.createHorizontalStrut(8));
+    choices.add(alternative);
+    addSetting(fields, row, label, choices);
+  }
+
+  private void saveNetworkChoices(
+      DefaultCheckListModel<LayerChoice> model, GroupingChoices groupingChoices) {
+    Set<String> excluded = new HashSet<>(excludedLayers);
+    for (int i = 0; i < model.getSize(); i++) {
+      String id = model.getElementAt(i).id();
+      if (model.isChecked(i)) {
+        excluded.remove(id);
+      } else {
+        excluded.add(id);
+      }
+    }
+    excludedLayers = Set.copyOf(excluded);
+    grouping = groupingChoices.selection();
+    repaint();
+  }
+
+  private static String layerId(NodusEsriLayer layer) {
+    String table = layer.getTableName();
+    return table == null || table.isBlank() ? layer.getName() : table;
   }
 
   private static boolean confirmLegendEdit(Component owner, JPanel fields, String title) {
@@ -371,6 +513,14 @@ public final class LegendLayer extends Layer {
   public void restoreSettings(Properties properties) {
     setVisible(Boolean.parseBoolean(properties.getProperty(VISIBLE, "true")));
     showLegend = Boolean.parseBoolean(properties.getProperty(SHOW_LEGEND, "true"));
+    grouping = new Grouping(
+        Boolean.parseBoolean(properties.getProperty(LINKS_BY_MODE)),
+        Boolean.parseBoolean(properties.getProperty(NODES_BY_SYMBOL)));
+    excludedLayers = properties.stringPropertyNames().stream()
+        .filter(key -> key.startsWith(LEGEND_LAYER))
+        .filter(key -> !Boolean.parseBoolean(properties.getProperty(key)))
+        .map(key -> key.substring(LEGEND_LAYER.length()))
+        .collect(Collectors.toUnmodifiableSet());
     mapTitle = properties.getProperty(MAP_TITLE, "").strip();
     legendPosition = readPosition(properties, LEGEND_POSITION, null);
     Length unit = Length.get(properties.getProperty(SCALE_UNIT, Length.KM.getAbbr()));
@@ -390,6 +540,20 @@ public final class LegendLayer extends Layer {
   public void saveSettings(Properties properties) {
     properties.setProperty(VISIBLE, Boolean.toString(isVisible()));
     properties.setProperty(SHOW_LEGEND, Boolean.toString(showLegend));
+    Grouping saved = grouping;
+    if (saved.linksByMode()) {
+      properties.setProperty(LINKS_BY_MODE, "true");
+    } else {
+      properties.remove(LINKS_BY_MODE);
+    }
+    if (saved.nodesBySymbol()) {
+      properties.setProperty(NODES_BY_SYMBOL, "true");
+    } else {
+      properties.remove(NODES_BY_SYMBOL);
+    }
+    properties.stringPropertyNames().stream().filter(key -> key.startsWith(LEGEND_LAYER))
+        .forEach(properties::remove);
+    excludedLayers.forEach(id -> properties.setProperty(LEGEND_LAYER + id, "false"));
     String title = mapTitle;
     if (title.isEmpty()) {
       properties.remove(MAP_TITLE);
@@ -420,6 +584,7 @@ public final class LegendLayer extends Layer {
   public synchronized void dispose() {
     links = null;
     nodes = null;
+    networkLegend = null;
     super.dispose();
   }
 

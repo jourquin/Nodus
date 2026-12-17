@@ -16,6 +16,11 @@
 network.nodes= centroids road_points iww_points rail_points terminals
 network.links= road_polylines iww_polylines rail_polylines road_con iww_con rail_con
 
+# Optional names for the mode IDs shown in the network legend.
+mode.1=Road
+mode.2=IWW
+mode.3=Rail
+
 # This property specifies a list of additional DBF tables to import in the DBMS,
 # such as orifin-destination tables for instance. This is not mandatory.
 importTables= od_road od_iww od_rail

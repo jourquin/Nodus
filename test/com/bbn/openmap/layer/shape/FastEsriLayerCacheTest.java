@@ -29,6 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import com.bbn.openmap.dataAccess.shape.EsriGraphicList;
 import com.bbn.openmap.dataAccess.shape.EsriPoint;
 import com.bbn.openmap.dataAccess.shape.EsriPointList;
+import com.bbn.openmap.dataAccess.shape.EsriPolyline;
+import com.bbn.openmap.dataAccess.shape.EsriPolylineList;
 import com.bbn.openmap.layer.shape.displayindex.DisplaySpatialIndex;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.omGraphics.OMGraphicList;
@@ -41,6 +43,30 @@ import org.junit.jupiter.api.Test;
 
 /** Runs actual layer preparation synchronously; only loading and index-build observation differ. */
 class FastEsriLayerCacheTest {
+  @Test
+  void viewportQueryKeepsCrossingLinesAndRejectsOffscreenLinesWithOverlappingBounds() {
+    try (Layer layer = new Layer()) {
+      Mercator projection = projection(0, 1000000, 800);
+      layer.setProjection(projection);
+      layer.source = new EsriPolylineList();
+      EsriPolyline crossing =
+          line(projection.inverse(-50, 300), projection.inverse(850, 300));
+      EsriPolyline offscreen =
+          line(projection.inverse(750, 800), projection.inverse(1000, 550));
+      layer.source.add(crossing);
+      layer.source.add(offscreen);
+      assertEquals(List.of(crossing), new ArrayList<>(layer.getGraphicsInView(projection)));
+      assertNotNull(layer.prepare());
+      assertEquals(List.of(crossing), new ArrayList<>(layer.getGraphicsInView(projection)));
+    }
+  }
+
+  private static EsriPolyline line(LatLonPoint a, LatLonPoint b) {
+    return new EsriPolyline(
+        new double[] {a.getLatitude(), a.getLongitude(), b.getLatitude(), b.getLongitude()},
+        OMGraphic.DECIMAL_DEGREES, OMGraphic.LINETYPE_STRAIGHT);
+  }
+
   @Test
   void panZoomResizeAndStyleChangesReuseTheIndexButRefreshVisibleObjects() {
     try (Layer layer = new Layer()) {

@@ -44,10 +44,8 @@ import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.Image;
 import java.awt.Insets;
 import java.awt.Shape;
-import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
 import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
@@ -71,6 +69,7 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -81,6 +80,9 @@ import javax.swing.WindowConstants;
 import javax.swing.border.LineBorder;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
+import javax.swing.plaf.basic.ComboPopup;
 import javax.swing.table.TableCellEditor;
 import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableColumn;
@@ -605,9 +607,7 @@ public class DbfEditDlg extends EscapeDialog implements ShapeConstants {
           new BufferedImage(sampleLabelWidth, sampleLabelHeight, BufferedImage.TYPE_INT_ARGB);
     }
 
-    sampleStyleImage.createGraphics();
-
-    Graphics2D g2 = (Graphics2D) sampleStyleImage.getGraphics();
+    Graphics2D g2 = sampleStyleImage.createGraphics();
     g2.setBackground(Color.white);
     g2.clearRect(0, 0, sampleLabelWidth, sampleLabelHeight);
 
@@ -698,8 +698,7 @@ public class DbfEditDlg extends EscapeDialog implements ShapeConstants {
 
     g2.dispose();
 
-    Image image = Toolkit.getDefaultToolkit().createImage(sampleStyleImage.getSource());
-    sampleLabel.setIcon(new ImageIcon(image));
+    sampleLabel.setIcon(new ImageIcon(sampleStyleImage));
   }
 
   /**
@@ -1015,13 +1014,12 @@ public class DbfEditDlg extends EscapeDialog implements ShapeConstants {
     sampleLabel.setText("");
     sampleLabel.setSize(new Dimension(200, 30));
 
-    styleComboBox.addItemListener(
-        new java.awt.event.ItemListener() {
-          @Override
-          public void itemStateChanged(ItemEvent e) {
-            styleComboBox_itemStateChanged(e);
-          }
-        });
+    styleComboBox.addItemListener(event -> {
+      if (event.getStateChange() == ItemEvent.SELECTED) {
+        updateSelectedStyle();
+      }
+    });
+    installStylePopupPreview();
 
     setContentPane(mainPanel);
     fieldsScrollPane.setViewportView(dbfTable);
@@ -1515,12 +1513,53 @@ public class DbfEditDlg extends EscapeDialog implements ShapeConstants {
     setVisible(false);
   }
 
-  /**
-   * Updates the sample node or link drawn when another style is chosen.
-   *
-   * @param e ItemEvent
-   */
-  private void styleComboBox_itemStateChanged(ItemEvent e) {
+  /** Previews the highlighted style while the native combo box keeps its selection uncommitted. */
+  private void installStylePopupPreview() {
+    styleComboBox.addPopupMenuListener(
+        new PopupMenuListener() {
+          private JList<?> popupList;
+          private final ListSelectionListener preview =
+              event -> {
+                int index = popupList.getSelectedIndex();
+                if (!event.getValueIsAdjusting() && index >= 0 && styleComboBox.isPopupVisible()) {
+                  drawSample(index);
+                }
+              };
+
+          @Override
+          public void popupMenuWillBecomeVisible(PopupMenuEvent event) {
+            if (styleComboBox.getUI().getAccessibleChild(styleComboBox, 0)
+                instanceof ComboPopup popup) {
+              popupList = popup.getList();
+              popupList.addListSelectionListener(preview);
+            }
+          }
+
+          @Override
+          public void popupMenuWillBecomeInvisible(PopupMenuEvent event) {
+            restoreSelectedPreview();
+          }
+
+          @Override
+          public void popupMenuCanceled(PopupMenuEvent event) {
+            restoreSelectedPreview();
+          }
+
+          private void restoreSelectedPreview() {
+            if (popupList != null) {
+              popupList.removeListSelectionListener(preview);
+              popupList = null;
+              int index = styleComboBox.getSelectedIndex();
+              if (index >= 0) {
+                drawSample(index);
+              }
+            }
+          }
+        });
+  }
+
+  /** Updates the staged style and preview when a selection is committed. */
+  private void updateSelectedStyle() {
     int index = styleComboBox.getSelectedIndex();
     drawSample(index);
     dbfTable.setValueAt(Integer.toString(index), NodusC.DBF_IDX_STYLE, 1);

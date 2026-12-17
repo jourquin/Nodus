@@ -7,7 +7,11 @@ package edu.uclouvain.core.nodus.compute.results;
 
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
+import com.bbn.openmap.layer.shape.NodusEsriLayer.LegendSymbol;
+import com.bbn.openmap.omGraphics.OMGraphic;
+import com.bbn.openmap.proj.Projection;
 import com.bbn.openmap.util.I18n;
+import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
 import edu.uclouvain.swing.JPositionChooser;
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -17,16 +21,18 @@ import java.awt.Graphics2D;
 import java.awt.Paint;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
+import java.awt.geom.Rectangle2D;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Paints the titles and quantitative legends for the node and link results on a map. */
 public final class ResultMapDecoration {
@@ -36,6 +42,7 @@ public final class ResultMapDecoration {
   private static final Color PAPER = new Color(255, 255, 255, 244);
   private static final Color INK = new Color(35, 44, 54);
   private static final Color BORDER = new Color(147, 156, 166);
+  private static final int SWATCH_STEP = 42;
 
   /** Map positions for a title and legend. */
   public enum Position {
@@ -129,18 +136,57 @@ public final class ResultMapDecoration {
    */
   public record Presentation(ResultMapDecoration decoration, Options options) {}
 
-  private record Sample(String label, float size) {}
-
-  private record SampleRow(String sign, List<Paint> paints) {}
-
-  /** The line paints actually used by positive and negative results in a layer. */
-  record LinkColors(Set<Paint> positive, Set<Paint> negative) {
-    LinkColors() {
-      this(new LinkedHashSet<>(), new LinkedHashSet<>());
+  /**
+   * Rendered symbols and their shared label in a base network legend.
+   *
+   * @param label layer, mode, or style description
+   * @param symbols distinct symbols as rendered on the map
+   */
+  public record NetworkEntry(String label, List<LegendSymbol> symbols) {
+    /** Captures the symbols used to draw this entry. */
+    public NetworkEntry {
+      symbols = List.copyOf(symbols);
+      if (symbols.isEmpty()) {
+        throw new IllegalArgumentException("A network legend entry needs a symbol");
+      }
     }
 
-    void add(boolean isNegative, Paint paint) {
-      (isNegative ? negative : positive).add(paint == null ? INK : paint);
+    /**
+     * Creates an entry with one symbol.
+     *
+     * @param label layer, mode, or style description
+     * @param symbol symbol as rendered on the map
+     */
+    public NetworkEntry(String label, LegendSymbol symbol) {
+      this(label, List.of(symbol));
+    }
+
+    /**
+     * Returns the first swatch of this entry.
+     *
+     * @return the first symbol
+     */
+    public LegendSymbol symbol() {
+      return symbols.get(0);
+    }
+  }
+
+  record Sample(String label, float size) {}
+
+  record SampleRow(List<Sample> samples, List<Paint> paints, boolean negative) {}
+
+  private record ResultView(
+      Projection projection, Predicate<NodusEsriLayer> included, boolean renderStyles) {}
+
+  private static final class Range {
+    private double minimum = Double.POSITIVE_INFINITY;
+    private double maximum;
+    private final Set<Paint> paints = new LinkedHashSet<>();
+
+    void add(double value, Paint paint) {
+      minimum = Math.min(minimum, value);
+      maximum = Math.max(maximum, value);
+      paints.add(paint == null ? INK : paint);
     }
   }
 
@@ -149,9 +195,8 @@ public final class ResultMapDecoration {
   private final List<NodusEsriLayer> layers;
   private final String symbol;
   private final String scope;
-  private final String signNote;
-  private final Map<NodusEsriLayer, LinkColors> linkColors;
-  private final List<Sample> samples;
+  private final double magnitude;
+  private final int maximum;
 
   ResultMapDecoration(
       Options options,
@@ -160,9 +205,7 @@ public final class ResultMapDecoration {
       NodusEsriLayer[] layers,
       double magnitude,
       int maximum,
-      boolean relativeToView,
-      Map<NodusEsriLayer, LinkColors> linkColors,
-      boolean hasNegative) {
+      boolean relativeToView) {
     this.options =
         options.unit().isEmpty() && !defaultUnit.isEmpty()
             ? new Options(options.title(), defaultUnit, options.showLegend(), options.position())
@@ -173,35 +216,37 @@ public final class ResultMapDecoration {
         links
             ? text("Link_width", "Link width by magnitude")
             : text("Node_size", "Node size by magnitude");
-    scope = relativeToView ? text("View_scale", "Scale based on the selected view") : "";
-    this.linkColors = linkColors;
-    signNote =
-        !links && hasNegative
-            ? text("Negative_values", "Negative values use alternate layer colors")
-            : "";
-    samples = options.showLegend() ? samples(magnitude, maximum, links) : List.of();
+    scope = relativeToView
+        ? text("View_scale", "Symbol sizes use the view when results were displayed")
+        : "";
+    this.magnitude = magnitude;
+    this.maximum = maximum;
   }
 
-  private static List<Sample> samples(double magnitude, int maximum, boolean links) {
-    List<Sample> samples = new ArrayList<>(3);
+  private SampleRow sampleRow(Range range, String sign) {
     NumberFormat format = NumberFormat.getNumberInstance();
     format.setMaximumFractionDigits(5);
-    for (double fraction : new double[] {0.25, 0.5, 1.0}) {
-      double value = magnitude * fraction;
-      if (value == 0) {
-        continue;
-      }
-      BigDecimal rounded = BigDecimal.valueOf(value).round(new MathContext(4));
-      String label =
+    List<Double> values =
+        List.of(range.minimum, range.minimum + (range.maximum - range.minimum) / 2, range.maximum)
+            .stream().distinct().toList();
+    List<String> labels = new ArrayList<>(values.size());
+    for (double value : values) {
+      BigDecimal rounded = BigDecimal.valueOf(value).round(new MathContext(6));
+      labels.add(
           value < 0.001 || value >= 1e7
               ? rounded.stripTrailingZeros().toString()
-              : format.format(rounded);
-      if (samples.isEmpty() || !samples.get(samples.size() - 1).label().equals(label)) {
-        float size = ResultDisplay.symbolSize(rounded.doubleValue(), magnitude, maximum, links);
-        samples.add(new Sample(label, links ? size : 2f * (int) size));
-      }
+              : format.format(rounded));
     }
-    return samples;
+    boolean distinct = new LinkedHashSet<>(labels).size() == values.size();
+    List<Sample> samples = new ArrayList<>(values.size());
+    for (int i = 0; i < values.size(); i++) {
+      double value = values.get(i);
+      String label =
+          distinct ? labels.get(i) : BigDecimal.valueOf(value).stripTrailingZeros().toString();
+      float size = ResultDisplay.symbolSize(value, magnitude, maximum, links);
+      samples.add(new Sample(sign + label, links ? size : 2f * (int) size));
+    }
+    return new SampleRow(samples, List.copyOf(range.paints), sign.equals("−"));
   }
 
   /**
@@ -228,7 +273,18 @@ public final class ResultMapDecoration {
    * @return whether the result's annotation can be displayed
    */
   public boolean isVisible() {
-    return layers.stream().anyMatch(layer -> layer.isVisible() && layer.isDisplayResults());
+    return isVisible(layer -> true);
+  }
+
+  /**
+   * Checks whether a visible result layer is included in the legend.
+   *
+   * @param included layer selection for the legend
+   * @return whether an included layer displays these results
+   */
+  public boolean isVisible(Predicate<NodusEsriLayer> included) {
+    return layers.stream().anyMatch(
+        layer -> layer.isVisible() && layer.isDisplayResults() && included.test(layer));
   }
 
   /**
@@ -249,6 +305,158 @@ public final class ResultMapDecoration {
   }
 
   /**
+   * Paints a map title and the symbols of the visible base network.
+   *
+   * @param graphics drawing surface
+   * @param view available area of the map
+   * @param reserved area occupied by the scale
+   * @param title optional map title
+   * @param position anchor of the legend
+   * @param entries visible symbols and their labels
+   */
+  public static void paintNetwork(
+      Graphics2D graphics,
+      Rectangle view,
+      Rectangle reserved,
+      String title,
+      Position position,
+      List<NetworkEntry> entries) {
+    int availableWidth = view.width - 2 * MARGIN;
+    if (entries.isEmpty() || availableWidth <= 2 * PADDING + SWATCH_STEP) {
+      paintTitle(graphics, view, reserved, title, position);
+      return;
+    }
+
+    Graphics2D g = cardGraphics(graphics);
+    try {
+      Font normal = g.getFont().deriveFont(Font.PLAIN, 12f);
+      Font bold = normal.deriveFont(Font.BOLD, 14f);
+      FontMetrics labels = g.getFontMetrics(normal);
+      FontMetrics heading = g.getFontMetrics(bold);
+      int labelWidth =
+          entries.stream().mapToInt(entry -> labels.stringWidth(entry.label())).max().orElse(0);
+      int swatches = entries.stream().mapToInt(entry -> entry.symbols().size()).max().orElse(1);
+      int contentWidth = availableWidth - 2 * PADDING;
+      int labelRoom = Math.min(labelWidth, contentWidth / 2);
+      int columns = Math.min(swatches, Math.max(1, (contentWidth - labelRoom) / SWATCH_STEP));
+      int labelOffset = columns * SWATCH_STEP;
+      int width =
+          Math.min(
+              availableWidth,
+              2 * PADDING + Math.max(heading.stringWidth(title), labelOffset + labelWidth));
+      int x = view.x + MARGIN + (availableWidth - width) * position.column / 2;
+      int edge = position.edge(view);
+      int inset = clearance(reserved, x, width, edge, position.bottom);
+      int titleHeight = title.isEmpty() ? 0 : heading.getHeight() + 3;
+      int rowHeight = Math.max(19, labels.getHeight() + 3);
+      int rows = (view.height - 2 * (MARGIN + PADDING) - inset - titleHeight) / rowHeight;
+      if (rows < 1) {
+        paintTitle(graphics, view, reserved, title, position);
+        return;
+      }
+
+      int shown = 0;
+      int used = 0;
+      while (shown < entries.size()) {
+        int lines = swatchRows(entries.get(shown), columns);
+        int remaining = shown + 1 < entries.size() ? 1 : 0;
+        if (used + lines + remaining > rows) {
+          break;
+        }
+        used += lines;
+        shown++;
+      }
+      boolean moreEntries = shown < entries.size();
+      int height = 2 * PADDING + titleHeight + (used + (moreEntries ? 1 : 0)) * rowHeight;
+      int y = position.bottom ? edge - inset - height : edge + inset;
+      paintFrame(g, x, y, width, height);
+      int left = x + PADDING;
+      int innerWidth = width - 2 * PADDING;
+      int top = y + PADDING;
+      if (!title.isEmpty()) {
+        g.setFont(bold);
+        drawText(g, title, left, top + heading.getAscent(), innerWidth);
+        top += titleHeight;
+      }
+      g.setFont(normal);
+      for (int i = 0; i < shown; i++) {
+        NetworkEntry entry = entries.get(i);
+        int baseline = top + (rowHeight - labels.getHeight()) / 2 + labels.getAscent();
+        for (int sample = 0; sample < entry.symbols().size(); sample++) {
+          int sampleX = left + sample % columns * SWATCH_STEP;
+          int sampleY = top + sample / columns * rowHeight;
+          paintNetworkSymbol(
+              g, entry.symbols().get(sample), sampleX, sampleY, SWATCH_STEP - 8, rowHeight);
+        }
+        drawText(g, entry.label(), left + labelOffset, baseline, innerWidth - labelOffset);
+        top += swatchRows(entry, columns) * rowHeight;
+      }
+      if (moreEntries) {
+        drawText(g, "… +" + (entries.size() - shown), left, top + labels.getAscent(), innerWidth);
+      }
+    } finally {
+      g.dispose();
+    }
+  }
+
+  private static int swatchRows(NetworkEntry entry, int columns) {
+    return 1 + (entry.symbols().size() - 1) / columns;
+  }
+
+  private static void paintNetworkSymbol(
+      Graphics2D graphics, LegendSymbol symbol, int x, int y, int width, int height) {
+    Graphics2D g = (Graphics2D) graphics.create(x, y, width, height);
+    try {
+      float cy = height / 2f;
+      float cx = width / 2f;
+      float radius = Math.min(symbol.radius(), (height - 3) / 2f);
+      Shape shape;
+      if (symbol.point()) {
+        shape =
+            symbol.oval()
+                ? new Ellipse2D.Float(cx - radius, cy - radius, 2 * radius, 2 * radius)
+                : new Rectangle2D.Float(cx - radius, cy - radius, 2 * radius, 2 * radius);
+      } else {
+        shape = new Line2D.Float(2, cy, width - 2, cy);
+      }
+
+      if (symbol.matting() != null && symbol.stroke() instanceof BasicStroke stroke) {
+        g.setPaint(symbol.matting());
+        g.setStroke(
+            new BasicStroke(stroke.getLineWidth() + 2, stroke.getEndCap(), stroke.getLineJoin()));
+        g.draw(shape);
+      }
+      if (symbol.fill() != null) {
+        g.setPaint(symbol.fill());
+        g.fill(shape);
+      }
+      if (symbol.line() != null && symbol.stroke() != null) {
+        g.setPaint(symbol.line());
+        g.setStroke(symbol.stroke());
+        g.draw(shape);
+      }
+    } finally {
+      g.dispose();
+    }
+  }
+
+  private static Graphics2D cardGraphics(Graphics2D graphics) {
+    Graphics2D g = (Graphics2D) graphics.create();
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+    g.setRenderingHint(
+        RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+    return g;
+  }
+
+  private static void paintFrame(Graphics2D g, int x, int y, int width, int height) {
+    g.setColor(PAPER);
+    g.fillRoundRect(x, y, width, height, 12, 12);
+    g.setColor(BORDER);
+    g.drawRoundRect(x, y, width, height, 12, 12);
+    g.setColor(INK);
+  }
+
+  /**
    * Draws the visible result annotations in the area allocated by the legend layer.
    *
    * @param graphics drawing surface
@@ -265,9 +473,34 @@ public final class ResultMapDecoration {
       Presentation link,
       Presentation node,
       boolean renderStyles) {
+    paint(graphics, view, reserved, link, node, renderStyles, null, layer -> true);
+  }
+
+  /**
+   * Draws result annotations using the result values of the included layers in this viewport.
+   *
+   * @param graphics drawing surface
+   * @param view available area of the map
+   * @param reserved area occupied by the scale
+   * @param link link result to draw, if any
+   * @param node node result to draw, if any
+   * @param renderStyles whether the map shows full result symbology
+   * @param projection map viewport, or {@code null} for the full network
+   * @param included layer selection for the legend
+   */
+  public static void paint(
+      Graphics2D graphics,
+      Rectangle view,
+      Rectangle reserved,
+      Presentation link,
+      Presentation node,
+      boolean renderStyles,
+      Projection projection,
+      Predicate<NodusEsriLayer> included) {
     if (link == null && node == null || view.width <= 2 * MARGIN || view.height <= 2 * MARGIN) {
       return;
     }
+    ResultView resultView = new ResultView(projection, included, renderStyles);
     int availableWidth = view.width - 2 * MARGIN;
     int availableHeight = view.height - 2 * MARGIN;
     Position linkPosition = link == null ? null : link.options().position();
@@ -284,7 +517,7 @@ public final class ResultMapDecoration {
                 edge,
                 (availableHeight - MARGIN) / 2,
                 reserved,
-                renderStyles);
+                resultView);
         int used = linkHeight == 0 ? 0 : linkHeight + MARGIN;
         int nextEdge = edge + (nodePosition.bottom ? -used : used);
         paintCard(
@@ -295,7 +528,7 @@ public final class ResultMapDecoration {
             nextEdge,
             availableHeight - used,
             reserved,
-            renderStyles);
+            resultView);
         return;
       }
       if (linkPosition.bottom == nodePosition.bottom) {
@@ -315,7 +548,7 @@ public final class ResultMapDecoration {
           linkPosition.edge(view),
           availableHeight,
           reserved,
-          renderStyles);
+          resultView);
     }
     if (node != null) {
       paintCard(
@@ -326,7 +559,7 @@ public final class ResultMapDecoration {
           nodePosition.edge(view),
           availableHeight,
           reserved,
-          renderStyles);
+          resultView);
     }
   }
 
@@ -338,7 +571,7 @@ public final class ResultMapDecoration {
       int edge,
       int availableHeight,
       Rectangle reserved,
-      boolean renderStyles) {
+      ResultView resultView) {
     if (availableWidth <= 2 * PADDING || availableHeight <= 2 * PADDING) {
       return 0;
     }
@@ -346,53 +579,54 @@ public final class ResultMapDecoration {
     Position position = options.position();
     ResultMapDecoration decoration = presentation.decoration();
     boolean showLegend = decoration != null && options.showLegend();
-    List<Sample> samples = showLegend ? decoration.samples : List.of();
-    Graphics2D g = (Graphics2D) graphics.create();
+    Graphics2D g = cardGraphics(graphics);
     try {
-      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      g.setRenderingHint(
-          RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
       Font normal = g.getFont().deriveFont(Font.PLAIN, 12f);
       Font bold = normal.deriveFont(Font.BOLD, 14f);
       FontMetrics metrics = g.getFontMetrics(normal);
       FontMetrics titleMetrics = g.getFontMetrics(bold);
       List<String> notes = new ArrayList<>(2);
-      boolean showStyles =
-          showLegend
-              && renderStyles
-              && decoration.layers.stream().anyMatch(ResultMapDecoration::showsResultStyles);
-      List<SampleRow> rows = showStyles && !samples.isEmpty() ? decoration.sampleRows() : List.of();
+      List<SampleRow> rows = List.of();
       String heading = "";
       if (showLegend) {
         heading =
             options.unit().isEmpty()
                 ? decoration.symbol
                 : decoration.symbol + " (" + options.unit() + ")";
-        if (!showStyles) {
+        List<NodusEsriLayer> styledLayers = decoration.layers.stream()
+            .filter(resultView.included())
+            .filter(ResultMapDecoration::showsResultStyles)
+            .toList();
+        if (!resultView.renderStyles() || styledLayers.isEmpty()) {
           notes.add(text("Styles_disabled", "Result symbols are currently hidden"));
-        } else if (samples.isEmpty()) {
-          notes.add(text("Empty_scale", "No nonzero values in the scaling range"));
+        } else {
+          rows = decoration.sampleRows(styledLayers, resultView.projection());
+          if (rows.isEmpty()) {
+            notes.add(text("Empty_scale", "No nonzero results visible in the selected layers"));
+          }
         }
         if (!decoration.scope.isEmpty()) {
           notes.add(decoration.scope);
         }
-        if (!rows.isEmpty() && !decoration.signNote.isEmpty()) {
-          notes.add(decoration.signNote);
+        if (!decoration.links && rows.stream().anyMatch(SampleRow::negative)) {
+          notes.add(text("Negative_values", "Negative values use alternate layer colors"));
         }
       }
       int cellWidth = 0;
+      int columns = 0;
       float largest = 0;
       if (!rows.isEmpty()) {
-        int signWidth =
-            rows.stream().mapToInt(row -> metrics.stringWidth(row.sign())).max().orElse(0);
-        for (Sample sample : samples) {
-          cellWidth = Math.max(cellWidth, metrics.stringWidth(sample.label()) + signWidth + 14);
-          largest = Math.max(largest, sample.size());
+        for (SampleRow row : rows) {
+          columns = Math.max(columns, row.samples().size());
+          for (Sample sample : row.samples()) {
+            cellWidth = Math.max(cellWidth, metrics.stringWidth(sample.label()) + 14);
+            largest = Math.max(largest, sample.size());
+          }
         }
         cellWidth = Math.max(cellWidth, decoration.links ? 56 : Math.min(208, (int) largest + 8));
       }
       int contentWidth =
-          Math.max(cellWidth * samples.size(), titleMetrics.stringWidth(options.title()));
+          Math.max(cellWidth * columns, titleMetrics.stringWidth(options.title()));
       if (showLegend) {
         contentWidth = Math.max(contentWidth, metrics.stringWidth(heading));
         for (String note : notes) {
@@ -411,7 +645,7 @@ public final class ResultMapDecoration {
       int textHeight =
           (options.title().isEmpty() ? 0 : titleMetrics.getHeight() + 3)
               + (showLegend ? metrics.getHeight() * (1 + notes.size()) : 0);
-      int cell = rows.isEmpty() ? 0 : innerWidth / samples.size();
+      int cell = columns == 0 ? 0 : innerWidth / columns;
       int symbolRoom =
           (availableHeight - 2 * PADDING - textHeight) / Math.max(1, rows.size())
               - metrics.getHeight() - 8;
@@ -421,11 +655,7 @@ public final class ResultMapDecoration {
       int cardHeight =
           Math.min(availableHeight, 2 * PADDING + textHeight + rowHeight * rows.size());
       int top = position.bottom ? edge - cardHeight : edge;
-      g.setColor(PAPER);
-      g.fillRoundRect(x, top, cardWidth, cardHeight, 12, 12);
-      g.setColor(BORDER);
-      g.drawRoundRect(x, top, cardWidth, cardHeight, 12, 12);
-      g.setColor(INK);
+      paintFrame(g, x, top, cardWidth, cardHeight);
       g.clipRect(x + PADDING, top, innerWidth, cardHeight);
       int y = top + PADDING;
       if (!options.title().isEmpty()) {
@@ -469,35 +699,37 @@ public final class ResultMapDecoration {
     return layer.isVisible() && layer.isDisplayResults() && layer.getStyleRendering();
   }
 
-  private List<SampleRow> sampleRows() {
-    if (!links) {
-      return List.of(new SampleRow("", List.of(INK)));
+  List<SampleRow> sampleRows(List<NodusEsriLayer> selected, Projection projection) {
+    Range positive = new Range();
+    Range negative = new Range();
+    for (NodusEsriLayer layer : selected) {
+      for (OMGraphic graphic : layer.getGraphicsInView(projection)) {
+        if (!graphic.isVisible()
+            || !(graphic.getAttribute(0) instanceof RealNetworkObject result)) {
+          continue;
+        }
+        double value = result.getResult();
+        if (value != 0 && Double.isFinite(value)) {
+          Range range = value > 0 ? positive : negative;
+          range.add(Math.abs(value), links ? graphic.getLinePaint() : INK);
+        }
+      }
     }
-    LinkColors visible = new LinkColors();
-    linkColors.forEach(
-        (layer, colors) -> {
-          if (showsResultStyles(layer)) {
-            visible.positive().addAll(colors.positive());
-            visible.negative().addAll(colors.negative());
-          }
-        });
-    if (visible.negative().isEmpty()) {
-      return List.of(
-          new SampleRow(
-              "",
-              visible.positive().isEmpty() ? List.of(INK) : List.copyOf(visible.positive())));
+    List<SampleRow> rows = new ArrayList<>(2);
+    if (positive.maximum > 0) {
+      rows.add(sampleRow(positive, negative.maximum > 0 ? "+" : ""));
     }
-    SampleRow negative = new SampleRow("−", List.copyOf(visible.negative()));
-    return visible.positive().isEmpty()
-        ? List.of(negative)
-        : List.of(new SampleRow("+", List.copyOf(visible.positive())), negative);
+    if (negative.maximum > 0) {
+      rows.add(sampleRow(negative, "−"));
+    }
+    return rows;
   }
 
   private void paintSamples(
       Graphics2D g, int x, int y, int cell, int height, float largest, SampleRow row) {
     float scale = Math.min(1, height / largest);
     FontMetrics metrics = g.getFontMetrics();
-    for (Sample sample : samples) {
+    for (Sample sample : row.samples()) {
       float size = sample.size() * scale;
       float centerX = x + cell / 2f;
       float centerY = y + height / 2f;
@@ -507,7 +739,7 @@ public final class ResultMapDecoration {
         g.fill(new Ellipse2D.Float(centerX - size / 2, centerY - size / 2, size, size));
       }
       g.setColor(INK);
-      String label = row.sign() + sample.label();
+      String label = sample.label();
       int labelWidth = metrics.stringWidth(label);
       drawText(
           g,

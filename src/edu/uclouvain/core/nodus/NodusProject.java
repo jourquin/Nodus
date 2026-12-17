@@ -1761,6 +1761,7 @@ public class NodusProject implements ShapeConstants {
     }
 
     legendLayer = new LegendLayer(nodusMapPanel::getRenderingScaleThreshold);
+    legendLayer.setNetwork(linkLayers, nodeLayers, projectProperties, styles::getNodeStyleName);
     legendLayer.restoreSettings(localProperties);
     nodusMapPanel.getLayerHandler().addLayer(legendLayer, 0);
 

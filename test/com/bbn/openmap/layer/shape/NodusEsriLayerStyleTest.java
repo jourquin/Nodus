@@ -28,10 +28,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bbn.openmap.dataAccess.shape.EsriPoint;
 import com.bbn.openmap.dataAccess.shape.EsriPolyline;
+import com.bbn.openmap.layer.shape.NodusEsriLayer.LegendSymbol;
+import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -44,6 +48,30 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 @Timeout(20)
 class NodusEsriLayerStyleTest {
   @TempDir Path directory;
+
+  @Test
+  void baseLegendGroupsModesAndRefreshesAfterFilterAndStyleChanges() throws Exception {
+    try (LayerTestProject project = new LayerTestProject(directory, true)) {
+      project.layer.getModel().setValueAt(
+          Integer.valueOf(3), project.layer.getNumIndex(10), NodusC.DBF_IDX_MODE);
+      project.layer.attachStyles();
+      Map<LegendSymbol, List<Integer>> symbols = project.layer.getLegendSymbols();
+      assertEquals(1, symbols.size());
+      LegendSymbol symbol = symbols.keySet().iterator().next();
+      assertEquals(List.of(1, 3), symbols.get(symbol));
+      assertEquals(Color.BLUE, symbol.line());
+      assertEquals(Color.WHITE, symbol.matting());
+      assertArrayEquals(new float[] {4, 2}, ((BasicStroke) symbol.stroke()).getDashArray());
+
+      project.layer.applyWhereFilter("NUM=10");
+      assertEquals(List.of(3), project.layer.getLegendSymbols().get(symbol));
+      project.layer.setStyleRendering(false);
+      project.layer.attachStyles();
+      LegendSymbol simplified = project.layer.getLegendSymbols().keySet().iterator().next();
+      assertEquals(Color.GRAY, simplified.line());
+      assertEquals(new BasicStroke(1), simplified.stroke());
+    }
+  }
 
   @Test
   void linkResultsChangeWidthAndColorsWithoutMutatingTheSharedStyle() throws Exception {

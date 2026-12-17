@@ -62,12 +62,14 @@ import edu.uclouvain.core.nodus.services.ServiceHandler;
 import edu.uclouvain.core.nodus.swing.GUIUtils;
 import edu.uclouvain.core.nodus.utils.ProjectConnectionStatus;
 import java.awt.BasicStroke;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.GridLayout;
 import java.awt.MouseInfo;
 import java.awt.Paint;
 import java.awt.Point;
+import java.awt.Stroke;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.MouseEvent;
@@ -104,6 +106,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.Vector;
 import java.util.logging.Level;
 import javax.swing.JButton;
@@ -148,7 +151,29 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
   private boolean displayDbfTooltips = true;
 
   /** This variables decides which type of rendering is to be used. */
-  private boolean displayResults = false;
+  private volatile boolean displayResults = false;
+
+  private volatile Map<LegendSymbol, List<Integer>> legendSymbols;
+
+  /**
+   * Appearance of a line or point as rendered by a network layer.
+   *
+   * @param point whether this is a point symbol
+   * @param oval whether the point is an oval
+   * @param radius point radius
+   * @param line outline or line paint
+   * @param fill point fill paint
+   * @param matting line casing paint
+   * @param stroke outline or line stroke
+   */
+  public record LegendSymbol(
+      boolean point,
+      boolean oval,
+      int radius,
+      Paint line,
+      Paint fill,
+      Paint matting,
+      Stroke stroke) {}
 
   /** Used to know if an edit operation was canceled. */
   private boolean isCanceled;
@@ -508,7 +533,7 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
      */
     if (sqlstmt.indexOf("WHERE") < 0) {
       setVisibility(true);
-
+      legendSymbols = null;
       return;
     }
 
@@ -544,11 +569,13 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
           ex.toString(),
           i18n.get(NodusEsriLayer.class, "SQL_error", "SQL error"),
           JOptionPane.ERROR_MESSAGE);
+    } finally {
+      legendSymbols = null;
     }
   }
 
   /** Attach the rendering style to all the graphics of the list. */
-  public void attachStyles() {
+  public synchronized void attachStyles() {
     EsriGraphicList list = getEsriGraphicList();
     Iterator<OMGraphic> lit = list.iterator();
     int index = 0;
@@ -559,6 +586,7 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
       attachStyle(omGraphic, index);
       index++;
     }
+    getLegendSymbols();
   }
 
   /**
@@ -567,7 +595,8 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
    * @param omGraphic The graphic to which the style must be attached.
    * @param index The index of this graphic in the graphic list.
    */
-  public void attachStyle(OMGraphic omGraphic, int index) {
+  public synchronized void attachStyle(OMGraphic omGraphic, int index) {
+    legendSymbols = null;
 
     omGraphic.setVisible(!hiddenByFilter.contains(omGraphic));
     if (!omGraphic.isVisible()) {
@@ -695,6 +724,7 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
     dirtyDbf = false;
     dirtyShp = false;
     displayResults = false;
+    legendSymbols = null;
     stylesMustBeRefreshed = true;
     previousScale = -1;
 
@@ -1822,7 +1852,7 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
 
     sqlStmt += " WHERE " + JDBCUtils.getQuotedCompliantIdentifier(NodusC.DBF_NUM) + " = " + num;
     executeUpdateSqlStmt(sqlStmt);
-    dirtyDbf = true;
+    setDirtyDbf(true);
   }
 
   /**
@@ -1923,6 +1953,15 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
    */
   public void setDirtyDbf(boolean flag) {
     dirtyDbf = flag;
+    if (flag) {
+      legendSymbols = null;
+    }
+  }
+
+  @Override
+  public void invalidateSpatialIndex() {
+    super.invalidateSpatialIndex();
+    legendSymbols = null;
   }
 
   /**
@@ -1954,6 +1993,7 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
    */
   public void setDisplayResults(boolean displayResults) {
     this.displayResults = displayResults;
+    legendSymbols = null;
   }
 
   /**
@@ -1974,6 +2014,7 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
   public void setProject(NodusProject nodusProject, String layerName) {
 
     this.nodusProject = nodusProject;
+    legendSymbols = null;
 
     if (layerName == null) {
       System.err.println("NodusEsriLayer.setProject: layer name is null");
@@ -2080,7 +2121,73 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
    */
   public void setStyleRendering(boolean renderStyles) {
     this.renderStyles = renderStyles;
+    legendSymbols = null;
     nodusProject.setLocalProperty(tableName + NodusC.PROP_RENDER_STYLES, renderStyles);
+  }
+
+  /**
+   * Groups visible base graphics by their rendered symbols.
+   *
+   * @return the symbols and associated mode IDs for links or style IDs for points
+   */
+  public synchronized Map<LegendSymbol, List<Integer>> getLegendSymbols() {
+    if (disposed || displayResults) {
+      return Map.of();
+    }
+    Map<LegendSymbol, List<Integer>> cached = legendSymbols;
+    if (cached != null) {
+      return cached;
+    }
+    EsriGraphicList graphics = getEsriGraphicList();
+    DbfTableModel model = getModel();
+    if (graphics == null || model == null) {
+      return Map.of();
+    }
+    Map<LegendSymbol, Set<Integer>> symbols = new LinkedHashMap<>();
+    boolean nodes = graphics instanceof EsriPointList;
+    int column = nodes ? NodusC.DBF_IDX_STYLE : NodusC.DBF_IDX_MODE;
+    int rows = Math.min(graphics.size(), model.getRowCount());
+    for (int row = 0; row < rows; row++) {
+      OMGraphic graphic = graphics.getOMGraphicAt(row);
+      if (!graphic.isVisible()) {
+        continue;
+      }
+      LegendSymbol symbol = legendSymbol(graphic);
+      if (symbol == null) {
+        continue;
+      }
+      Set<Integer> ids = symbols.computeIfAbsent(symbol, ignored -> new TreeSet<>());
+      if (column < model.getColumnCount()) {
+        int id = JDBCUtils.getInt(model.getValueAt(row, column));
+        if (id != Integer.MIN_VALUE) {
+          ids.add(id);
+        }
+      }
+    }
+    Map<LegendSymbol, List<Integer>> snapshot = new LinkedHashMap<>();
+    symbols.forEach((symbol, ids) -> snapshot.put(symbol, List.copyOf(ids)));
+    Map<LegendSymbol, List<Integer>> current = Collections.unmodifiableMap(snapshot);
+    legendSymbols = current;
+    return current;
+  }
+
+  private static LegendSymbol legendSymbol(OMGraphic graphic) {
+    Paint line = visiblePaint(graphic.getLinePaint());
+    Paint matting = graphic.isMatted() ? visiblePaint(graphic.getMattingPaint()) : null;
+    if (graphic instanceof EsriPoint point) {
+      Paint fill = visiblePaint(point.getFillPaint());
+      return line == null && fill == null && matting == null
+          ? null
+          : new LegendSymbol(
+              true, point.isOval(), point.getRadius(), line, fill, matting, graphic.getStroke());
+    }
+    return line == null && matting == null
+        ? null
+        : new LegendSymbol(false, false, 0, line, null, matting, graphic.getStroke());
+  }
+
+  private static Paint visiblePaint(Paint paint) {
+    return paint instanceof Color color && color.getAlpha() == 0 ? null : paint;
   }
 
   /**

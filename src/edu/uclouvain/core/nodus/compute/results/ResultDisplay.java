@@ -8,7 +8,6 @@ package edu.uclouvain.core.nodus.compute.results;
 import com.bbn.openmap.dataAccess.shape.DbfTableModel;
 import com.bbn.openmap.layer.LegendLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
-import com.bbn.openmap.omGraphics.NodusOMGraphic;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.omGraphics.OMPoint;
 import com.bbn.openmap.omGraphics.OMPoly;
@@ -152,17 +151,9 @@ final class ResultDisplay {
                 ? project.getLocalProperty(NodusC.PROP_MAX_WIDTH, NodusC.MAX_WIDTH)
                 : project.getLocalProperty(NodusC.PROP_MAX_RADIUS, NodusC.MAX_RADIUS));
     boolean saved = true;
-    boolean hasNegative = false;
-    boolean collectLinkColors = links && decoration != null && decoration.showLegend();
-    Map<NodusEsriLayer, ResultMapDecoration.LinkColors> linkColors = new LinkedHashMap<>();
     for (NodusEsriLayer layer : layers) {
       if (!layer.isVisible()) {
         continue;
-      }
-      ResultMapDecoration.LinkColors colors = null;
-      if (collectLinkColors) {
-        colors = new ResultMapDecoration.LinkColors();
-        linkColors.put(layer, colors);
       }
       DbfTableModel output = export ? exportModel(layer) : null;
       int index = 0;
@@ -171,14 +162,6 @@ final class ResultDisplay {
         if (object != null) {
           double value = object.getResult();
           object.setSize(symbolSize(value, magnitude, maximum, links));
-          if (graphic.isVisible()) {
-            hasNegative |= value < 0;
-            if (colors != null && value != 0) {
-              NodusOMGraphic style = layer.getStyle(graphic, index);
-              boolean negative = value < 0;
-              colors.add(negative, style == null ? null : style.getResultLinePaint(negative));
-            }
-          }
           if (export) {
             output.setValueAt(value, index, 1);
           }
@@ -208,9 +191,7 @@ final class ResultDisplay {
                 layers,
                 magnitude,
                 maximum,
-                relativeToView,
-                linkColors,
-                hasNegative);
+                relativeToView);
       }
       legend.setResult(links, result);
     }

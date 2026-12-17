@@ -119,6 +119,16 @@ public final class ProjectStyles {
   }
 
   /**
+   * Returns the display name defined for a node style.
+   *
+   * @param index node style ID
+   * @return the configured name, or {@code null} if there is none
+   */
+  public String getNodeStyleName(int index) {
+    return stylesProperties == null ? null : stylesProperties.getProperty("node" + index + ".name");
+  }
+
+  /**
    * Loads the styles used to render real nodes and links.
    *
    * @param localProperties project properties, or null to load default styles

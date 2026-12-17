@@ -13,6 +13,8 @@ import com.bbn.openmap.Layer;
 import com.bbn.openmap.event.LayerEvent;
 import com.bbn.openmap.gui.menu.PNGImageFormatter;
 import com.bbn.openmap.omGraphics.OMPoint;
+import com.bbn.openmap.proj.Mercator;
+import com.bbn.openmap.proj.coords.LatLonPoint;
 import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Position;
 import edu.uclouvain.core.nodus.compute.results.ResultsFixture.Links;
 import edu.uclouvain.core.nodus.compute.results.ResultsFixture.Nodes;
@@ -267,6 +269,71 @@ class ResultCalculationTest {
       f.legend.setVisible(false);
       BufferedImage hidden = exportResized(f);
       assertEquals(Color.BLACK.getRGB(), hidden.getRGB(620, 22));
+      f.assertClean();
+    }
+  }
+
+  @Test
+  void legendSamplesTrackTheSignedExtremesInTheCurrentViewport() throws Exception {
+    try (ResultsFixture f = new ResultsFixture(directory, false)) {
+      f.add(10, 2, 1, 1, 0);
+      f.add(30, 8, 1, 1, 0);
+      f.add(20, -4, 1, 1, 0);
+      f.add(40, 100, 1, 1, 0);
+      ResultMapDecoration.Options options = new ResultMapDecoration.Options("Flows", "t", true);
+      assertTrue(
+          new LinkResults(f.panel, false, false, options)
+              .displayVolumes("SELECT id,qty FROM results"));
+      ResultMapDecoration decoration =
+          new ResultMapDecoration(options, "t", true, f.links, 100, 10, false);
+      var overview =
+          decoration.sampleRows(List.of(f.links[0], f.links[1]), f.panel.map.getProjection());
+      assertEquals(
+          List.of("+2", "+5", "+8"),
+          overview.get(0).samples().stream().map(ResultMapDecoration.Sample::label).toList());
+      assertEquals(
+          List.of("−4"),
+          overview.get(1).samples().stream().map(ResultMapDecoration.Sample::label).toList());
+
+      var close = new Mercator(new LatLonPoint.Double(0, 0.12), 50000, 800, 600);
+      var closeSamples = decoration.sampleRows(List.of(f.links[0], f.links[1]), close);
+      assertEquals(
+          List.of("2"),
+          closeSamples.get(0).samples().stream().map(ResultMapDecoration.Sample::label).toList());
+      assertEquals(1, closeSamples.size());
+      assertEquals(
+          overview.get(0).samples().get(0).size(), closeSamples.get(0).samples().get(0).size());
+
+      var elsewhere = new Mercator(new LatLonPoint.Double(0, 120), 10000000, 800, 600);
+      assertEquals(
+          "100",
+          decoration.sampleRows(List.of(f.links[1]), elsewhere).get(0).samples().get(0).label());
+      f.assertClean();
+    }
+  }
+
+  @Test
+  void excludedLayersDoNotContributeResultSwatchesAndSelectionIsSaved() throws Exception {
+    try (ResultsFixture f = new ResultsFixture(directory, false)) {
+      f.add(30, 8, 1, 1, 0);
+      f.add(20, -4, 1, 1, 0);
+      f.legend.setNetwork(f.links, f.nodes, new Properties(), id -> null);
+      ResultMapDecoration.Options options = new ResultMapDecoration.Options("Flows", "t", true);
+      assertTrue(
+          new LinkResults(f.panel, false, false, options)
+              .displayVolumes("SELECT id,qty FROM results"));
+      assertTrue(firstSwatchRow(paintAnnotations(f), Color.RED) >= 0);
+      Properties choices = new Properties();
+      String layerKey = "legend.layer." + f.links[1].getTableName();
+      choices.setProperty(layerKey, "false");
+      f.legend.restoreSettings(choices);
+      BufferedImage filtered = paintAnnotations(f);
+      assertTrue(firstSwatchRow(filtered, Color.BLUE) >= 0);
+      assertEquals(-1, firstSwatchRow(filtered, Color.RED));
+      assertTrue(f.links[1].isVisible(), "Legend choices must not change map layer visibility");
+      Properties saved = new Properties();
+      f.legend.saveSettings(saved);
+      assertEquals("false", saved.getProperty(layerKey));
       f.assertClean();
     }
   }

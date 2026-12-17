@@ -61,6 +61,22 @@ Public settings in [NodusC.java](https://github.com/jourquin/Nodus/blob/master/s
 in the startup [nodus.groovy](nodus.groovy) script, a project's `[projectname].groovy` file,
 or the Groovy console.
 
+When no result is visible, the Legend layer describes the symbols of the visible network layers.
+Set optional properties such as `mode.1=Road` in the project’s `.nodus` file to name the mode
+IDs. Unnamed modes are shown by ID. Links that share a symbol within a layer use one entry with
+all associated modes. Node entries use the layer's display name, with the configured node style
+name where it identifies a distinct symbol within that layer.
+
+In the Legend dialog, the **Legend layers** checklist controls which layers contribute to
+the network and result legends. The selection is saved with the project. Result legend
+samples use the smallest and largest visible nonzero values for each sign in the current
+view, while their widths and sizes use the same scale as the map.
+
+For the network legend, the **Network links** and **Network nodes** controls both default
+to **By layer**. **By mode** groups links from checked layers into one row per mode with
+one swatch for each distinct style. **By symbol** groups matching node markers and lists
+the layer names next to each marker. Both grouping choices are saved with the project.
+
 Settings are applied in the following order:
 
 1. The values declared in `NodusC` provide the defaults.
