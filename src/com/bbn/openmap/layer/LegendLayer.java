@@ -15,6 +15,7 @@ import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration;
 import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Options;
 import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Position;
 import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Presentation;
+import edu.uclouvain.swing.JPositionChooser;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Graphics;
@@ -33,7 +34,6 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JPositionChooser;
 import javax.swing.JTextField;
 
 /** Project layer for result titles and legends and an optional cartographic scale bar. */
@@ -286,16 +286,12 @@ public final class LegendLayer extends Layer {
     JTextField title = new JTextField(24);
     title.setToolTipText(text("Map_title_tooltip", "Leave blank to omit the map title."));
     JTextField unit = new JTextField(12);
-    JPositionChooser position = positionChooser(Position.UPPER_LEFT);
     Runnable load =
         () -> {
-          boolean editLinks = resultChoice.getSelectedIndex() == 0;
-          Result result = editLinks ? link : node;
+          Result result = resultChoice.getSelectedIndex() == 0 ? link : node;
           Labels labels = result.labels();
           title.setText(labels.title());
           unit.setText(labels.unit());
-          position.setPosition(
-              resolvePosition(result, editLinks || link == null).chooserPosition());
         };
     resultChoice.addActionListener(event -> load.run());
     load.run();
@@ -306,23 +302,21 @@ public final class LegendLayer extends Layer {
     }
     addSetting(fields, 1, text("Map_title", "Map title"), title);
     addSetting(fields, 2, text("Units", "Units"), unit);
-    addSetting(fields, 3, text("Position", "Position"), position);
     if (JOptionPane.showConfirmDialog(
             owner, fields, dialogTitle, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
         == JOptionPane.OK_OPTION) {
       editResult(
           resultChoice.getSelectedIndex() == 0,
-          new Labels(title.getText().strip(), unit.getText().strip()),
-          Position.fromChooser(position.getPosition()));
+          new Labels(title.getText().strip(), unit.getText().strip()));
     }
   }
 
-  private synchronized void editResult(boolean linkResult, Labels labels, Position position) {
+  private synchronized void editResult(boolean linkResult, Labels labels) {
     Result result = linkResult ? links : nodes;
     if (result == null) {
       return;
     }
-    Result edited = new Result(result.decoration(), position, labels);
+    Result edited = new Result(result.decoration(), result.position(), labels);
     if (linkResult) {
       links = edited;
     } else {

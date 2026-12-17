@@ -641,4 +641,4 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Give the possibility to use exogenous VOT values in the modal choice estimation
 - Compute own and cross elasticities for each commodity group in the modal choice estimation
 - F3 now opens the modal choice estimation dialog and F8 the lines and services dialog
-- Add legends to the "results" maps
+- Add a legend layer

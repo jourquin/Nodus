@@ -9,12 +9,7 @@ installation. The [test guide](../test/README.md) covers Ant and Eclipse setup.
 
 The generated [build.xml](../build.xml) imports [build-user.xml](../build-user.xml),
 which defines the custom targets. After exporting the Eclipse project to Ant again,
-check that `build.xml` still imports `build-user.xml` and passes `${swing.patch}` to
-the application and test compilers and to the `Nodus` launch target.
-
-The [JPositionChooser Eclipse project](../JPositionChooser) builds the Java 11 JAR
-bundled in `lib/`. Nodus launches it as a patch to `java.desktop`. For Eclipse,
-use the shared **Nodus** launch configuration in `Nodus.launch`.
+check that `build.xml` still imports `build-user.xml`.
 
 | Command | Result |
 | --- | --- |

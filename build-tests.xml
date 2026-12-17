@@ -28,12 +28,10 @@
 		<javac srcdir="${basedir}/src" destdir="${basedir}/classes"
 			includeantruntime="false" release="${target}" encoding="UTF-8" debug="true">
 			<classpath refid="Nodus.classpath" />
-			<compilerarg value="${swing.patch}" />
 		</javac>
 		<javac srcdir="${basedir}/test" destdir="${test.build.dir}/classes"
 			includeantruntime="false" release="${target}" encoding="UTF-8" debug="true">
 			<classpath refid="Nodus.test.classpath" />
-			<compilerarg value="${swing.patch}" />
 		</javac>
 		<fail message="No test classes match test.includes=${test.includes}">
 			<condition>
@@ -51,7 +49,6 @@
 				<!-- Resolve repository fixtures consistently when Ant is launched from Eclipse or elsewhere. -->
 				<!-- Use the project's matched JUnit versions, not those bundled with system Ant. -->
 				<fork dir="${basedir}" timeout="${test.timeout}" includeJUnitPlatformLibraries="false">
-					<jvmarg value="${swing.patch}" />
 					<sysproperty key="java.awt.headless" value="true" />
 					<!-- Match Nodus startup: DBF output is UTF-8 and OpenMap reads the JVM default. -->
 					<sysproperty key="file.encoding" value="UTF-8" />

@@ -20,4 +20,4 @@ rem Set default values for the JVM heap sizes if not yet set
 "%NODUS9_JAVAW%" -cp "%NODUSCP%" -DNODUS_HOME="%NODUS9_HOME%" edu.uclouvain.core.nodus.utils.SetJVMArgs
 call "%NODUS9_HOME%\jvmargs.bat"
 
-start "" "%NODUS9_JAVAW%" -cp "%NODUSCP%" %JVMARGS% "--patch-module=java.desktop=%NODUS9_HOME%/lib/JPositionChooser.jar" -DNODUS_HOME="%NODUS9_HOME%" edu.uclouvain.core.nodus.Nodus "%NODUS9_PROJECT_FILE%"
+start "" "%NODUS9_JAVAW%" -cp "%NODUSCP%" %JVMARGS% -DNODUS_HOME="%NODUS9_HOME%" edu.uclouvain.core.nodus.Nodus "%NODUS9_PROJECT_FILE%"

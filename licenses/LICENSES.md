@@ -20,46 +20,42 @@ projects. This index does not replace those texts.
 
 ## Application libraries in `lib/`
 
-| Component / JAR family | Bundled version | License |
-| --- | --- | --- |
-| [Apache Commons][commons] `commons-codec-*` | 1.23.0 | Apache-2.0 |
-| Apache Commons `commons-collections4-*` | 4.6.0 | Apache-2.0 |
-| Apache Commons `commons-compress-*` | 1.28.0 | Apache-2.0 |
-| Apache Commons `commons-csv-*` | 1.14.1 | Apache-2.0 |
-| Apache Commons `commons-io-*` | 2.22.0 | Apache-2.0 |
-| Apache Commons `commons-lang3-*` | 3.22.0 | Apache-2.0 |
-| Apache Commons `commons-math3-*` | 3.6.1 | Apache-2.0 |
-| [CurvesAPI](https://github.com/virtuald/curvesapi) `curvesapi-*` | 1.08 | [BSD-3-Clause](BSD-CurvesAPI.license) |
-| [SparseBitSet](https://github.com/brettwooldridge/SparseBitSet) `SparseBitSet-*` | 1.3 | Apache-2.0 |
-| [Apache HttpComponents][http] `httpclient5-*` | 5.6.5 | Apache-2.0 |
-| Apache HttpComponents `httpcore5-*`, `httpcore5-h2-*` | 5.4.4 | Apache-2.0 |
-| [Guava][guava] `guava-*` | 19.0 | Apache-2.0 |
-| [J4R][j4r] `j4r-*` | 1.1.1 | LGPL-3.0 |
-| [JavaDBF4Nodus][javadbf] `javadbf4nodus-*` | 1.12.4 | LGPL-3.0 |
-| [JCheckList][jchecklist] `JCheckList.jar` | Unversioned filename | Apache-2.0 |
-| [JFreeChart][jfreechart] `jfreechart-*` | 1.5.6 | LGPL-2.1-or-later |
-| [json-simple][json-simple] `json-simple-*` | 1.1.1 | Apache-2.0 |
-| [JPositionChooser](../JPositionChooser) `JPositionChooser.jar` | Unversioned filename | GPL-3.0-or-later |
-| [JResourcesMonitor][monitor] `JResourcesMonitor.jar` | Unversioned filename | Apache-2.0 |
-| [JUNG][jung] `jung-*` | 2.1.1 | BSD-3-Clause |
-| [Apache Log4j][log4j] `log4j-api-*` | 2.25.6 | Apache-2.0 |
-| Apache Log4j `log4j-to-slf4j-*` | 2.25.6 | Apache-2.0 |
-| [OpenMap][openmap] `openmap-*` | 6.0 | OpenMap Software License Agreement |
-| [parsii][parsii] `parsii-*` | 5.0.1 | MIT |
-| [Apache POI][poi] `poi-*`, `poi-ooxml-*`, `poi-ooxml-full-*` | 6.0.1 | Apache-2.0 |
-| [Py4J][py4j] `py4j-*.jar` | 0.10.9.9 | BSD-3-Clause |
-| [RSyntaxTextArea][rsyntax] `rsyntaxtextarea-*` | 4.0.2 | BSD-3-Clause |
-| [SLF4J][slf4j] `slf4j-nop-*` | 2.0.20 | MIT |
-| [XChart][xchart] `xchart-*` | 4.0.4 | Apache-2.0 |
-| [Apache XMLBeans][xmlbeans] `xmlbeans-*` | 5.4.1 | Apache-2.0 |
+- [Apache Commons][commons] `commons-codec-*` — 1.23.0 — Apache-2.0
+- Apache Commons `commons-collections4-*` — 4.6.0 — Apache-2.0
+- Apache Commons `commons-compress-*` — 1.28.0 — Apache-2.0
+- Apache Commons `commons-csv-*` — 1.14.1 — Apache-2.0
+- Apache Commons `commons-io-*` — 2.22.0 — Apache-2.0
+- Apache Commons `commons-lang3-*` — 3.22.0 — Apache-2.0
+- Apache Commons `commons-math3-*` — 3.6.1 — Apache-2.0
+- [CurvesAPI](https://github.com/virtuald/curvesapi) `curvesapi-*` — 1.08 — [BSD-3-Clause](BSD-CurvesAPI.license)
+- [SparseBitSet](https://github.com/brettwooldridge/SparseBitSet) `SparseBitSet-*` — 1.3 — Apache-2.0
+- [Apache HttpComponents][http] `httpclient5-*` — 5.6.5 — Apache-2.0
+- Apache HttpComponents `httpcore5-*`, `httpcore5-h2-*` — 5.4.4 — Apache-2.0
+- [Guava][guava] `guava-*` — 19.0 — Apache-2.0
+- [J4R][j4r] `j4r-*` — 1.1.1 — LGPL-3.0
+- [JavaDBF4Nodus][javadbf] `javadbf4nodus-*` — 1.12.4 — LGPL-3.0
+- [JCheckList][jchecklist] `JCheckList.jar` — Unversioned filename — Apache-2.0
+- [JFreeChart][jfreechart] `jfreechart-*` — 1.5.6 — LGPL-2.1-or-later
+- [json-simple][json-simple] `json-simple-*` — 1.1.1 — Apache-2.0
+- [JPositionChooser](https://github.com/jourquin/JPositionChooser) `JPositionChooser.jar` — Unversioned filename — Apache-2.0
+- [JResourcesMonitor][monitor] `JResourcesMonitor.jar` — Unversioned filename — Apache-2.0
+- [JUNG][jung] `jung-*` — 2.1.1 — BSD-3-Clause
+- [Apache Log4j][log4j] `log4j-api-*` — 2.25.6 — Apache-2.0
+- Apache Log4j `log4j-to-slf4j-*` — 2.25.6 — Apache-2.0
+- [OpenMap][openmap] `openmap-*` — 6.0 — OpenMap Software License Agreement
+- [parsii][parsii] `parsii-*` — 5.0.1 — MIT
+- [Apache POI][poi] `poi-*`, `poi-ooxml-*`, `poi-ooxml-full-*` — 6.0.1 — Apache-2.0
+- [Py4J][py4j] `py4j-*.jar` — 0.10.9.9 — BSD-3-Clause
+- [RSyntaxTextArea][rsyntax] `rsyntaxtextarea-*` — 4.0.2 — BSD-3-Clause
+- [SLF4J][slf4j] `slf4j-nop-*` — 2.0.20 — MIT
+- [XChart][xchart] `xchart-*` — 4.0.4 — Apache-2.0
+- [Apache XMLBeans][xmlbeans] `xmlbeans-*` — 5.4.1 — Apache-2.0
 
 ## Parquet dependencies
 
-| Component | Bundled version | Distribution license |
-| --- | --- | --- |
-| [Apache Parquet](https://github.com/apache/parquet-java/tree/apache-parquet-1.18.2), `parquet-hadoop-bundle` | 1.18.2 | Apache-2.0; see [Parquet component terms and notices](Parquet-NOTICES.txt) |
-| [Apache Hadoop](https://hadoop.apache.org/releases.html), `hadoop-client-api`, `hadoop-client-runtime` in `devtools/parquet/` (build/test only) | 3.4.3 | Apache-2.0; see [Hadoop component terms and notices](../devtools/parquet/NOTICE.txt) |
-| [JTS Topology Suite](https://github.com/locationtech/jts/blob/1.20.0/LICENSES.md), `jts-core` | 1.20.0 | EDL-1.0 (BSD-3-Clause option), see [license](JTS-EDL-1.0.license) |
+- [Apache Parquet](https://github.com/apache/parquet-java/tree/apache-parquet-1.18.2), `parquet-hadoop-bundle` — 1.18.2 — Apache-2.0; see [Parquet component terms and notices](Parquet-NOTICES.txt)
+- [Apache Hadoop](https://hadoop.apache.org/releases.html), `hadoop-client-api`, `hadoop-client-runtime` in `devtools/parquet/` (build/test only) — 3.4.3 — Apache-2.0; see [Hadoop component terms and notices](../devtools/parquet/NOTICE.txt)
+- [JTS Topology Suite](https://github.com/locationtech/jts/blob/1.20.0/LICENSES.md), `jts-core` — 1.20.0 — EDL-1.0 (BSD-3-Clause option), see [license](JTS-EDL-1.0.license)
 
 These licenses permit redistribution with GPL-3.0-or-later Nodus.
 [Apache documents Apache-2.0 compatibility with GPLv3](https://apache.org/licenses/GPL-compatibility.html).
@@ -119,12 +115,10 @@ JTS includes some code from the GeoTools project.  This code has been licensed t
 The built-in engines are in `lib/`; the optional MariaDB and PostgreSQL drivers are
 in `jdbcDrivers/`.
 
-| Component / JAR family | Bundled version | License |
-| --- | --- | --- |
-| [H2][h2] `h2-*` | 2.5.252 | MPL-2.0 OR EPL-1.0 |
-| [HSQLDB][hsqldb] `hsqldb-*` | 2.7.4 | HSQLDB BSD-style license |
-| [MariaDB Connector/J][mariadb] `mariadb-java-client-*` | 3.5.11 | LGPL-2.1-or-later |
-| [PostgreSQL JDBC][postgresql] `postgresql-*` | 42.7.15 | BSD-2-Clause |
+- [H2][h2] `h2-*` — 2.5.252 — MPL-2.0 OR EPL-1.0
+- [HSQLDB][hsqldb] `hsqldb-*` — 2.7.4 — HSQLDB BSD-style license
+- [MariaDB Connector/J][mariadb] `mariadb-java-client-*` — 3.5.11 — LGPL-2.1-or-later
+- [PostgreSQL JDBC][postgresql] `postgresql-*` — 42.7.15 — BSD-2-Clause
 
 The PostgreSQL JAR also includes BSD-2-Clause notices for its embedded SCRAM and
 string-preparation dependencies.
@@ -135,37 +129,35 @@ The Apache license of Groovy does not cover every separately bundled dependency.
 JUnit 4 and JUnit 5, in particular, use different Eclipse Public License versions.
 Some of these libraries serve optional Groovy modules rather than Nodus's main code.
 
-| Component / JAR family | Bundled version | License |
-| --- | --- | --- |
-| [Apache Groovy][groovy] `groovy-*` | 6.0.1 | Apache-2.0 |
-| [Apache Ant][ant] `ant-*` | 1.10.18 | Apache-2.0 |
-| [Apache Commons CLI][commons] `commons-cli-*` | 1.11.0 | Apache-2.0 |
-| [commonmark-java](https://github.com/commonmark/commonmark-java) `commonmark-*` | 0.33.0 | BSD-2-Clause |
-| [FlatLaf](https://www.formdev.com/flatlaf/) `flatlaf-*`, `flatlaf-extras-*` | 3.8 | Apache-2.0 |
-| [GPars][gpars] `gpars-*` | 1.2.1 | Apache-2.0 |
-| [Hamcrest][hamcrest] `hamcrest-core-*` | 1.3 | BSD-3-Clause |
-| [Apache Ivy][ivy] `ivy-*` | 2.6.0 | Apache-2.0 |
-| [Jackson][jackson] `jackson-annotations-*` | 2.23 | Apache-2.0 |
-| Jackson `jackson-core-*`, `jackson-databind-*`, `jackson-dataformat-*`, `jackson-datatype-jsr310-*` | 2.23.0 | Apache-2.0 |
-| [JLine][jline] `jline-*`, `jansi-*` | 4.7.0 | [BSD-3-Clause](BSD-JLine.license) |
-| [JavaParser][javaparser] `javaparser-core-*` | 3.28.2 | Apache-2.0 OR LGPL-3.0 |
-| [JCommander][jcommander] `jcommander-*` | 1.83 | Apache-2.0 |
-| [JNA][jna] `jna-*` | 5.19.1 | Apache-2.0 OR LGPL-2.1-or-later |
-| [jQuery][jquery] `jquery-*` | 3.7.1 | MIT |
-| [JSR166y][jsr166] `jsr166y-*` | 1.7.0 | Public domain |
-| [JSVG](https://github.com/weisJ/jsvg) `jsvg-*` | 2.2.0 | MIT |
-| [JUnit 4][junit4] `junit-4*` | 4.13.2 | EPL-1.0 |
-| [JUnit 5][junit5] `junit-jupiter-*` | 5.14.4 | EPL-2.0 |
-| JUnit Platform `junit-platform-*` | 1.14.4 | EPL-2.0 |
-| [Multiverse][multiverse] `multiverse-core-*` | 0.7.0 | Apache-2.0 |
-| [MXParser][mxparser] `mxparser-*` | 1.2.2 | Indiana University Extreme! Lab license 1.2 |
-| [OpenTest4J][opentest4j] `opentest4j-*` | 1.3.0 | Apache-2.0 |
-| [abego TreeLayout][treelayout] `org.abego.treelayout.core-*` | 1.0.3 | BSD-3-Clause |
-| [QDox][qdox] `qdox-*` | 2.2.0 | Apache-2.0 |
-| [SLF4J][slf4j] `slf4j-api-*` | 2.0.20 | MIT |
-| [SnakeYAML][snakeyaml] `snakeyaml-*` | 2.7 | Apache-2.0 |
-| [TestNG][testng] `testng-*` | 7.12.0 | Apache-2.0 |
-| [XStream][xstream] `xstream-*` | 1.4.21 | BSD-3-Clause |
+- [Apache Groovy][groovy] `groovy-*` — 6.0.1 — Apache-2.0
+- [Apache Ant][ant] `ant-*` — 1.10.18 — Apache-2.0
+- [Apache Commons CLI][commons] `commons-cli-*` — 1.11.0 — Apache-2.0
+- [commonmark-java](https://github.com/commonmark/commonmark-java) `commonmark-*` — 0.33.0 — BSD-2-Clause
+- [FlatLaf](https://www.formdev.com/flatlaf/) `flatlaf-*`, `flatlaf-extras-*` — 3.8 — Apache-2.0
+- [GPars][gpars] `gpars-*` — 1.2.1 — Apache-2.0
+- [Hamcrest][hamcrest] `hamcrest-core-*` — 1.3 — BSD-3-Clause
+- [Apache Ivy][ivy] `ivy-*` — 2.6.0 — Apache-2.0
+- [Jackson][jackson] `jackson-annotations-*` — 2.23 — Apache-2.0
+- Jackson `jackson-core-*`, `jackson-databind-*`, `jackson-dataformat-*`, `jackson-datatype-jsr310-*` — 2.23.0 — Apache-2.0
+- [JLine][jline] `jline-*`, `jansi-*` — 4.7.0 — [BSD-3-Clause](BSD-JLine.license)
+- [JavaParser][javaparser] `javaparser-core-*` — 3.28.2 — Apache-2.0 OR LGPL-3.0
+- [JCommander][jcommander] `jcommander-*` — 1.83 — Apache-2.0
+- [JNA][jna] `jna-*` — 5.19.1 — Apache-2.0 OR LGPL-2.1-or-later
+- [jQuery][jquery] `jquery-*` — 3.7.1 — MIT
+- [JSR166y][jsr166] `jsr166y-*` — 1.7.0 — Public domain
+- [JSVG](https://github.com/weisJ/jsvg) `jsvg-*` — 2.2.0 — MIT
+- [JUnit 4][junit4] `junit-4*` — 4.13.2 — EPL-1.0
+- [JUnit 5][junit5] `junit-jupiter-*` — 5.14.4 — EPL-2.0
+- JUnit Platform `junit-platform-*` — 1.14.4 — EPL-2.0
+- [Multiverse][multiverse] `multiverse-core-*` — 0.7.0 — Apache-2.0
+- [MXParser][mxparser] `mxparser-*` — 1.2.2 — Indiana University Extreme! Lab license 1.2
+- [OpenTest4J][opentest4j] `opentest4j-*` — 1.3.0 — Apache-2.0
+- [abego TreeLayout][treelayout] `org.abego.treelayout.core-*` — 1.0.3 — BSD-3-Clause
+- [QDox][qdox] `qdox-*` — 2.2.0 — Apache-2.0
+- [SLF4J][slf4j] `slf4j-api-*` — 2.0.20 — MIT
+- [SnakeYAML][snakeyaml] `snakeyaml-*` — 2.7 — Apache-2.0
+- [TestNG][testng] `testng-*` — 7.12.0 — Apache-2.0
+- [XStream][xstream] `xstream-*` — 1.4.21 — BSD-3-Clause
 
 Groovy's embedded `META-INF/LICENSE` and `META-INF/NOTICE` also describe incorporated
 code and documentation assets under additional licenses.
@@ -177,20 +169,18 @@ MXParser's bundled license requires this acknowledgement:
 
 ## Development, installer and test tools in `devtools/`
 
-| Component / JAR family | Bundled version | License |
-| --- | --- | --- |
-| [google-java-format][formatter] Eclipse plugin | 1.6.0 | Apache-2.0; see embedded tools below |
-| [JFlex][jflex] `JFlex.jar` | 1.4.1 | GPL; predates the BSD-licensed releases |
-| [IzPack][izpack] `IzPack/izpack-*` | 5.2.7 | Apache-2.0 |
-| Apache Commons `IzPack/commons-compress-*` | 1.28.0 | Apache-2.0 |
-| Apache Commons `IzPack/commons-io-*` | 2.21.0 | Apache-2.0 |
-| Apache Commons `IzPack/commons-lang3-*` | 3.22.0 | Apache-2.0 |
-| [JDOM](https://www.jdom.org/) `IzPack/jdom2-*` | 2.0.6.1 | JDOM license |
-| [jsoup](https://jsoup.org/) `IzPack/jsoup-*` | 1.22.2 | MIT |
-| [JLine][jline] `IzPack/jline-*` | 2.14.6 | BSD-3-Clause |
-| [PicoContainer][pico] `IzPack/picocontainer-*` | 2.15.2 | BSD-style license |
-| [XZ for Java][xz] `IzPack/xz-*` | 1.10 | 0BSD |
-| [API Guardian][apiguardian] `junit/apiguardian-api-*` | 1.1.2 | Apache-2.0 |
+- [google-java-format][formatter] Eclipse plugin — 1.6.0 — Apache-2.0; see embedded tools below
+- [JFlex][jflex] `JFlex.jar` — 1.4.1 — GPL; predates the BSD-licensed releases
+- [IzPack][izpack] `IzPack/izpack-*` — 5.2.7 — Apache-2.0
+- Apache Commons `IzPack/commons-compress-*` — 1.28.0 — Apache-2.0
+- Apache Commons `IzPack/commons-io-*` — 2.21.0 — Apache-2.0
+- Apache Commons `IzPack/commons-lang3-*` — 3.22.0 — Apache-2.0
+- [JDOM](https://www.jdom.org/) `IzPack/jdom2-*` — 2.0.6.1 — JDOM license
+- [jsoup](https://jsoup.org/) `IzPack/jsoup-*` — 1.22.2 — MIT
+- [JLine][jline] `IzPack/jline-*` — 2.14.6 — BSD-3-Clause
+- [PicoContainer][pico] `IzPack/picocontainer-*` — 2.15.2 — BSD-style license
+- [XZ for Java][xz] `IzPack/xz-*` — 1.10 — 0BSD
+- [API Guardian][apiguardian] `junit/apiguardian-api-*` — 1.1.2 — Apache-2.0
 
 The formatter file is `google-java-format-eclipse-plugin_1.6.0.jar`. It embeds
 `google-java-format-1.6.jar` and `guava-22.0.jar` (Apache-2.0), plus

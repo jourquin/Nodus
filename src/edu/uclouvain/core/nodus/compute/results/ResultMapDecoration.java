@@ -8,6 +8,7 @@ package edu.uclouvain.core.nodus.compute.results;
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.util.I18n;
+import edu.uclouvain.swing.JPositionChooser;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -26,7 +27,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import javax.swing.JPositionChooser;
 
 /** Paints the titles and quantitative legends for the node and link results on a map. */
 public final class ResultMapDecoration {
