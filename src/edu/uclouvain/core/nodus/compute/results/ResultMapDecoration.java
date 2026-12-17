@@ -124,7 +124,7 @@ public final class ResultMapDecoration {
   /**
    * A result and the legend layer settings to use for this render.
    *
-   * @param decoration result symbols and values
+   * @param decoration result symbols and values, or {@code null} for a standalone title
    * @param options title, unit, visibility, and resolved position
    */
   public record Presentation(ResultMapDecoration decoration, Options options) {}
@@ -232,6 +232,23 @@ public final class ResultMapDecoration {
   }
 
   /**
+   * Draws a standalone map title using the same placement and appearance as a result title.
+   *
+   * @param graphics drawing surface
+   * @param view available area of the map
+   * @param reserved area occupied by the scale, if displayed
+   * @param title title to display
+   * @param position anchor for the title
+   */
+  public static void paintTitle(
+      Graphics2D graphics, Rectangle view, Rectangle reserved, String title, Position position) {
+    if (!title.isBlank()) {
+      Options options = new Options(title, "", false, position);
+      paint(graphics, view, reserved, new Presentation(null, options), null, false);
+    }
+  }
+
+  /**
    * Draws the visible result annotations in the area allocated by the legend layer.
    *
    * @param graphics drawing surface
@@ -259,9 +276,9 @@ public final class ResultMapDecoration {
       if (linkPosition == nodePosition) {
         int edge = linkPosition.edge(view);
         int linkHeight =
-            link.decoration().paintCard(
+            paintCard(
                 graphics,
-                link.options(),
+                link,
                 view,
                 availableWidth,
                 edge,
@@ -270,9 +287,9 @@ public final class ResultMapDecoration {
                 renderStyles);
         int used = linkHeight == 0 ? 0 : linkHeight + MARGIN;
         int nextEdge = edge + (nodePosition.bottom ? -used : used);
-        node.decoration().paintCard(
+        paintCard(
             graphics,
-            node.options(),
+            node,
             view,
             availableWidth,
             nextEdge,
@@ -290,9 +307,9 @@ public final class ResultMapDecoration {
       }
     }
     if (link != null) {
-      link.decoration().paintCard(
+      paintCard(
           graphics,
-          link.options(),
+          link,
           view,
           availableWidth,
           linkPosition.edge(view),
@@ -301,9 +318,9 @@ public final class ResultMapDecoration {
           renderStyles);
     }
     if (node != null) {
-      node.decoration().paintCard(
+      paintCard(
           graphics,
-          node.options(),
+          node,
           view,
           availableWidth,
           nodePosition.edge(view),
@@ -313,9 +330,9 @@ public final class ResultMapDecoration {
     }
   }
 
-  private int paintCard(
+  private static int paintCard(
       Graphics2D graphics,
-      Options presentation,
+      Presentation presentation,
       Rectangle view,
       int availableWidth,
       int edge,
@@ -325,9 +342,11 @@ public final class ResultMapDecoration {
     if (availableWidth <= 2 * PADDING || availableHeight <= 2 * PADDING) {
       return 0;
     }
-    Position position = presentation.position();
-    String heading =
-        presentation.unit().isEmpty() ? symbol : symbol + " (" + presentation.unit() + ")";
+    Options options = presentation.options();
+    Position position = options.position();
+    ResultMapDecoration decoration = presentation.decoration();
+    boolean showLegend = decoration != null && options.showLegend();
+    List<Sample> samples = showLegend ? decoration.samples : List.of();
     Graphics2D g = (Graphics2D) graphics.create();
     try {
       g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -339,21 +358,26 @@ public final class ResultMapDecoration {
       FontMetrics titleMetrics = g.getFontMetrics(bold);
       List<String> notes = new ArrayList<>(2);
       boolean showStyles =
-          presentation.showLegend()
+          showLegend
               && renderStyles
-              && layers.stream().anyMatch(ResultMapDecoration::showsResultStyles);
-      List<SampleRow> rows = showStyles && !samples.isEmpty() ? sampleRows() : List.of();
-      if (presentation.showLegend()) {
+              && decoration.layers.stream().anyMatch(ResultMapDecoration::showsResultStyles);
+      List<SampleRow> rows = showStyles && !samples.isEmpty() ? decoration.sampleRows() : List.of();
+      String heading = "";
+      if (showLegend) {
+        heading =
+            options.unit().isEmpty()
+                ? decoration.symbol
+                : decoration.symbol + " (" + options.unit() + ")";
         if (!showStyles) {
           notes.add(text("Styles_disabled", "Result symbols are currently hidden"));
         } else if (samples.isEmpty()) {
           notes.add(text("Empty_scale", "No nonzero values in the scaling range"));
         }
-        if (!scope.isEmpty()) {
-          notes.add(scope);
+        if (!decoration.scope.isEmpty()) {
+          notes.add(decoration.scope);
         }
-        if (!rows.isEmpty() && !signNote.isEmpty()) {
-          notes.add(signNote);
+        if (!rows.isEmpty() && !decoration.signNote.isEmpty()) {
+          notes.add(decoration.signNote);
         }
       }
       int cellWidth = 0;
@@ -365,11 +389,11 @@ public final class ResultMapDecoration {
           cellWidth = Math.max(cellWidth, metrics.stringWidth(sample.label()) + signWidth + 14);
           largest = Math.max(largest, sample.size());
         }
-        cellWidth = Math.max(cellWidth, links ? 56 : Math.min(208, (int) largest + 8));
+        cellWidth = Math.max(cellWidth, decoration.links ? 56 : Math.min(208, (int) largest + 8));
       }
       int contentWidth =
-          Math.max(cellWidth * samples.size(), titleMetrics.stringWidth(presentation.title()));
-      if (presentation.showLegend()) {
+          Math.max(cellWidth * samples.size(), titleMetrics.stringWidth(options.title()));
+      if (showLegend) {
         contentWidth = Math.max(contentWidth, metrics.stringWidth(heading));
         for (String note : notes) {
           contentWidth = Math.max(contentWidth, metrics.stringWidth(note));
@@ -385,8 +409,8 @@ public final class ResultMapDecoration {
       edge += position.bottom ? -inset : inset;
       int innerWidth = cardWidth - 2 * PADDING;
       int textHeight =
-          (presentation.title().isEmpty() ? 0 : titleMetrics.getHeight() + 3)
-              + (presentation.showLegend() ? metrics.getHeight() * (1 + notes.size()) : 0);
+          (options.title().isEmpty() ? 0 : titleMetrics.getHeight() + 3)
+              + (showLegend ? metrics.getHeight() * (1 + notes.size()) : 0);
       int cell = rows.isEmpty() ? 0 : innerWidth / samples.size();
       int symbolRoom =
           (availableHeight - 2 * PADDING - textHeight) / Math.max(1, rows.size())
@@ -404,18 +428,18 @@ public final class ResultMapDecoration {
       g.setColor(INK);
       g.clipRect(x + PADDING, top, innerWidth, cardHeight);
       int y = top + PADDING;
-      if (!presentation.title().isEmpty()) {
+      if (!options.title().isEmpty()) {
         g.setFont(bold);
-        drawText(g, presentation.title(), x + PADDING, y + titleMetrics.getAscent(), innerWidth);
+        drawText(g, options.title(), x + PADDING, y + titleMetrics.getAscent(), innerWidth);
         y += titleMetrics.getHeight() + 3;
       }
-      if (presentation.showLegend()) {
+      if (showLegend) {
         g.setFont(normal);
         drawText(g, heading, x + PADDING, y + metrics.getAscent(), innerWidth);
         y += metrics.getHeight();
         if (symbolHeight > 0) {
           for (SampleRow row : rows) {
-            paintSamples(g, x + PADDING, y + 4, cell, symbolHeight, largest, row);
+            decoration.paintSamples(g, x + PADDING, y + 4, cell, symbolHeight, largest, row);
             y += rowHeight;
           }
         }

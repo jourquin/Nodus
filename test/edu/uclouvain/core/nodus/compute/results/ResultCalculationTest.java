@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import javax.swing.JCheckBox;
@@ -136,6 +137,39 @@ class ResultCalculationTest {
                     map.getRGB(point.x, point.y) != 0,
                     position + " placement at " + anchor));
       }
+      f.assertClean();
+    }
+  }
+
+  @Test
+  void standaloneMapTitleUsesTheLegendPositionAndSurvivesClearingResults() throws Exception {
+    try (ResultsFixture f = new ResultsFixture(directory, false)) {
+      Properties settings = new Properties();
+      settings.setProperty("legend.map.title", "  Freight network  ");
+      settings.setProperty("legend.show", "false");
+      settings.setProperty("legend.position", "BOTTOM_RIGHT");
+      f.legend.restoreSettings(settings);
+      assertTrue(paintAnnotations(f).getRGB(780, 578) != 0, "Standalone title at bottom right");
+
+      f.add(30, 80, 8, 1, 0);
+      ResultMapDecoration.Options options =
+          new ResultMapDecoration.Options("Assigned freight", "", false, Position.UPPER_LEFT);
+      assertTrue(
+          new LinkResults(f.panel, false, false, options)
+              .displayVolumes("SELECT id,qty FROM results"));
+      BufferedImage result = paintAnnotations(f);
+      assertTrue(result.getRGB(20, 22) != 0, "Title specific to the displayed result");
+      assertEquals(0, result.getRGB(780, 578));
+
+      f.legend.clearResults();
+      assertTrue(paintAnnotations(f).getRGB(780, 578) != 0, "Standalone title restored");
+      moveLegend(f, JPositionChooser.Position.TOP_LEFT);
+      f.legend.saveSettings(settings);
+      assertEquals("Freight network", settings.getProperty("legend.map.title"));
+      f.legend.restoreSettings(new Properties());
+      assertEquals(0, paintAnnotations(f).getRGB(20, 22));
+      f.legend.restoreSettings(settings);
+      assertTrue(paintAnnotations(f).getRGB(20, 22) != 0, "Saved title and position restored");
       f.assertClean();
     }
   }

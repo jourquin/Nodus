@@ -42,6 +42,7 @@ public final class LegendLayer extends Layer {
   private static final I18n i18n = Environment.getI18n();
   private static final String VISIBLE = "legend.visible";
   private static final String SHOW_LEGEND = "legend.show";
+  private static final String MAP_TITLE = "legend.map.title";
   private static final String LEGEND_POSITION = "legend.position";
   private static final String SCALE_VISIBLE = "legend.scale.visible";
   private static final String SCALE_POSITION = "legend.scale.position";
@@ -72,6 +73,7 @@ public final class LegendLayer extends Layer {
   private volatile Result links;
   private volatile Result nodes;
   private volatile boolean showLegend = true;
+  private volatile String mapTitle = "";
   private volatile Position legendPosition;
   private volatile Scale scale = new Scale(false, Position.BOTTOM_RIGHT, Length.KM);
 
@@ -169,17 +171,18 @@ public final class LegendLayer extends Layer {
             : null;
     Result link = Result.visible(links);
     Result node = Result.visible(nodes);
-    if (link == null && node == null) {
+    Rectangle view = new Rectangle(projection.getWidth(), projection.getHeight());
+    boolean legendsVisible = showLegend;
+    Presentation linkPresentation = presentation(link, true, legendsVisible);
+    Presentation nodePresentation = presentation(node, linkPresentation == null, legendsVisible);
+    if (linkPresentation == null && nodePresentation == null) {
+      ResultMapDecoration.paintTitle(g, view, scaleBounds, mapTitle, resolvePosition(null, true));
       return;
     }
-    Rectangle view = new Rectangle(projection.getWidth(), projection.getHeight());
     double threshold = renderingScaleThreshold.getAsDouble();
     Projection current = getProjection();
     boolean renderStyles =
         threshold == -1 || (current == null ? projection : current).getScale() <= threshold;
-    boolean legendsVisible = showLegend;
-    Presentation linkPresentation = presentation(link, true, legendsVisible);
-    Presentation nodePresentation = presentation(node, linkPresentation == null, legendsVisible);
     ResultMapDecoration.paint(
         g, view, scaleBounds, linkPresentation, nodePresentation, renderStyles);
   }
@@ -268,12 +271,16 @@ public final class LegendLayer extends Layer {
     Result link = links;
     Result node = nodes;
     String dialogTitle = text("Legend", "Legend");
-    if (link == null && node == null) {
-      JOptionPane.showMessageDialog(
-          owner,
-          text("Display_result_first", "Display a result to edit its legend."),
-          dialogTitle,
-          JOptionPane.INFORMATION_MESSAGE);
+    JTextField title = new JTextField(24);
+    title.setToolTipText(text("Map_title_tooltip", "Leave blank to omit the map title."));
+    JPanel fields = new JPanel(new GridBagLayout());
+    if (Result.visible(link) == null && Result.visible(node) == null) {
+      title.setText(mapTitle);
+      addSetting(fields, 0, text("Map_title", "Map title"), title);
+      if (confirmLegendEdit(owner, fields, dialogTitle)) {
+        mapTitle = title.getText().strip();
+        repaint();
+      }
       return;
     }
 
@@ -283,8 +290,6 @@ public final class LegendLayer extends Layer {
               text("Link_results", "Link results"), text("Node_results", "Node results")
             });
     resultChoice.setSelectedIndex(link == null ? 1 : 0);
-    JTextField title = new JTextField(24);
-    title.setToolTipText(text("Map_title_tooltip", "Leave blank to omit the map title."));
     JTextField unit = new JTextField(12);
     Runnable load =
         () -> {
@@ -296,19 +301,22 @@ public final class LegendLayer extends Layer {
     resultChoice.addActionListener(event -> load.run());
     load.run();
 
-    JPanel fields = new JPanel(new GridBagLayout());
     if (link != null && node != null) {
       addSetting(fields, 0, text("Result", "Result"), resultChoice);
     }
     addSetting(fields, 1, text("Map_title", "Map title"), title);
     addSetting(fields, 2, text("Units", "Units"), unit);
-    if (JOptionPane.showConfirmDialog(
-            owner, fields, dialogTitle, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
-        == JOptionPane.OK_OPTION) {
+    if (confirmLegendEdit(owner, fields, dialogTitle)) {
       editResult(
           resultChoice.getSelectedIndex() == 0,
           new Labels(title.getText().strip(), unit.getText().strip()));
     }
+  }
+
+  private static boolean confirmLegendEdit(Component owner, JPanel fields, String title) {
+    return JOptionPane.showConfirmDialog(
+            owner, fields, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+        == JOptionPane.OK_OPTION;
   }
 
   private synchronized void editResult(boolean linkResult, Labels labels) {
@@ -363,6 +371,7 @@ public final class LegendLayer extends Layer {
   public void restoreSettings(Properties properties) {
     setVisible(Boolean.parseBoolean(properties.getProperty(VISIBLE, "true")));
     showLegend = Boolean.parseBoolean(properties.getProperty(SHOW_LEGEND, "true"));
+    mapTitle = properties.getProperty(MAP_TITLE, "").strip();
     legendPosition = readPosition(properties, LEGEND_POSITION, null);
     Length unit = Length.get(properties.getProperty(SCALE_UNIT, Length.KM.getAbbr()));
     scale =
@@ -381,6 +390,12 @@ public final class LegendLayer extends Layer {
   public void saveSettings(Properties properties) {
     properties.setProperty(VISIBLE, Boolean.toString(isVisible()));
     properties.setProperty(SHOW_LEGEND, Boolean.toString(showLegend));
+    String title = mapTitle;
+    if (title.isEmpty()) {
+      properties.remove(MAP_TITLE);
+    } else {
+      properties.setProperty(MAP_TITLE, title);
+    }
     if (legendPosition != null) {
       properties.setProperty(LEGEND_POSITION, legendPosition.name());
     } else {
