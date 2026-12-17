@@ -28,6 +28,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Rectangle;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
@@ -49,7 +50,7 @@ import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 
-/** Project layer for result titles and legends and an optional cartographic scale bar. */
+/** Project layer for map titles, legends, a scale bar, and a compass. */
 public final class LegendLayer extends Layer {
   private static final long serialVersionUID = 1L;
   private static final I18n i18n = Environment.getI18n();
@@ -63,6 +64,9 @@ public final class LegendLayer extends Layer {
   private static final String SCALE_VISIBLE = "legend.scale.visible";
   private static final String SCALE_POSITION = "legend.scale.position";
   private static final String SCALE_UNIT = "legend.scale.unit";
+  private static final String COMPASS_VISIBLE = "legend.compass.visible";
+  private static final String COMPASS_POSITION = "legend.compass.position";
+  private static final Position DEFAULT_COMPASS_POSITION = Position.UPPER_RIGHT;
   private static final List<Length> SCALE_UNITS =
       List.of(Length.KM, Length.METER, Length.NM, Length.MILE);
 
@@ -98,6 +102,8 @@ public final class LegendLayer extends Layer {
 
   private record Scale(boolean visible, Position position, Length unit) {}
 
+  private record Compass(boolean visible, Position position) {}
+
   /** Supplies the zoom threshold for rendering detailed network styles. */
   private final DoubleSupplier renderingScaleThreshold;
 
@@ -127,6 +133,9 @@ public final class LegendLayer extends Layer {
 
   /** Scale bar visibility, position, and distance unit. */
   private volatile Scale scale = new Scale(false, Position.BOTTOM_RIGHT, Length.KM);
+
+  /** Compass visibility and position. */
+  private volatile Compass compass = new Compass(false, DEFAULT_COMPASS_POSITION);
 
   /** Creates a legend layer with no zoom threshold for result styles. */
   public LegendLayer() {
@@ -237,6 +246,18 @@ public final class LegendLayer extends Layer {
         scaleSettings.visible()
             ? MapScaleBar.paint(g, projection, scaleSettings.position(), scaleSettings.unit())
             : null;
+    List<Rectangle> reserved = new ArrayList<>(2);
+    if (scaleBounds != null) {
+      reserved.add(scaleBounds);
+    }
+    Compass compassSettings = compass;
+    if (compassSettings.visible()) {
+      Rectangle compassBounds =
+          MapCompass.paint(g, projection, compassSettings.position(), scaleBounds);
+      if (compassBounds != null) {
+        reserved.add(compassBounds);
+      }
+    }
     Result link = Result.visible(links);
     Result node = Result.visible(nodes);
     Rectangle view = new Rectangle(projection.getWidth(), projection.getHeight());
@@ -255,16 +276,19 @@ public final class LegendLayer extends Layer {
       Position position = resolvePosition(null, true);
       if (network != null && legendsVisible && link == null && node == null) {
         ResultMapDecoration.paintNetwork(
-            g, view, scaleBounds, mapTitle, position,
-            network.entries(renderStyles, included, grouping));
+            g,
+            view,
+            mapTitle,
+            position,
+            network.entries(renderStyles, included, grouping),
+            reserved);
       } else {
-        ResultMapDecoration.paintTitle(g, view, scaleBounds, mapTitle, position);
+        ResultMapDecoration.paintTitle(g, view, mapTitle, position, reserved);
       }
       return;
     }
     ResultMapDecoration.paint(
-        g, view, scaleBounds, linkPresentation, nodePresentation, renderStyles, projection,
-        included);
+        g, view, linkPresentation, nodePresentation, renderStyles, projection, included, reserved);
   }
 
   private Presentation presentation(
@@ -341,6 +365,24 @@ public final class LegendLayer extends Layer {
     controls.add(showScale, checkbox);
     addSetting(controls, 3, text("Scale_position", "Scale position"), scaleChooser);
     addSetting(controls, 4, text("Scale_units", "Scale units"), units);
+
+    Compass compassSettings = compass;
+    JCheckBox showCompass =
+        new JCheckBox(text("Show_compass", "Show compass"), compassSettings.visible());
+    JPositionChooser compassChooser = positionChooser(compassSettings.position());
+    Runnable updateCompass =
+        () -> {
+          compass =
+              new Compass(
+                  showCompass.isSelected(), Position.fromChooser(compassChooser.getPosition()));
+          repaint();
+        };
+    showCompass.addActionListener(event -> updateCompass.run());
+    compassChooser.addPropertyChangeListener(
+        JPositionChooser.POSITION_PROPERTY, event -> updateCompass.run());
+    checkbox.gridy = 5;
+    controls.add(showCompass, checkbox);
+    addSetting(controls, 6, text("Compass_position", "Compass position"), compassChooser);
     return controls;
   }
 
@@ -525,6 +567,30 @@ public final class LegendLayer extends Layer {
   }
 
   /**
+   * Transfers the scale and compass preferences of a legacy OpenMap layer.
+   *
+   * @param marker the layer's property prefix
+   * @param visible whether the layer is listed in the startup layers
+   * @param properties the merged OpenMap and project-local properties
+   * @return whether the layer is handled by the Legend layer
+   */
+  public static boolean migrateLegacyLayer(String marker, boolean visible, Properties properties) {
+    String prefix = marker + ".";
+    if (!"com.bbn.openmap.layer.ScaleAndCompassLayer".equals(
+        properties.getProperty(prefix + "class"))) {
+      return false;
+    }
+    if (visible) {
+      properties.putIfAbsent(SCALE_VISIBLE, "true");
+      properties.putIfAbsent(SCALE_UNIT, properties.getProperty(prefix + "unitOfMeasure", "km"));
+      properties.putIfAbsent(
+          COMPASS_VISIBLE, properties.getProperty(prefix + "displayWindRose", "true"));
+      properties.putIfAbsent(COMPASS_POSITION, Position.UPPER_LEFT.name());
+    }
+    return true;
+  }
+
+  /**
    * Restores the project-local visibility and placement settings.
    *
    * @param properties the project's local settings
@@ -548,6 +614,10 @@ public final class LegendLayer extends Layer {
             Boolean.parseBoolean(properties.getProperty(SCALE_VISIBLE, "false")),
             readPosition(properties, SCALE_POSITION, Position.BOTTOM_RIGHT),
             unit != null && SCALE_UNITS.contains(unit) ? unit : Length.KM);
+    compass =
+        new Compass(
+            Boolean.parseBoolean(properties.getProperty(COMPASS_VISIBLE, "false")),
+            readPosition(properties, COMPASS_POSITION, DEFAULT_COMPASS_POSITION));
     repaint();
   }
 
@@ -588,6 +658,9 @@ public final class LegendLayer extends Layer {
     properties.setProperty(SCALE_VISIBLE, Boolean.toString(scaleSettings.visible()));
     properties.setProperty(SCALE_POSITION, scaleSettings.position().name());
     properties.setProperty(SCALE_UNIT, scaleSettings.unit().getAbbr());
+    Compass compassSettings = compass;
+    properties.setProperty(COMPASS_VISIBLE, Boolean.toString(compassSettings.visible()));
+    properties.setProperty(COMPASS_POSITION, compassSettings.position().name());
   }
 
   private static Position readPosition(Properties properties, String key, Position fallback) {

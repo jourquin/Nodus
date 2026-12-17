@@ -77,6 +77,10 @@ to **By layer**. **By mode** groups links from checked layers into one row per m
 one swatch for each distinct style. **By symbol** groups matching node markers and lists
 the layer names next to each marker. Both grouping choices are saved with the project.
 
+Use **Show compass** in the Legend layer properties to display a north arrow. The
+**Compass position** control offers six map positions and is independent of the legend
+and scale bar positions. The compass settings are saved with the project.
+
 Settings are applied in the following order:
 
 1. The values declared in `NodusC` provide the defaults.

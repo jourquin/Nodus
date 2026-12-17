@@ -203,7 +203,7 @@ class ResultCalculationTest {
   }
 
   @Test
-  void openMapImageExporterRendersTheScaleAndResultLegendAtSeparatePositions() throws Exception {
+  void openMapImageExporterRendersTheScaleCompassAndResultLegend() throws Exception {
     try (ResultsFixture f = new ResultsFixture(directory, false)) {
       f.panel.map.setBckgrnd(Color.BLACK);
       f.panel.map.setLayers(
@@ -218,11 +218,14 @@ class ResultCalculationTest {
           () -> {
             Container palette = (Container) f.legend.getGUI();
             List<JPositionChooser> choosers = positionChoosers(palette);
-            assertEquals(2, choosers.size());
-            assertEquals(6, choosers.get(0).getNumberOfPositions());
-            assertEquals(6, choosers.get(1).getNumberOfPositions());
+            assertEquals(3, choosers.size());
+            for (JPositionChooser chooser : choosers) {
+              assertEquals(6, chooser.getNumberOfPositions());
+              assertTrue(chooser.isCompact());
+            }
             choosers.get(0).setPosition(JPositionChooser.Position.BOTTOM_LEFT);
             choosers.get(1).setPosition(JPositionChooser.Position.TOP_RIGHT);
+            choosers.get(2).setPosition(JPositionChooser.Position.BOTTOM_RIGHT);
             JCheckBox showLegend =
                 Stream.of(palette.getComponents())
                     .filter(Container.class::isInstance)
@@ -235,21 +238,26 @@ class ResultCalculationTest {
             palette.setSize(palette.getPreferredSize());
             palette.doLayout();
             showLegend.getParent().doLayout();
-            JCheckBox showScale =
+            List<JCheckBox> checkboxes =
                 Stream.of(palette.getComponents())
                     .filter(JCheckBox.class::isInstance)
                     .map(JCheckBox.class::cast)
-                    .findFirst()
-                    .orElseThrow();
+                    .toList();
+            JCheckBox showScale = checkboxes.get(0);
+            JCheckBox showCompass = checkboxes.get(1);
             assertEquals(
                 showLegend.getParent().getX() + showLegend.getX(), showScale.getX());
+            assertEquals(showScale.getX(), showCompass.getX());
             assertFalse(showScale.isSelected());
+            assertFalse(showCompass.isSelected());
             showScale.doClick(0);
+            showCompass.doClick(0);
           });
 
       BufferedImage exported = exportResized(f);
       assertTrue(new Color(exported.getRGB(620, 22)).getRed() > 200, "Scale at upper right");
       assertTrue(new Color(exported.getRGB(20, 458)).getRed() > 200, "Legend at bottom left");
+      assertTrue(new Color(exported.getRGB(610, 441)).getRed() > 200, "Compass at bottom right");
 
       moveLegend(f, JPositionChooser.Position.TOP_LEFT);
       BufferedImage bothAtTop = exportResized(f);
@@ -261,14 +269,27 @@ class ResultCalculationTest {
       assertTrue(new Color(stacked.getRGB(620, 22)).getRed() > 200, "Scale stays at upper right");
       assertTrue(new Color(stacked.getRGB(620, 70)).getRed() > 200, "Legend clears the scale");
 
+      SwingUtilities.invokeAndWait(
+          () ->
+              positionChoosers((Container) f.legend.getGUI())
+                  .get(2)
+                  .setPosition(JPositionChooser.Position.TOP_RIGHT));
+      BufferedImage allStacked = exportResized(f);
+      assertTrue(new Color(allStacked.getRGB(620, 22)).getRed() > 200, "Scale at the edge");
+      assertTrue(new Color(allStacked.getRGB(620, 87)).getRed() > 200, "Compass below the scale");
+      assertTrue(new Color(allStacked.getRGB(620, 135)).getRed() > 200, "Legend below the compass");
+      assertEquals(Color.BLACK.getRGB(), allStacked.getRGB(610, 441), "Compass left bottom right");
+
       f.legend.clearResults();
-      BufferedImage scaleOnly = exportResized(f);
-      assertTrue(new Color(scaleOnly.getRGB(620, 22)).getRed() > 200);
-      assertEquals(Color.BLACK.getRGB(), scaleOnly.getRGB(20, 458));
+      BufferedImage withoutResult = exportResized(f);
+      assertTrue(new Color(withoutResult.getRGB(620, 22)).getRed() > 200);
+      assertTrue(new Color(withoutResult.getRGB(620, 87)).getRed() > 200);
+      assertEquals(Color.BLACK.getRGB(), withoutResult.getRGB(20, 458));
 
       f.legend.setVisible(false);
       BufferedImage hidden = exportResized(f);
       assertEquals(Color.BLACK.getRGB(), hidden.getRGB(620, 22));
+      assertEquals(Color.BLACK.getRGB(), hidden.getRGB(620, 87));
       f.assertClean();
     }
   }

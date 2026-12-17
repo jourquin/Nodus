@@ -174,6 +174,8 @@ public class NodusProjectOpenWorkflowTest {
       settings.setProperty("legend.scale.visible", "true");
       settings.setProperty("legend.scale.position", "BOTTOM_LEFT");
       settings.setProperty("legend.scale.unit", "nm");
+      settings.setProperty("legend.compass.visible", "true");
+      settings.setProperty("legend.compass.position", "CENTER_BOTTOM");
       SwingUtilities.invokeAndWait(() -> first.restoreSettings(settings));
       fixture.closeProject();
       assertNull(fixture.project.getLegendLayer());
@@ -187,6 +189,48 @@ public class NodusProjectOpenWorkflowTest {
       Properties restored = new Properties();
       reopened.saveSettings(restored);
       assertEquals(settings, restored);
+    }
+  }
+
+  @Test
+  void legacyOpenMapScaleAndCompassSettingsMoveToTheLegendLayer() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      Files.writeString(
+          directory.resolve("project.nodus"),
+          "\nopenmap.layers=decorations\n",
+          StandardOpenOption.APPEND);
+      Files.writeString(
+          directory.resolve("decorations.openmap"),
+          """
+          openmap.layers=hiddenScale oldScale
+          openmap.startUpLayers=oldScale
+          hiddenScale.class=com.bbn.openmap.layer.ScaleAndCompassLayer
+          hiddenScale.displayWindRose=false
+          oldScale.class=com.bbn.openmap.layer.ScaleAndCompassLayer
+          oldScale.prettyName=Old scale and compass
+          oldScale.unitOfMeasure=nm
+          """);
+
+      fixture.open();
+      LegendLayer legend = fixture.project.getLegendLayer();
+      Properties settings = new Properties();
+      legend.saveSettings(settings);
+      assertEquals("true", settings.getProperty("legend.scale.visible"));
+      assertEquals("nm", settings.getProperty("legend.scale.unit"));
+      assertEquals("true", settings.getProperty("legend.compass.visible"));
+      assertEquals("UPPER_LEFT", settings.getProperty("legend.compass.position"));
+      assertFalse(
+          Stream.of(fixture.panel.layers.getLayers())
+              .anyMatch(layer -> "Old scale and compass".equals(layer.getName())));
+
+      settings.setProperty("legend.scale.visible", "false");
+      settings.setProperty("legend.compass.visible", "false");
+      SwingUtilities.invokeAndWait(() -> legend.restoreSettings(settings));
+      fixture.closeProject();
+      fixture.open();
+      Properties reopened = new Properties();
+      fixture.project.getLegendLayer().saveSettings(reopened);
+      assertEquals(settings, reopened);
     }
   }
 

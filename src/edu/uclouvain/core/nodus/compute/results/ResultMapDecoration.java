@@ -298,9 +298,29 @@ public final class ResultMapDecoration {
    */
   public static void paintTitle(
       Graphics2D graphics, Rectangle view, Rectangle reserved, String title, Position position) {
+    paintTitle(graphics, view, title, position, reservation(reserved));
+  }
+
+  /**
+   * Draws a standalone map title around any other decorations.
+   *
+   * @param graphics drawing surface
+   * @param view available area of the map
+   * @param title title to display
+   * @param position anchor for the title
+   * @param reserved areas already occupied by decorations
+   */
+  public static void paintTitle(
+      Graphics2D graphics,
+      Rectangle view,
+      String title,
+      Position position,
+      List<Rectangle> reserved) {
     if (!title.isBlank()) {
       Options options = new Options(title, "", false, position);
-      paint(graphics, view, reserved, new Presentation(null, options), null, false);
+      paint(
+          graphics, view, new Presentation(null, options), null, false, null, layer -> true,
+          reserved);
     }
   }
 
@@ -321,9 +341,29 @@ public final class ResultMapDecoration {
       String title,
       Position position,
       List<NetworkEntry> entries) {
+    paintNetwork(graphics, view, title, position, entries, reservation(reserved));
+  }
+
+  /**
+   * Paints a map title and the symbols of the visible base network around other decorations.
+   *
+   * @param graphics drawing surface
+   * @param view available area of the map
+   * @param title optional map title
+   * @param position anchor of the legend
+   * @param entries visible symbols and their labels
+   * @param reserved areas already occupied by decorations
+   */
+  public static void paintNetwork(
+      Graphics2D graphics,
+      Rectangle view,
+      String title,
+      Position position,
+      List<NetworkEntry> entries,
+      List<Rectangle> reserved) {
     int availableWidth = view.width - 2 * MARGIN;
     if (entries.isEmpty() || availableWidth <= 2 * PADDING + SWATCH_STEP) {
-      paintTitle(graphics, view, reserved, title, position);
+      paintTitle(graphics, view, title, position, reserved);
       return;
     }
 
@@ -347,11 +387,14 @@ public final class ResultMapDecoration {
       int x = view.x + MARGIN + (availableWidth - width) * position.column / 2;
       int edge = position.edge(view);
       int inset = clearance(reserved, x, width, edge, position.bottom);
+      int oppositeInset =
+          clearance(reserved, x, width, oppositeEdge(view, position), !position.bottom);
       int titleHeight = title.isEmpty() ? 0 : heading.getHeight() + 3;
       int rowHeight = Math.max(19, labels.getHeight() + 3);
-      int rows = (view.height - 2 * (MARGIN + PADDING) - inset - titleHeight) / rowHeight;
+      int rows =
+          (view.height - 2 * (MARGIN + PADDING) - inset - oppositeInset - titleHeight) / rowHeight;
       if (rows < 1) {
-        paintTitle(graphics, view, reserved, title, position);
+        paintTitle(graphics, view, title, position, reserved);
         return;
       }
 
@@ -497,6 +540,30 @@ public final class ResultMapDecoration {
       boolean renderStyles,
       Projection projection,
       Predicate<NodusEsriLayer> included) {
+    paint(graphics, view, link, node, renderStyles, projection, included, reservation(reserved));
+  }
+
+  /**
+   * Draws result annotations around other decorations using the selected layers' visible values.
+   *
+   * @param graphics drawing surface
+   * @param view available area of the map
+   * @param link link result to draw, if any
+   * @param node node result to draw, if any
+   * @param renderStyles whether the map shows full result symbology
+   * @param projection map viewport, or {@code null} for the full network
+   * @param included layer selection for the legend
+   * @param reserved areas already occupied by decorations
+   */
+  public static void paint(
+      Graphics2D graphics,
+      Rectangle view,
+      Presentation link,
+      Presentation node,
+      boolean renderStyles,
+      Projection projection,
+      Predicate<NodusEsriLayer> included,
+      List<Rectangle> reserved) {
     if (link == null && node == null || view.width <= 2 * MARGIN || view.height <= 2 * MARGIN) {
       return;
     }
@@ -570,7 +637,7 @@ public final class ResultMapDecoration {
       int availableWidth,
       int edge,
       int availableHeight,
-      Rectangle reserved,
+      List<Rectangle> reserved,
       ResultView resultView) {
     if (availableWidth <= 2 * PADDING || availableHeight <= 2 * PADDING) {
       return 0;
@@ -636,7 +703,10 @@ public final class ResultMapDecoration {
       int cardWidth = Math.min(availableWidth, contentWidth + 2 * PADDING);
       int x = view.x + MARGIN + (view.width - 2 * MARGIN - cardWidth) * position.column / 2;
       int inset = clearance(reserved, x, cardWidth, edge, position.bottom);
-      availableHeight -= inset;
+      int opposite = oppositeEdge(view, position);
+      int oppositeInset = clearance(reserved, x, cardWidth, opposite, !position.bottom);
+      availableHeight =
+          Math.min(availableHeight, Math.abs(edge - opposite) - oppositeInset) - inset;
       if (availableHeight <= 2 * PADDING) {
         return 0;
       }
@@ -684,15 +754,25 @@ public final class ResultMapDecoration {
     }
   }
 
-  private static int clearance(Rectangle reserved, int x, int width, int edge, boolean bottom) {
-    if (reserved == null
-        || x >= reserved.x + reserved.width
-        || x + width <= reserved.x
-        || edge < reserved.y
-        || edge > reserved.y + reserved.height) {
-      return 0;
+  private static int oppositeEdge(Rectangle view, Position position) {
+    return position.bottom ? view.y + MARGIN : view.y + view.height - MARGIN;
+  }
+
+  private static int clearance(
+      List<Rectangle> reserved, int x, int width, int edge, boolean bottom) {
+    int inset = 0;
+    for (Rectangle bounds : reserved) {
+      if (x < bounds.x + bounds.width && x + width > bounds.x
+          && edge >= bounds.y && edge <= bounds.y + bounds.height) {
+        int depth = bottom ? edge - bounds.y : bounds.y + bounds.height - edge;
+        inset = Math.max(inset, depth + MARGIN);
+      }
     }
-    return (bottom ? edge - reserved.y : reserved.y + reserved.height - edge) + MARGIN;
+    return inset;
+  }
+
+  private static List<Rectangle> reservation(Rectangle reserved) {
+    return reserved == null ? List.of() : List.of(reserved);
   }
 
   private static boolean showsResultStyles(NodusEsriLayer layer) {

@@ -23,6 +23,7 @@ package edu.uclouvain.core.nodus.project;
 
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.LayerHandler;
+import com.bbn.openmap.layer.LegendLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.util.PropUtils;
 import edu.uclouvain.core.nodus.Nodus;
@@ -32,6 +33,7 @@ import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.utils.CheckForOM5;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Properties;
@@ -96,16 +98,18 @@ public final class ProjectLayerOperations {
       }
     }
 
-    List<String> startuplayers;
-    List<String> layersValue;
-
-    layersValue =
-        PropUtils.parseSpacedMarkers(localProperties.getProperty(NodusC.PROP_OPENMAP_LAYERS));
-    startuplayers =
+    List<String> layersValue =
+        new ArrayList<>(
+            PropUtils.parseSpacedMarkers(localProperties.getProperty(NodusC.PROP_OPENMAP_LAYERS)));
+    List<String> startupLayers =
         PropUtils.parseSpacedMarkers(
             localProperties.getProperty(NodusC.PROP_OPENMAP_STARTUPLAYERS));
+    layersValue.removeIf(
+        marker ->
+            LegendLayer.migrateLegacyLayer(
+                marker, startupLayers.contains(marker), localProperties));
 
-    Layer[] layers = LayerHandler.getLayers(layersValue, startuplayers, localProperties);
+    Layer[] layers = LayerHandler.getLayers(layersValue, startupLayers, localProperties);
     for (Layer layer : layers) {
       layer.setAddAsBackground(true);
       nodusMapPanel.getLayerHandler().addLayer(layer);
