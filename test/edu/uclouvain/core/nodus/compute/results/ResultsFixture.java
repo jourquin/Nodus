@@ -18,7 +18,7 @@ import com.bbn.openmap.dataAccess.shape.EsriPointList;
 import com.bbn.openmap.dataAccess.shape.EsriPolyline;
 import com.bbn.openmap.dataAccess.shape.EsriPolylineList;
 import com.bbn.openmap.layer.LabelLayer;
-import com.bbn.openmap.layer.LegendLayer;
+import com.bbn.openmap.layer.legend.LegendLayer;
 import com.bbn.openmap.layer.location.NodusLocationHandler;
 import com.bbn.openmap.layer.location.NodusLocationLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
@@ -57,7 +57,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 /** Real embedded SQL and OpenMap graphics; substitutes dialogs, painting and timer delivery. */
-final class ResultsFixture implements AutoCloseable {
+public final class ResultsFixture implements AutoCloseable {
   final Connection raw;
   final Connection connection;
   final Properties properties = new Properties();
@@ -85,7 +85,14 @@ final class ResultsFixture implements AutoCloseable {
   int connectionRequests;
   final Path directory;
 
-  ResultsFixture(Path directory, boolean hsql) throws Exception {
+  /**
+   * Creates the project and builds its result tables.
+   *
+   * @param directory workspace for test files
+   * @param hsql whether to use HSQLDB in place of H2
+   * @throws Exception if the test project cannot be prepared
+   */
+  public ResultsFixture(Path directory, boolean hsql) throws Exception {
     this.directory = directory;
     raw =
         DriverManager.getConnection(
@@ -219,7 +226,23 @@ final class ResultsFixture implements AutoCloseable {
     }
   }
 
-  void add(int id, double quantity, double vehicles, int group, int time) throws SQLException {
+  /** Returns the test project. */
+  public NodusProject project() {
+    return project;
+  }
+
+  /**
+   * Inserts a row into the result table.
+   *
+   * @param id network object identifier
+   * @param quantity flow quantity
+   * @param vehicles vehicle flow
+   * @param group result group
+   * @param time result time slice
+   * @throws SQLException if the insert fails
+   */
+  public void add(int id, double quantity, double vehicles, int group, int time)
+      throws SQLException {
     execute(
         "INSERT INTO results VALUES ("
             + id
@@ -274,7 +297,12 @@ final class ResultsFixture implements AutoCloseable {
     }
   }
 
-  void assertClean() throws Exception {
+  /**
+   * Checks that result work has finished and closed its query statements.
+   *
+   * @throws Exception if statement state cannot be checked
+   */
+  public void assertClean() throws Exception {
     assertFalse(panel.busy);
     for (Statement statement : statements) {
       assertTrue(statement.isClosed(), "Leaked query statement");

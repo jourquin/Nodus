@@ -6,7 +6,8 @@
 package edu.uclouvain.core.nodus.compute.results;
 
 import com.bbn.openmap.dataAccess.shape.DbfTableModel;
-import com.bbn.openmap.layer.LegendLayer;
+import com.bbn.openmap.layer.legend.LegendLayer;
+import com.bbn.openmap.layer.legend.ResultMapDecoration;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.omGraphics.OMPoint;
@@ -161,7 +162,7 @@ final class ResultDisplay {
         RealNetworkObject object = (RealNetworkObject) graphic.getAttribute(0);
         if (object != null) {
           double value = object.getResult();
-          object.setSize(symbolSize(value, magnitude, maximum, links));
+          object.setSize(ResultMapDecoration.symbolSize(value, magnitude, maximum, links));
           if (export) {
             output.setValueAt(value, index, 1);
           }
@@ -196,19 +197,6 @@ final class ResultDisplay {
       legend.setResult(links, result);
     }
     return saved;
-  }
-
-  /** Returns the signed stroke width or point radius used for a result. */
-  static float symbolSize(double value, double magnitude, int maximum, boolean links) {
-    if (value == 0) {
-      return 0;
-    }
-    double ratio = magnitude > 0 ? Math.min(1, Math.abs(value) / magnitude) : 1;
-    double size =
-        links
-            ? 1 + Math.round(maximum * ratio)
-            : Math.max(Math.max(1, maximum / 10.0), Math.round(maximum * ratio));
-    return (float) Math.copySign(size, value);
   }
 
   private static DbfTableModel exportModel(NodusEsriLayer layer) {

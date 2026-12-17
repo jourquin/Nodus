@@ -73,7 +73,7 @@ class ExtensionApiCompatibilityTest {
     // The project exposes its mandatory legend layer alongside the location layer.
     assertTrue(
         current.remove(
-            "public com.bbn.openmap.layer.LegendLayer "
+            "public com.bbn.openmap.layer.legend.LegendLayer "
                 + "edu.uclouvain.core.nodus.NodusProject.getLegendLayer()"));
     assertEquals(Files.readAllLines(FIXTURES.resolve("api.txt")), current);
   }

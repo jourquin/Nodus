@@ -3,18 +3,18 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package com.bbn.openmap.layer;
+package com.bbn.openmap.layer.legend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.bbn.openmap.layer.NetworkLegend.Grouping;
+import com.bbn.openmap.layer.legend.NetworkLegend.Grouping;
+import com.bbn.openmap.layer.legend.ResultMapDecoration.NetworkEntry;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer.LegendSymbol;
 import com.bbn.openmap.proj.Mercator;
 import com.bbn.openmap.proj.coords.LatLonPoint;
-import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.NetworkEntry;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;

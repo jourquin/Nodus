@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.LayerHandler;
 import com.bbn.openmap.MapBean;
-import com.bbn.openmap.layer.LegendLayer;
+import com.bbn.openmap.layer.legend.LegendLayer;
 import javax.swing.ButtonGroup;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;

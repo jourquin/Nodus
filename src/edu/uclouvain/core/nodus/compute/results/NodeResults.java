@@ -22,6 +22,7 @@
 package edu.uclouvain.core.nodus.compute.results;
 
 import com.bbn.openmap.dataAccess.shape.ShapeConstants;
+import com.bbn.openmap.layer.legend.ResultMapDecoration;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;

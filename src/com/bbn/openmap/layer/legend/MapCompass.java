@@ -3,11 +3,11 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package com.bbn.openmap.layer;
+package com.bbn.openmap.layer.legend;
 
+import com.bbn.openmap.layer.legend.ResultMapDecoration.Position;
 import com.bbn.openmap.proj.Projection;
 import com.bbn.openmap.proj.coords.LatLonPoint;
-import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Position;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;

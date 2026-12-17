@@ -23,7 +23,7 @@ package edu.uclouvain.core.nodus.project;
 
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.LayerHandler;
-import com.bbn.openmap.layer.LegendLayer;
+import com.bbn.openmap.layer.legend.LegendLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.util.PropUtils;
 import edu.uclouvain.core.nodus.Nodus;

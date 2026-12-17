@@ -3,20 +3,19 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package com.bbn.openmap.layer;
+package com.bbn.openmap.layer.legend;
 
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.event.ProjectionEvent;
-import com.bbn.openmap.layer.NetworkLegend.Grouping;
+import com.bbn.openmap.layer.legend.NetworkLegend.Grouping;
+import com.bbn.openmap.layer.legend.ResultMapDecoration.Options;
+import com.bbn.openmap.layer.legend.ResultMapDecoration.Position;
+import com.bbn.openmap.layer.legend.ResultMapDecoration.Presentation;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.proj.Length;
 import com.bbn.openmap.proj.Projection;
 import com.bbn.openmap.util.I18n;
-import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration;
-import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Options;
-import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Position;
-import edu.uclouvain.core.nodus.compute.results.ResultMapDecoration.Presentation;
 import edu.uclouvain.swing.DefaultCheckListModel;
 import edu.uclouvain.swing.JCheckList;
 import edu.uclouvain.swing.JPositionChooser;

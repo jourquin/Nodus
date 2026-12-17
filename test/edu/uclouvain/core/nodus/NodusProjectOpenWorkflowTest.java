@@ -34,7 +34,7 @@ import com.bbn.openmap.LayerHandler;
 import com.bbn.openmap.MapBean;
 import com.bbn.openmap.gui.NodusLayersPanel;
 import com.bbn.openmap.gui.ToolPanel;
-import com.bbn.openmap.layer.LegendLayer;
+import com.bbn.openmap.layer.legend.LegendLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.layer.shape.PoliticalBoundariesLayer;
 import com.bbn.openmap.proj.Mercator;

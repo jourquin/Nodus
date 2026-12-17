@@ -3,7 +3,7 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package edu.uclouvain.core.nodus.compute.results;
+package com.bbn.openmap.layer.legend;
 
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
@@ -198,7 +198,18 @@ public final class ResultMapDecoration {
   private final double magnitude;
   private final int maximum;
 
-  ResultMapDecoration(
+  /**
+   * Creates the legend annotation for a displayed link or node result.
+   *
+   * @param options title, unit, visibility, and position options
+   * @param defaultUnit fallback unit for the displayed result
+   * @param links whether this is a link result
+   * @param layers layers displaying the result
+   * @param magnitude reference magnitude for the result display
+   * @param maximum configured maximum symbol size
+   * @param relativeToView whether symbol sizes are based on the display viewport
+   */
+  public ResultMapDecoration(
       Options options,
       String defaultUnit,
       boolean links,
@@ -223,6 +234,27 @@ public final class ResultMapDecoration {
     this.maximum = maximum;
   }
 
+  /**
+   * Returns the signed stroke width or point radius used for a result.
+   *
+   * @param value result value
+   * @param magnitude reference magnitude for the result display
+   * @param maximum configured maximum symbol size
+   * @param links whether to size link strokes or node radii
+   * @return the signed display size in pixels
+   */
+  public static float symbolSize(double value, double magnitude, int maximum, boolean links) {
+    if (value == 0) {
+      return 0;
+    }
+    double ratio = magnitude > 0 ? Math.min(1, Math.abs(value) / magnitude) : 1;
+    double size =
+        links
+            ? 1 + Math.round(maximum * ratio)
+            : Math.max(Math.max(1, maximum / 10.0), Math.round(maximum * ratio));
+    return (float) Math.copySign(size, value);
+  }
+
   private SampleRow sampleRow(Range range, String sign) {
     NumberFormat format = NumberFormat.getNumberInstance();
     format.setMaximumFractionDigits(5);
@@ -243,7 +275,7 @@ public final class ResultMapDecoration {
       double value = values.get(i);
       String label =
           distinct ? labels.get(i) : BigDecimal.valueOf(value).stripTrailingZeros().toString();
-      float size = ResultDisplay.symbolSize(value, magnitude, maximum, links);
+      float size = symbolSize(value, magnitude, maximum, links);
       samples.add(new Sample(sign + label, links ? size : 2f * (int) size));
     }
     return new SampleRow(samples, List.copyOf(range.paints), sign.equals("−"));
