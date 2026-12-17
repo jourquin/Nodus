@@ -153,6 +153,7 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
   /** This variables decides which type of rendering is to be used. */
   private volatile boolean displayResults = false;
 
+  /** Cached mapping from rendered symbols to mode or style IDs for visible base graphics. */
   private volatile Map<LegendSymbol, List<Integer>> legendSymbols;
 
   /**

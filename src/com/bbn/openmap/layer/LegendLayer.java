@@ -98,15 +98,34 @@ public final class LegendLayer extends Layer {
 
   private record Scale(boolean visible, Position position, Length unit) {}
 
+  /** Supplies the zoom threshold for rendering detailed network styles. */
   private final DoubleSupplier renderingScaleThreshold;
+
+  /** Base network legend used when neither result is visible. */
   private volatile NetworkLegend networkLegend;
+
+  /** Current link result annotation, or {@code null} if none is set. */
   private volatile Result links;
+
+  /** Current node result annotation, or {@code null} if none is set. */
   private volatile Result nodes;
+
+  /** Whether to show legend entries for the network or results. */
   private volatile boolean showLegend = true;
+
+  /** IDs of layers omitted from the legend. */
   private volatile Set<String> excludedLayers = Set.of();
+
+  /** Grouping choices for the base network legend. */
   private volatile Grouping grouping = Grouping.BY_LAYER;
+
+  /** Title shown when no result annotation is visible. */
   private volatile String mapTitle = "";
+
+  /** User-selected default legend position, or {@code null} to use automatic placement. */
   private volatile Position legendPosition;
+
+  /** Scale bar visibility, position, and distance unit. */
   private volatile Scale scale = new Scale(false, Position.BOTTOM_RIGHT, Length.KM);
 
   /** Creates a legend layer with no zoom threshold for result styles. */
