@@ -182,7 +182,8 @@ final class MapExportSupport {
     Projection projection = panel.getMapBean().getProjection().makeClone();
     final Color background = panel.getMapBean().getBackground();
     final float threshold = panel.getRenderingScaleThreshold();
-    final BufferedImage decoration = rasterizeDecorations ? captureDecoration(layers, projection) : null;
+    final BufferedImage decoration =
+        rasterizeDecorations ? captureDecoration(layers, projection) : null;
     final Path destination = target;
 
     // A modal progress window prevents edits or project closure during the export, while Swing
