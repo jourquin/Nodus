@@ -133,13 +133,19 @@ public final class LegendLayer extends Layer {
   /** Grouping choices for the base network legend. */
   private volatile Grouping grouping = Grouping.BY_LAYER;
 
-  /** Independent map title and its display settings. */
+  /** Text of the independent map title. */
   private volatile String mapTitle = "";
+
+  /** Whether to draw the map title. */
   private volatile boolean showTitle = true;
+
+  /** Anchor of the map title. */
   private volatile Position titlePosition = Position.CENTER_TOP;
 
-  /** Visibility and user-selected anchor of the result legends. */
+  /** Whether to draw the result legends. */
   private volatile boolean showResults = true;
+
+  /** User-selected result legend anchor, or {@code null} for automatic placement. */
   private volatile Position resultsPosition;
 
   private record ResultControls(
@@ -152,9 +158,16 @@ public final class LegendLayer extends Layer {
     }
   }
 
+  /** Result controls in the current properties editor, if created. */
   private volatile ResultControls resultControls;
+
+  /** Prevents programmatic position updates from changing the saved result position. */
   private boolean refreshingResultControls;
+
+  /** Refreshes result controls when a network layer starts or stops displaying results. */
   private final PropertyChangeListener resultVisibilityListener = event -> refreshResultControls();
+
+  /** Refreshes result controls when a network layer is shown or hidden. */
   private final ComponentAdapter layerVisibilityListener =
       new ComponentAdapter() {
         @Override

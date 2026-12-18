@@ -110,7 +110,14 @@ public final class ResultMapDecoration {
    * @param position anchor for the annotation, or {@code null} for automatic placement
    */
   public record Options(String title, String unit, boolean showLegend, Position position) {
-    /** Removes leading and trailing whitespace from the labels. */
+    /**
+     * Removes leading and trailing whitespace from the labels.
+     *
+     * @param title title to draw, or an empty string to omit it
+     * @param unit unit label, or an empty string to use the result's default
+     * @param showLegend whether to draw the legend
+     * @param position anchor for the annotation, or {@code null} for automatic placement
+     */
     public Options {
       title = title.strip();
       unit = unit.strip();
@@ -143,7 +150,12 @@ public final class ResultMapDecoration {
    * @param symbols distinct symbols as rendered on the map
    */
   public record NetworkEntry(String label, List<LegendSymbol> symbols) {
-    /** Captures the symbols used to draw this entry. */
+    /**
+     * Captures the symbols used to draw this entry.
+     *
+     * @param label layer, mode, or style description
+     * @param symbols distinct symbols as rendered on the map
+     */
     public NetworkEntry {
       symbols = List.copyOf(symbols);
       if (symbols.isEmpty()) {
