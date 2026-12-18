@@ -93,6 +93,7 @@ import edu.uclouvain.core.nodus.mappanel.MapMenus;
 import edu.uclouvain.core.nodus.mappanel.MapPluginManager;
 import edu.uclouvain.core.nodus.mappanel.MapProgress;
 import edu.uclouvain.core.nodus.mappanel.NativeGroovyConsole;
+import edu.uclouvain.core.nodus.mappanel.QgisProjectExporter;
 import edu.uclouvain.core.nodus.swing.GUIUtils;
 import edu.uclouvain.core.nodus.swing.OnTopKeeper;
 import edu.uclouvain.core.nodus.tools.console.NodusConsole;
@@ -718,6 +719,8 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
           }
         });
 
+    menus.menuItemFileExportQgis.addActionListener(event -> QgisProjectExporter.showDialog(this));
+
     menus.menuItemFileClose.setEnabled(false);
     menus.menuItemFileClose.addActionListener(
         new java.awt.event.ActionListener() {
@@ -1084,6 +1087,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
             menus.menuItemFileSave.setEnabled(state);
             menus.menuItemFileClose.setEnabled(state);
             menus.menuItemFileSaveAs.setEnabled(state);
+            menus.menuItemFileExport.setEnabled(state);
             menus.menuItemFilePrint.setEnabled(state);
 
             menus.menuFile.setEnabled(true);
@@ -1122,6 +1126,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
             menus.menuItemFileSave.setEnabled(enabled && projectOpen);
             menus.menuItemFileClose.setEnabled(enabled && projectOpen);
             menus.menuItemFileSaveAs.setEnabled(enabled && projectOpen);
+            menus.menuItemFileExport.setEnabled(enabled && projectOpen);
             menus.menuItemFilePrint.setEnabled(enabled && projectOpen);
 
             if (menus.menuItemFileExit != null) {

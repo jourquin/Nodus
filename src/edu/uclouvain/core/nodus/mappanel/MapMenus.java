@@ -70,6 +70,10 @@ public final class MapMenus {
   public final JMenuItem menuItemFileSave = new JMenuItem();
   /** "File|Save as" menu item. */
   public final JMenu menuItemFileSaveAs = new JMenu();
+  /** "File|Export" submenu. */
+  public final JMenu menuItemFileExport = new JMenu();
+  /** "File|Export|QGIS project" menu item. */
+  public final JMenuItem menuItemFileExportQgis = new JMenuItem();
   /** Save as GIF image : See OpenMap documentation for more details. */
   private NodusSaveAsImageMenuItem menuItemFileSaveMapAsGIF;
   /** Save as JPEG image : See OpenMap documentation for more details. */
@@ -178,6 +182,8 @@ public final class MapMenus {
     menuProject.setEnabled(false);
 
     menuItemFileSaveAs.setEnabled(false);
+    menuItemFileExport.setEnabled(false);
+    menuItemFileExport.add(menuItemFileExportQgis);
 
     menuItemFileSaveMapAsGIF.setText("GIF");
     menuItemFileSaveMapAsGIF.setMapHandler(panel.getMapHandler());
@@ -223,6 +229,7 @@ public final class MapMenus {
     menuFile.add(menuItemFileSave);
     menuFile.add(menuItemFileClose);
     menuFile.add(menuItemFileSaveAs);
+    menuFile.add(menuItemFileExport);
     menuFile.add(menuItemFilePrint);
 
     installApplicationHandlers.run();
@@ -271,6 +278,7 @@ public final class MapMenus {
     menuHelp.setText(i18n.get(NodusMapPanel.class, "Help", "Help"));
 
     menuItemFileSaveAs.setText(i18n.get(NodusMapPanel.class, "Save_as_", "Save as..."));
+    menuItemFileExport.setText(i18n.get(NodusMapPanel.class, "Export", "Export"));
 
     menuControl.setText(i18n.get(NodusMapPanel.class, "Control", "Control"));
   }
@@ -288,6 +296,8 @@ public final class MapMenus {
     menuItemFileClose.setText(i18n.get(NodusMapPanel.class, "Close_project", "Close project"));
 
     menuItemFilePrint.setText(i18n.get(NodusMapPanel.class, "Print", "Print"));
+    menuItemFileExportQgis.setText(
+        i18n.get(NodusMapPanel.class, "Export_QGIS_project", "QGIS project..."));
 
     menuItemFileExit.setText(i18n.get(NodusMapPanel.class, "Exit", "Exit"));
 
