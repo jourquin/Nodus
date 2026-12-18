@@ -171,6 +171,11 @@ public class NodusProjectOpenWorkflowTest {
       settings.setProperty("legend.visible", "false");
       settings.setProperty("legend.show", "false");
       settings.setProperty("legend.position", "CENTER_TOP");
+      settings.setProperty("legend.title.visible", "false");
+      settings.setProperty("legend.title.position", "UPPER_LEFT");
+      settings.setProperty("legend.map.title", "Freight network");
+      settings.setProperty("legend.results.visible", "false");
+      settings.setProperty("legend.results.position", "BOTTOM_RIGHT");
       settings.setProperty("legend.scale.visible", "true");
       settings.setProperty("legend.scale.position", "BOTTOM_LEFT");
       settings.setProperty("legend.scale.unit", "nm");
@@ -217,14 +222,14 @@ public class NodusProjectOpenWorkflowTest {
       legend.saveSettings(settings);
       assertEquals("true", settings.getProperty("legend.scale.visible"));
       assertEquals("nm", settings.getProperty("legend.scale.unit"));
-      assertEquals("true", settings.getProperty("legend.compass.visible"));
+      assertEquals("false", settings.getProperty("legend.compass.visible"));
       assertEquals("UPPER_LEFT", settings.getProperty("legend.compass.position"));
       assertFalse(
           Stream.of(fixture.panel.layers.getLayers())
               .anyMatch(layer -> "Old scale and compass".equals(layer.getName())));
 
       settings.setProperty("legend.scale.visible", "false");
-      settings.setProperty("legend.compass.visible", "false");
+      settings.setProperty("legend.compass.visible", "true");
       SwingUtilities.invokeAndWait(() -> legend.restoreSettings(settings));
       fixture.closeProject();
       fixture.open();

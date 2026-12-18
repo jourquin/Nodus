@@ -27,6 +27,9 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Rectangle;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.beans.PropertyChangeListener;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -48,6 +51,7 @@ import javax.swing.JPanel;
 import javax.swing.JRadioButton;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 
 /** Project layer for map titles, legends, a scale bar, and a compass. */
 public final class LegendLayer extends Layer {
@@ -56,6 +60,10 @@ public final class LegendLayer extends Layer {
   private static final String VISIBLE = "legend.visible";
   private static final String SHOW_LEGEND = "legend.show";
   private static final String MAP_TITLE = "legend.map.title";
+  private static final String TITLE_VISIBLE = "legend.title.visible";
+  private static final String TITLE_POSITION = "legend.title.position";
+  private static final String RESULTS_VISIBLE = "legend.results.visible";
+  private static final String RESULTS_POSITION = "legend.results.position";
   private static final String LEGEND_POSITION = "legend.position";
   private static final String LEGEND_LAYER = "legend.layer.";
   private static final String LINKS_BY_MODE = "legend.links.byMode";
@@ -66,6 +74,7 @@ public final class LegendLayer extends Layer {
   private static final String COMPASS_VISIBLE = "legend.compass.visible";
   private static final String COMPASS_POSITION = "legend.compass.position";
   private static final Position DEFAULT_COMPASS_POSITION = Position.UPPER_RIGHT;
+  private static final int CHECKBOX_INSET = 5;
   private static final List<Length> SCALE_UNITS =
       List.of(Length.KM, Length.METER, Length.NM, Length.MILE);
 
@@ -106,7 +115,7 @@ public final class LegendLayer extends Layer {
   /** Supplies the zoom threshold for rendering detailed network styles. */
   private final DoubleSupplier renderingScaleThreshold;
 
-  /** Base network legend used when neither result is visible. */
+  /** Base network legend. */
   private volatile NetworkLegend networkLegend;
 
   /** Current link result annotation, or {@code null} if none is set. */
@@ -115,7 +124,7 @@ public final class LegendLayer extends Layer {
   /** Current node result annotation, or {@code null} if none is set. */
   private volatile Result nodes;
 
-  /** Whether to show legend entries for the network or results. */
+  /** Whether to show the network's legend entries. */
   private volatile boolean showLegend = true;
 
   /** IDs of layers omitted from the legend. */
@@ -124,8 +133,40 @@ public final class LegendLayer extends Layer {
   /** Grouping choices for the base network legend. */
   private volatile Grouping grouping = Grouping.BY_LAYER;
 
-  /** Title shown when no result annotation is visible. */
+  /** Independent map title and its display settings. */
   private volatile String mapTitle = "";
+  private volatile boolean showTitle = true;
+  private volatile Position titlePosition = Position.CENTER_TOP;
+
+  /** Visibility and user-selected anchor of the result legends. */
+  private volatile boolean showResults = true;
+  private volatile Position resultsPosition;
+
+  private record ResultControls(
+      JCheckBox checkbox, JButton editor, JPositionChooser chooser, JLabel label) {
+    void setAvailable(boolean available) {
+      checkbox.setEnabled(available);
+      editor.setEnabled(available);
+      chooser.setEnabled(available);
+      label.setEnabled(available);
+    }
+  }
+
+  private volatile ResultControls resultControls;
+  private boolean refreshingResultControls;
+  private final PropertyChangeListener resultVisibilityListener = event -> refreshResultControls();
+  private final ComponentAdapter layerVisibilityListener =
+      new ComponentAdapter() {
+        @Override
+        public void componentShown(ComponentEvent event) {
+          refreshResultControls();
+        }
+
+        @Override
+        public void componentHidden(ComponentEvent event) {
+          refreshResultControls();
+        }
+      };
 
   /** User-selected default legend position, or {@code null} to use automatic placement. */
   private volatile Position legendPosition;
@@ -154,7 +195,7 @@ public final class LegendLayer extends Layer {
   }
 
   /**
-   * Supplies the base network layers and labels to use when no result is visible.
+   * Supplies the base network layers and labels.
    *
    * @param links project link layers
    * @param nodes project node layers
@@ -166,7 +207,13 @@ public final class LegendLayer extends Layer {
       NodusEsriLayer[] nodes,
       Properties projectProperties,
       IntFunction<String> nodeStyleName) {
+    removeLayerListeners();
     networkLegend = new NetworkLegend(links, nodes, projectProperties, nodeStyleName);
+    for (NodusEsriLayer layer : networkLegend.layers()) {
+      layer.addComponentListener(layerVisibilityListener);
+      layer.addPropertyChangeListener("displayResults", resultVisibilityListener);
+    }
+    refreshResultControls();
     repaint();
   }
 
@@ -192,6 +239,7 @@ public final class LegendLayer extends Layer {
     } else {
       nodes = result;
     }
+    refreshResultControls();
     repaint();
   }
 
@@ -199,7 +247,41 @@ public final class LegendLayer extends Layer {
   public synchronized void clearResults() {
     links = null;
     nodes = null;
+    refreshResultControls();
     repaint();
+  }
+
+  private void refreshResultControls() {
+    if (resultControls == null) {
+      return;
+    }
+    if (!SwingUtilities.isEventDispatchThread()) {
+      SwingUtilities.invokeLater(this::refreshResultControls);
+      return;
+    }
+    ResultControls controls = resultControls;
+    if (controls != null) {
+      Result link = Result.visible(links);
+      Result node = Result.visible(nodes);
+      controls.setAvailable(link != null || node != null);
+      refreshingResultControls = true;
+      try {
+        controls.chooser().setPosition(positionFor(link != null || node == null).chooserPosition());
+      } finally {
+        refreshingResultControls = false;
+      }
+    }
+    repaint();
+  }
+
+  private void removeLayerListeners() {
+    NetworkLegend network = networkLegend;
+    if (network != null) {
+      for (NodusEsriLayer layer : network.layers()) {
+        layer.removeComponentListener(layerVisibilityListener);
+        layer.removePropertyChangeListener("displayResults", resultVisibilityListener);
+      }
+    }
   }
 
   /**
@@ -216,7 +298,7 @@ public final class LegendLayer extends Layer {
     if (result != null && result.position() != null) {
       return result.position();
     }
-    Position configured = legendPosition;
+    Position configured = resultsPosition;
     if (configured != null) {
       return configured;
     }
@@ -260,46 +342,57 @@ public final class LegendLayer extends Layer {
     Result link = Result.visible(links);
     Result node = Result.visible(nodes);
     Rectangle view = new Rectangle(projection.getWidth(), projection.getHeight());
-    boolean legendsVisible = showLegend;
     Set<String> excluded = excludedLayers;
     Predicate<NodusEsriLayer> included = layer -> !excluded.contains(layerId(layer));
-    Presentation linkPresentation = presentation(link, true, legendsVisible, included);
-    Presentation nodePresentation =
-        presentation(node, linkPresentation == null, legendsVisible, included);
+    Presentation linkPresentation = presentation(link, true, included);
+    Presentation nodePresentation = presentation(node, linkPresentation == null, included);
     double threshold = renderingScaleThreshold.getAsDouble();
     Projection current = getProjection();
     boolean renderStyles =
         threshold == -1 || (current == null ? projection : current).getScale() <= threshold;
-    if (linkPresentation == null && nodePresentation == null) {
-      NetworkLegend network = networkLegend;
-      Position position = resolvePosition(null, true);
-      if (network != null && legendsVisible && link == null && node == null) {
-        ResultMapDecoration.paintNetwork(
-            g,
-            view,
-            mapTitle,
-            position,
-            network.entries(renderStyles, included, grouping),
-            reserved);
-      } else {
-        ResultMapDecoration.paintTitle(g, view, mapTitle, position, reserved);
-      }
-      return;
+    if (showTitle) {
+      reserve(
+          reserved, ResultMapDecoration.paintTitleCard(g, view, mapTitle, titlePosition, reserved));
+    }
+    NetworkLegend network = networkLegend;
+    if (network != null && showLegend) {
+      Position position = networkPosition();
+      boolean shareEdge =
+          sameEdge(position, linkPresentation) || sameEdge(position, nodePresentation);
+      reserve(
+          reserved,
+          ResultMapDecoration.paintNetworkCard(
+              g, view, "", position, network.entries(renderStyles, included, grouping),
+              reserved, shareEdge));
     }
     ResultMapDecoration.paint(
         g, view, linkPresentation, nodePresentation, renderStyles, projection, included, reserved);
   }
 
+  private static void reserve(List<Rectangle> reserved, Rectangle bounds) {
+    if (bounds != null) {
+      reserved.add(bounds);
+    }
+  }
+
+  private static boolean sameEdge(Position position, Presentation result) {
+    return result != null
+        && position.chooserPosition().getRow()
+            == result.options().position().chooserPosition().getRow();
+  }
+
+  private Position networkPosition() {
+    Position position = legendPosition;
+    return position == null ? Position.UPPER_LEFT : position;
+  }
+
   private Presentation presentation(
-      Result result, boolean preferLeft, boolean legendsVisible,
-      Predicate<NodusEsriLayer> included) {
-    if (result == null) {
+      Result result, boolean preferLeft, Predicate<NodusEsriLayer> included) {
+    if (!showResults || result == null || !result.decoration().isVisible(included)) {
       return null;
     }
     Labels labels = result.labels();
-    boolean show =
-        legendsVisible && result.decoration().options().showLegend()
-            && result.decoration().isVisible(included);
+    boolean show = result.decoration().options().showLegend();
     if (!show && labels.title().isEmpty()) {
       return null;
     }
@@ -311,31 +404,61 @@ public final class LegendLayer extends Layer {
   @Override
   public Component getGUI() {
     JPanel controls = new JPanel(new GridBagLayout());
-    int checkboxInset = 5;
-    JCheckBox showResultLegend = new JCheckBox(text("Show_legend", "Show legend"), showLegend);
-    showResultLegend.addActionListener(
-        event -> {
-          showLegend = showResultLegend.isSelected();
+    JCheckBox showMapTitle = new JCheckBox(text("Show_title", "Show title"), showTitle);
+    showMapTitle.addActionListener(event -> {
+      showTitle = showMapTitle.isSelected();
+      repaint();
+    });
+    JButton titleButton = new JButton(text("Title", "Title"));
+    titleButton.addActionListener(event -> editMapTitle(controls));
+    addToolbar(controls, 0, showMapTitle, titleButton);
+    JPositionChooser titleChooser = positionChooser(titlePosition);
+    titleChooser.addPropertyChangeListener(
+        JPositionChooser.POSITION_PROPERTY, event -> {
+          titlePosition = Position.fromChooser(titleChooser.getPosition());
           repaint();
         });
+    addSetting(controls, 1, text("Title_position", "Title position"), titleChooser);
+
+    JCheckBox showNetwork = new JCheckBox(text("Show_legend", "Show legend"), showLegend);
+    showNetwork.addActionListener(event -> {
+      showLegend = showNetwork.isSelected();
+      repaint();
+    });
     JButton legendButton = new JButton(text("Legend", "Legend"));
     legendButton.addActionListener(event -> editLegend(controls));
-    JPanel legendControls = new JPanel(new FlowLayout(FlowLayout.LEADING, checkboxInset, 0));
-    legendControls.add(showResultLegend);
-    legendControls.add(legendButton);
-    GridBagConstraints toolbar = new GridBagConstraints();
-    toolbar.gridx = 0;
-    toolbar.gridy = 0;
-    toolbar.gridwidth = 2;
-    toolbar.anchor = GridBagConstraints.LINE_START;
-    controls.add(legendControls, toolbar);
-
-    boolean chooseLinkPosition = Result.visible(links) != null || Result.visible(nodes) == null;
-    JPositionChooser legendChooser = positionChooser(positionFor(chooseLinkPosition));
+    addToolbar(controls, 2, showNetwork, legendButton);
+    JPositionChooser legendChooser = positionChooser(networkPosition());
     legendChooser.addPropertyChangeListener(
+        JPositionChooser.POSITION_PROPERTY, event -> {
+          legendPosition = Position.fromChooser(legendChooser.getPosition());
+          repaint();
+        });
+    addSetting(controls, 3, text("Legend_position", "Legend position"), legendChooser);
+
+    JCheckBox showResultLegend = new JCheckBox(text("Show_results", "Show results"), showResults);
+    showResultLegend.addActionListener(event -> {
+      showResults = showResultLegend.isSelected();
+      repaint();
+    });
+    JButton resultButton = new JButton(text("Results", "Results"));
+    resultButton.addActionListener(event -> editResultLabels(controls));
+    addToolbar(controls, 4, showResultLegend, resultButton);
+    boolean chooseLinkPosition = Result.visible(links) != null || Result.visible(nodes) == null;
+    JPositionChooser resultChooser = positionChooser(positionFor(chooseLinkPosition));
+    resultChooser.addPropertyChangeListener(
         JPositionChooser.POSITION_PROPERTY,
-        event -> moveLegends(Position.fromChooser(legendChooser.getPosition())));
-    addSetting(controls, 1, text("Legend_position", "Legend position"), legendChooser);
+        event -> {
+          if (!refreshingResultControls) {
+            moveResults(Position.fromChooser(resultChooser.getPosition()));
+          }
+        });
+    JLabel resultLabel =
+        addSetting(controls, 5, text("Results_position", "Results position"), resultChooser);
+    ResultControls availability =
+        new ResultControls(showResultLegend, resultButton, resultChooser, resultLabel);
+    resultControls = availability;
+    availability.setAvailable(Result.visible(links) != null || Result.visible(nodes) != null);
 
     Scale scaleSettings = scale;
     JCheckBox showScale = new JCheckBox(text("Show_scale", "Show scale"), scaleSettings.visible());
@@ -357,13 +480,13 @@ public final class LegendLayer extends Layer {
         JPositionChooser.POSITION_PROPERTY, event -> updateScale.run());
     GridBagConstraints checkbox = new GridBagConstraints();
     checkbox.gridx = 0;
-    checkbox.gridy = 2;
+    checkbox.gridy = 6;
     checkbox.gridwidth = 2;
     checkbox.anchor = GridBagConstraints.LINE_START;
-    checkbox.insets = new Insets(8, checkboxInset, 0, checkboxInset);
+    checkbox.insets = new Insets(8, CHECKBOX_INSET, 0, CHECKBOX_INSET);
     controls.add(showScale, checkbox);
-    addSetting(controls, 3, text("Scale_position", "Scale position"), scaleChooser);
-    addSetting(controls, 4, text("Scale_units", "Scale units"), units);
+    addSetting(controls, 7, text("Scale_position", "Scale position"), scaleChooser);
+    addSetting(controls, 8, text("Scale_units", "Scale units"), units);
 
     Compass compassSettings = compass;
     JCheckBox showCompass =
@@ -379,9 +502,9 @@ public final class LegendLayer extends Layer {
     showCompass.addActionListener(event -> updateCompass.run());
     compassChooser.addPropertyChangeListener(
         JPositionChooser.POSITION_PROPERTY, event -> updateCompass.run());
-    checkbox.gridy = 5;
+    checkbox.gridy = 9;
     controls.add(showCompass, checkbox);
-    addSetting(controls, 6, text("Compass_position", "Compass position"), compassChooser);
+    addSetting(controls, 10, text("Compass_position", "Compass position"), compassChooser);
     return controls;
   }
 
@@ -392,53 +515,71 @@ public final class LegendLayer extends Layer {
     return chooser;
   }
 
-  private void editLegend(Component owner) {
-    Result link = links;
-    Result node = nodes;
-    String dialogTitle = text("Legend", "Legend");
-    JTextField title = new JTextField(24);
+  private static void addToolbar(JPanel controls, int row, JCheckBox checkbox, JButton button) {
+    JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEADING, CHECKBOX_INSET, 0));
+    toolbar.add(checkbox);
+    toolbar.add(button);
+    GridBagConstraints cell = new GridBagConstraints();
+    cell.gridx = 0;
+    cell.gridy = row;
+    cell.gridwidth = 2;
+    cell.anchor = GridBagConstraints.LINE_START;
+    cell.insets = new Insets(row == 0 ? 0 : 8, 0, 0, 0);
+    controls.add(toolbar, cell);
+  }
+
+  private void editMapTitle(Component owner) {
+    JTextField title = new JTextField(mapTitle, 24);
     title.setToolTipText(text("Map_title_tooltip", "Leave blank to omit the map title."));
     JPanel fields = new JPanel(new GridBagLayout());
-    DefaultCheckListModel<LayerChoice> layers = addLayerChoices(fields);
+    addSetting(fields, 0, text("Map_title", "Map title"), title);
+    if (confirmLegendEdit(owner, fields, text("Title", "Title"))) {
+      mapTitle = title.getText().strip();
+      repaint();
+    }
+  }
+
+  private void editLegend(Component owner) {
+    JPanel fields = new JPanel(new GridBagLayout());
     GroupingChoices groupingChoices = addGroupingChoices(fields);
-    if (Result.visible(link) == null && Result.visible(node) == null) {
-      title.setText(mapTitle);
-      addSetting(fields, 0, text("Map_title", "Map title"), title);
-      if (confirmLegendEdit(owner, fields, dialogTitle)) {
-        saveNetworkChoices(layers, groupingChoices);
-        mapTitle = title.getText().strip();
-        repaint();
-      }
+    DefaultCheckListModel<LayerChoice> layers = addLayerChoices(fields);
+    if (confirmLegendEdit(owner, fields, text("Legend", "Legend"))) {
+      saveNetworkChoices(layers, groupingChoices);
+    }
+  }
+
+  private void editResultLabels(Component owner) {
+    Result link = Result.visible(links);
+    Result node = Result.visible(nodes);
+    if (link == null && node == null) {
       return;
     }
-
+    JTextField caption = new JTextField(24);
+    JTextField unit = new JTextField(12);
     JComboBox<String> resultChoice =
         new JComboBox<>(
             new String[] {
               text("Link_results", "Link results"), text("Node_results", "Node results")
             });
     resultChoice.setSelectedIndex(link == null ? 1 : 0);
-    JTextField unit = new JTextField(12);
-    Runnable load =
-        () -> {
-          Result result = resultChoice.getSelectedIndex() == 0 ? link : node;
-          Labels labels = result.labels();
-          title.setText(labels.title());
-          unit.setText(labels.unit());
-        };
+    Runnable load = () -> {
+      Result result = resultChoice.getSelectedIndex() == 0 ? link : node;
+      Labels labels = result.labels();
+      caption.setText(labels.title());
+      unit.setText(labels.unit());
+    };
     resultChoice.addActionListener(event -> load.run());
     load.run();
-
+    JPanel fields = new JPanel(new GridBagLayout());
     if (link != null && node != null) {
       addSetting(fields, 0, text("Result", "Result"), resultChoice);
     }
-    addSetting(fields, 1, text("Map_title", "Map title"), title);
+    addSetting(fields, 1, text("Result_caption", "Result caption"), caption);
     addSetting(fields, 2, text("Units", "Units"), unit);
-    if (confirmLegendEdit(owner, fields, dialogTitle)) {
-      saveNetworkChoices(layers, groupingChoices);
+    if (confirmLegendEdit(owner, fields, text("Results", "Results"))) {
       editResult(
           resultChoice.getSelectedIndex() == 0,
-          new Labels(title.getText().strip(), unit.getText().strip()));
+          new Labels(caption.getText().strip(), unit.getText().strip()));
     }
   }
 
@@ -450,7 +591,7 @@ public final class LegendLayer extends Layer {
     }
     Set<String> excluded = excludedLayers;
     for (NodusEsriLayer layer : network.layers()) {
-      LayerChoice choice = new LayerChoice(layerId(layer), layer.getName());
+      LayerChoice choice = new LayerChoice(layerId(layer), NetworkLegend.displayName(layer));
       model.addItem(choice);
       if (!excluded.contains(choice.id())) {
         model.checkItem(model.getSize() - 1);
@@ -461,7 +602,7 @@ public final class LegendLayer extends Layer {
       list.setVisibleRowCount(Math.min(6, model.getSize()));
       String label = text("Legend_layers", "Legend layers");
       list.getAccessibleContext().setAccessibleName(label);
-      addSetting(fields, 5, label, new JScrollPane(list));
+      addSetting(fields, 2, label, new JScrollPane(list));
     }
     return model;
   }
@@ -472,10 +613,10 @@ public final class LegendLayer extends Layer {
     JRadioButton bySymbol = new JRadioButton(text("By_symbol", "By symbol"), saved.nodesBySymbol());
     NetworkLegend network = networkLegend;
     if (network != null && network.hasLinks()) {
-      addGroupingChoice(fields, 3, text("Network_links", "Network links"), byMode);
+      addGroupingChoice(fields, 0, text("Network_links", "Network links"), byMode);
     }
     if (network != null && network.hasNodes()) {
-      addGroupingChoice(fields, 4, text("Network_nodes", "Network nodes"), bySymbol);
+      addGroupingChoice(fields, 1, text("Network_nodes", "Network nodes"), bySymbol);
     }
     return new GroupingChoices(byMode, bySymbol);
   }
@@ -535,8 +676,8 @@ public final class LegendLayer extends Layer {
     repaint();
   }
 
-  private synchronized void moveLegends(Position position) {
-    legendPosition = position;
+  private synchronized void moveResults(Position position) {
+    resultsPosition = position;
     Result link = links;
     Result node = nodes;
     if (link != null) {
@@ -548,7 +689,7 @@ public final class LegendLayer extends Layer {
     repaint();
   }
 
-  private static void addSetting(JPanel controls, int row, String text, JComponent control) {
+  private static JLabel addSetting(JPanel controls, int row, String text, JComponent control) {
     JLabel label = new JLabel(text);
     label.setLabelFor(control);
     GridBagConstraints cell = new GridBagConstraints();
@@ -563,6 +704,7 @@ public final class LegendLayer extends Layer {
     cell.gridx = 1;
     cell.insets.left = 0;
     controls.add(control, cell);
+    return label;
   }
 
   /**
@@ -583,7 +725,7 @@ public final class LegendLayer extends Layer {
       properties.putIfAbsent(SCALE_VISIBLE, "true");
       properties.putIfAbsent(SCALE_UNIT, properties.getProperty(prefix + "unitOfMeasure", "km"));
       properties.putIfAbsent(
-          COMPASS_VISIBLE, properties.getProperty(prefix + "displayWindRose", "true"));
+          COMPASS_VISIBLE, properties.getProperty(prefix + "displayWindRose", "false"));
       properties.putIfAbsent(COMPASS_POSITION, Position.UPPER_LEFT.name());
     }
     return true;
@@ -607,6 +749,12 @@ public final class LegendLayer extends Layer {
         .collect(Collectors.toUnmodifiableSet());
     mapTitle = properties.getProperty(MAP_TITLE, "").strip();
     legendPosition = readPosition(properties, LEGEND_POSITION, null);
+    showTitle = Boolean.parseBoolean(properties.getProperty(TITLE_VISIBLE, "true"));
+    titlePosition = readPosition(
+        properties, TITLE_POSITION, legendPosition == null ? Position.CENTER_TOP : legendPosition);
+    showResults = Boolean.parseBoolean(properties.getProperty(RESULTS_VISIBLE, "true"));
+    resultsPosition = properties.getProperty(RESULTS_POSITION) == null
+        ? legendPosition : readPosition(properties, RESULTS_POSITION, null);
     Length unit = Length.get(properties.getProperty(SCALE_UNIT, Length.KM.getAbbr()));
     scale =
         new Scale(
@@ -653,6 +801,11 @@ public final class LegendLayer extends Layer {
     } else {
       properties.remove(LEGEND_POSITION);
     }
+    properties.setProperty(TITLE_VISIBLE, Boolean.toString(showTitle));
+    properties.setProperty(TITLE_POSITION, titlePosition.name());
+    properties.setProperty(RESULTS_VISIBLE, Boolean.toString(showResults));
+    properties.setProperty(
+        RESULTS_POSITION, resultsPosition == null ? "AUTO" : resultsPosition.name());
     Scale scaleSettings = scale;
     properties.setProperty(SCALE_VISIBLE, Boolean.toString(scaleSettings.visible()));
     properties.setProperty(SCALE_POSITION, scaleSettings.position().name());
@@ -675,7 +828,9 @@ public final class LegendLayer extends Layer {
   public synchronized void dispose() {
     links = null;
     nodes = null;
+    removeLayerListeners();
     networkLegend = null;
+    resultControls = null;
     super.dispose();
   }
 

@@ -348,12 +348,20 @@ public final class ResultMapDecoration {
       String title,
       Position position,
       List<Rectangle> reserved) {
-    if (!title.isBlank()) {
-      Options options = new Options(title, "", false, position);
-      paint(
-          graphics, view, new Presentation(null, options), null, false, null, layer -> true,
-          reserved);
+    paintTitleCard(graphics, view, title, position, reserved);
+  }
+
+  static Rectangle paintTitleCard(
+      Graphics2D graphics, Rectangle view, String title, Position position,
+      List<Rectangle> reserved) {
+    if (title.isBlank()) {
+      return null;
     }
+    Options options = new Options(title, "", false, position);
+    return paintCard(
+        graphics, new Presentation(null, options), view, view.width - 2 * MARGIN,
+        position.edge(view), view.height - 2 * MARGIN, reserved,
+        new ResultView(null, layer -> true, false), false);
   }
 
   /**
@@ -393,10 +401,20 @@ public final class ResultMapDecoration {
       Position position,
       List<NetworkEntry> entries,
       List<Rectangle> reserved) {
+    paintNetworkCard(graphics, view, title, position, entries, reserved, false);
+  }
+
+  static Rectangle paintNetworkCard(
+      Graphics2D graphics,
+      Rectangle view,
+      String title,
+      Position position,
+      List<NetworkEntry> entries,
+      List<Rectangle> reserved,
+      boolean shareEdge) {
     int availableWidth = view.width - 2 * MARGIN;
     if (entries.isEmpty() || availableWidth <= 2 * PADDING + SWATCH_STEP) {
-      paintTitle(graphics, view, title, position, reserved);
-      return;
+      return paintTitleCard(graphics, view, title, position, reserved);
     }
 
     Graphics2D g = cardGraphics(graphics);
@@ -423,11 +441,13 @@ public final class ResultMapDecoration {
           clearance(reserved, x, width, oppositeEdge(view, position), !position.bottom);
       int titleHeight = title.isEmpty() ? 0 : heading.getHeight() + 3;
       int rowHeight = Math.max(19, labels.getHeight() + 3);
-      int rows =
-          (view.height - 2 * (MARGIN + PADDING) - inset - oppositeInset - titleHeight) / rowHeight;
+      int availableHeight = view.height - 2 * MARGIN - inset - oppositeInset;
+      if (shareEdge) {
+        availableHeight = (availableHeight - MARGIN) / 2;
+      }
+      int rows = (availableHeight - 2 * PADDING - titleHeight) / rowHeight;
       if (rows < 1) {
-        paintTitle(graphics, view, title, position, reserved);
-        return;
+        return paintTitleCard(graphics, view, title, position, reserved);
       }
 
       int shown = 0;
@@ -469,6 +489,7 @@ public final class ResultMapDecoration {
       if (moreEntries) {
         drawText(g, "… +" + (entries.size() - shown), left, top + labels.getAscent(), innerWidth);
       }
+      return new Rectangle(x, position.bottom ? y : edge, width, height + inset);
     } finally {
       g.dispose();
     }
@@ -607,17 +628,17 @@ public final class ResultMapDecoration {
     if (link != null && node != null) {
       if (linkPosition == nodePosition) {
         int edge = linkPosition.edge(view);
-        int linkHeight =
+        Rectangle linkBounds =
             paintCard(
                 graphics,
                 link,
                 view,
                 availableWidth,
                 edge,
-                (availableHeight - MARGIN) / 2,
+                availableHeight,
                 reserved,
-                resultView);
-        int used = linkHeight == 0 ? 0 : linkHeight + MARGIN;
+                resultView, true);
+        int used = linkBounds == null ? 0 : linkBounds.height + MARGIN;
         int nextEdge = edge + (nodePosition.bottom ? -used : used);
         paintCard(
             graphics,
@@ -627,7 +648,7 @@ public final class ResultMapDecoration {
             nextEdge,
             availableHeight - used,
             reserved,
-            resultView);
+            resultView, false);
         return;
       }
       if (linkPosition.bottom == nodePosition.bottom) {
@@ -647,7 +668,7 @@ public final class ResultMapDecoration {
           linkPosition.edge(view),
           availableHeight,
           reserved,
-          resultView);
+          resultView, false);
     }
     if (node != null) {
       paintCard(
@@ -658,11 +679,11 @@ public final class ResultMapDecoration {
           nodePosition.edge(view),
           availableHeight,
           reserved,
-          resultView);
+          resultView, false);
     }
   }
 
-  private static int paintCard(
+  private static Rectangle paintCard(
       Graphics2D graphics,
       Presentation presentation,
       Rectangle view,
@@ -670,9 +691,10 @@ public final class ResultMapDecoration {
       int edge,
       int availableHeight,
       List<Rectangle> reserved,
-      ResultView resultView) {
+      ResultView resultView,
+      boolean shareHeight) {
     if (availableWidth <= 2 * PADDING || availableHeight <= 2 * PADDING) {
-      return 0;
+      return null;
     }
     Options options = presentation.options();
     Position position = options.position();
@@ -739,8 +761,11 @@ public final class ResultMapDecoration {
       int oppositeInset = clearance(reserved, x, cardWidth, opposite, !position.bottom);
       availableHeight =
           Math.min(availableHeight, Math.abs(edge - opposite) - oppositeInset) - inset;
+      if (shareHeight) {
+        availableHeight = (availableHeight - MARGIN) / 2;
+      }
       if (availableHeight <= 2 * PADDING) {
-        return 0;
+        return null;
       }
       edge += position.bottom ? -inset : inset;
       int innerWidth = cardWidth - 2 * PADDING;
@@ -780,7 +805,7 @@ public final class ResultMapDecoration {
           y += metrics.getHeight();
         }
       }
-      return cardHeight + inset;
+      return new Rectangle(x, position.bottom ? top : top - inset, cardWidth, cardHeight + inset);
     } finally {
       g.dispose();
     }

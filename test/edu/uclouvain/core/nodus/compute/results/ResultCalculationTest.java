@@ -14,6 +14,7 @@ import com.bbn.openmap.event.LayerEvent;
 import com.bbn.openmap.gui.menu.PNGImageFormatter;
 import com.bbn.openmap.layer.legend.ResultMapDecoration;
 import com.bbn.openmap.layer.legend.ResultMapDecoration.Position;
+import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.omGraphics.OMPoint;
 import edu.uclouvain.core.nodus.compute.results.ResultsFixture.Links;
 import edu.uclouvain.core.nodus.compute.results.ResultsFixture.Nodes;
@@ -105,7 +106,7 @@ class ResultCalculationTest {
       assertEquals(0, nodesOnly.getRGB(780, 22));
 
       assertTrue(new NodeResults(f.panel, false, false).readOD("SELECT id,qty FROM results"));
-      assertEquals(0, paintAnnotations(f).getRGB(20, 22));
+      assertTrue(paintAnnotations(f).getRGB(20, 22) != 0, "Scripted results have a legend");
       f.assertClean();
     }
   }
@@ -143,7 +144,7 @@ class ResultCalculationTest {
   }
 
   @Test
-  void standaloneMapTitleUsesTheLegendPositionAndSurvivesClearingResults() throws Exception {
+  void mapTitleHasItsOwnPositionAndSurvivesClearingResults() throws Exception {
     try (ResultsFixture f = new ResultsFixture(directory, false)) {
       Properties settings = new Properties();
       settings.setProperty("legend.map.title", "  Freight network  ");
@@ -160,11 +161,13 @@ class ResultCalculationTest {
               .displayVolumes("SELECT id,qty FROM results"));
       BufferedImage result = paintAnnotations(f);
       assertTrue(result.getRGB(20, 22) != 0, "Title specific to the displayed result");
-      assertEquals(0, result.getRGB(780, 578));
+      assertTrue(result.getRGB(780, 578) != 0, "Map title remains independent");
 
       f.legend.clearResults();
-      assertTrue(paintAnnotations(f).getRGB(780, 578) != 0, "Standalone title restored");
-      moveLegend(f, JPositionChooser.Position.TOP_LEFT);
+      assertTrue(paintAnnotations(f).getRGB(780, 578) != 0, "Standalone title remains");
+      SwingUtilities.invokeAndWait(
+          () -> positionChoosers((Container) f.legend.getGUI()).get(0)
+              .setPosition(JPositionChooser.Position.TOP_LEFT));
       f.legend.saveSettings(settings);
       assertEquals("Freight network", settings.getProperty("legend.map.title"));
       f.legend.restoreSettings(new Properties());
@@ -217,23 +220,15 @@ class ResultCalculationTest {
           () -> {
             Container palette = (Container) f.legend.getGUI();
             List<JPositionChooser> choosers = positionChoosers(palette);
-            assertEquals(3, choosers.size());
+            assertEquals(5, choosers.size());
             for (JPositionChooser chooser : choosers) {
               assertEquals(6, chooser.getNumberOfPositions());
               assertTrue(chooser.isCompact());
             }
-            choosers.get(0).setPosition(JPositionChooser.Position.BOTTOM_LEFT);
-            choosers.get(1).setPosition(JPositionChooser.Position.TOP_RIGHT);
-            choosers.get(2).setPosition(JPositionChooser.Position.BOTTOM_RIGHT);
-            JCheckBox showLegend =
-                Stream.of(palette.getComponents())
-                    .filter(Container.class::isInstance)
-                    .map(Container.class::cast)
-                    .flatMap(container -> Stream.of(container.getComponents()))
-                    .filter(JCheckBox.class::isInstance)
-                    .map(JCheckBox.class::cast)
-                    .findFirst()
-                    .orElseThrow();
+            choosers.get(2).setPosition(JPositionChooser.Position.BOTTOM_LEFT);
+            choosers.get(3).setPosition(JPositionChooser.Position.TOP_RIGHT);
+            choosers.get(4).setPosition(JPositionChooser.Position.BOTTOM_RIGHT);
+            JCheckBox showLegend = toolbarCheckboxes(palette).get(1);
             palette.setSize(palette.getPreferredSize());
             palette.doLayout();
             showLegend.getParent().doLayout();
@@ -258,12 +253,12 @@ class ResultCalculationTest {
       assertTrue(new Color(exported.getRGB(20, 458)).getRed() > 200, "Legend at bottom left");
       assertTrue(new Color(exported.getRGB(610, 441)).getRed() > 200, "Compass at bottom right");
 
-      moveLegend(f, JPositionChooser.Position.TOP_LEFT);
+      moveResults(f, JPositionChooser.Position.TOP_LEFT);
       BufferedImage bothAtTop = exportResized(f);
       assertTrue(new Color(bothAtTop.getRGB(620, 22)).getRed() > 200, "Scale stays at upper right");
       assertTrue(new Color(bothAtTop.getRGB(20, 22)).getRed() > 200, "Legend stays at upper left");
 
-      moveLegend(f, JPositionChooser.Position.TOP_RIGHT);
+      moveResults(f, JPositionChooser.Position.TOP_RIGHT);
       BufferedImage stacked = exportResized(f);
       assertTrue(new Color(stacked.getRGB(620, 22)).getRed() > 200, "Scale stays at upper right");
       assertTrue(new Color(stacked.getRGB(620, 70)).getRed() > 200, "Legend clears the scale");
@@ -271,7 +266,7 @@ class ResultCalculationTest {
       SwingUtilities.invokeAndWait(
           () ->
               positionChoosers((Container) f.legend.getGUI())
-                  .get(2)
+                  .get(4)
                   .setPosition(JPositionChooser.Position.TOP_RIGHT));
       BufferedImage allStacked = exportResized(f);
       assertTrue(new Color(allStacked.getRGB(620, 22)).getRed() > 200, "Scale at the edge");
@@ -320,37 +315,89 @@ class ResultCalculationTest {
   }
 
   @Test
-  void layerSettingsCanHideAndRestoreAnAlreadyDisplayedResultLegend() throws Exception {
+  void titleNetworkAndResultsHaveIndependentControlsAndRenderTogether() throws Exception {
     try (ResultsFixture f = new ResultsFixture(directory, false)) {
-      f.add(30, 80, 8, 1, 0);
+      f.legend.setNetwork(f.links, new NodusEsriLayer[0],
+          new Properties(), id -> null);
+      Properties settings = new Properties();
+      settings.setProperty("legend.map.title", "Freight network");
+      settings.setProperty("legend.title.position", "CENTER_TOP");
+      settings.setProperty("legend.position", "UPPER_LEFT");
+      settings.setProperty("legend.results.position", "BOTTOM_RIGHT");
+      f.legend.restoreSettings(settings);
+      Container[] palette = new Container[1];
+      SwingUtilities.invokeAndWait(() -> {
+        palette[0] = (Container) f.legend.getGUI();
+        assertFalse(toolbarCheckboxes(palette[0]).get(2).isEnabled());
+        assertFalse(positionChoosers(palette[0]).get(2).isEnabled());
+      });
+
+      f.add(30, -80, 8, 1, 0);
       ResultMapDecoration.Options options =
           new ResultMapDecoration.Options("Assigned freight", "t", true);
       assertTrue(
           new LinkResults(f.panel, false, false, options)
               .displayVolumes("SELECT id,qty FROM results"));
-      assertTrue(firstSwatchRow(paintAnnotations(f), Color.BLUE) >= 0);
 
-      SwingUtilities.invokeAndWait(
-          () -> {
-            Container palette = (Container) f.legend.getGUI();
-            JPanel legendControls = (JPanel) palette.getComponent(0);
-            JCheckBox showLegend =
-                Stream.of(legendControls.getComponents())
-                    .filter(JCheckBox.class::isInstance)
-                    .map(JCheckBox.class::cast)
-                    .findFirst()
-                    .orElseThrow();
-            assertTrue(showLegend.isSelected());
-            showLegend.doClick(0);
-            BufferedImage titleOnly = paintAnnotations(f);
-            assertEquals(-1, firstSwatchRow(titleOnly, Color.BLUE));
-            assertTrue(titleOnly.getRGB(20, 22) != 0, "The map title is still visible");
+      SwingUtilities.invokeAndWait(() -> {
+        List<JCheckBox> checkboxes = toolbarCheckboxes(palette[0]);
+        final JCheckBox showTitle = checkboxes.get(0);
+        final JCheckBox showLegend = checkboxes.get(1);
+        JCheckBox showResults = checkboxes.get(2);
+        assertTrue(showResults.isEnabled());
+        assertTrue(positionChoosers(palette[0]).get(2).isEnabled());
+        BufferedImage combined = paintAnnotations(f);
+        assertTrue(combined.getRGB(400, 22) != 0, "Map title at top center");
+        assertTrue(firstSwatchRow(combined, Color.BLUE) >= 0, "Base network symbols");
+        assertTrue(firstSwatchRow(combined, Color.RED) > 400, "Negative results at bottom right");
 
-            showLegend.doClick(0);
-            assertTrue(firstSwatchRow(paintAnnotations(f), Color.BLUE) >= 0);
-          });
+        showResults.doClick(0);
+        BufferedImage withoutResults = paintAnnotations(f);
+        assertEquals(-1, firstSwatchRow(withoutResults, Color.RED));
+        assertTrue(firstSwatchRow(withoutResults, Color.BLUE) >= 0);
+        assertTrue(withoutResults.getRGB(400, 22) != 0);
+        assertTrue(f.links[0].isDisplayResults(), "Checkbox only changes the annotation");
+
+        showResults.doClick(0);
+        showLegend.doClick(0);
+        BufferedImage withoutNetwork = paintAnnotations(f);
+        assertEquals(-1, firstSwatchRow(withoutNetwork, Color.BLUE));
+        assertTrue(firstSwatchRow(withoutNetwork, Color.RED) > 400);
+        assertTrue(withoutNetwork.getRGB(400, 22) != 0);
+
+        showTitle.doClick(0);
+        assertEquals(0, paintAnnotations(f).getRGB(400, 22));
+        showTitle.doClick(0);
+        showLegend.doClick(0);
+        positionChoosers(palette[0]).get(0).setPosition(JPositionChooser.Position.TOP_LEFT);
+        positionChoosers(palette[0]).get(2).setPosition(JPositionChooser.Position.TOP_LEFT);
+        BufferedImage stacked = paintAnnotations(f);
+        assertTrue(stacked.getRGB(20, 22) != 0, "Title at the common anchor");
+        int networkRow = firstSwatchRow(stacked, Color.BLUE);
+        int resultRow = firstSwatchRow(stacked, Color.RED);
+        assertTrue(networkRow > 50);
+        assertTrue(resultRow > networkRow);
+        f.links[0].setDisplayResults(false);
+        f.links[1].setDisplayResults(false);
+        assertFalse(showResults.isEnabled());
+        f.links[0].setDisplayResults(true);
+        assertTrue(showResults.isEnabled());
+        f.legend.clearResults();
+        assertFalse(showResults.isEnabled());
+        assertFalse(positionChoosers(palette[0]).get(2).isEnabled());
+      });
       f.assertClean();
     }
+  }
+
+  private static List<JCheckBox> toolbarCheckboxes(Container palette) {
+    return Stream.of(palette.getComponents())
+        .filter(JPanel.class::isInstance)
+        .map(JPanel.class::cast)
+        .flatMap(panel -> Stream.of(panel.getComponents()))
+        .filter(JCheckBox.class::isInstance)
+        .map(JCheckBox.class::cast)
+        .toList();
   }
 
   private static List<JPositionChooser> positionChoosers(Container palette) {
@@ -360,10 +407,10 @@ class ResultCalculationTest {
         .toList();
   }
 
-  private static void moveLegend(ResultsFixture fixture, JPositionChooser.Position position)
+  private static void moveResults(ResultsFixture fixture, JPositionChooser.Position position)
       throws Exception {
     SwingUtilities.invokeAndWait(
-        () -> positionChoosers((Container) fixture.legend.getGUI()).get(0).setPosition(position));
+        () -> positionChoosers((Container) fixture.legend.getGUI()).get(2).setPosition(position));
   }
 
   private static BufferedImage exportResized(ResultsFixture fixture) throws Exception {

@@ -61,7 +61,13 @@ Public settings in [NodusC.java](https://github.com/jourquin/Nodus/blob/master/s
 in the startup [nodus.groovy](nodus.groovy) script, a project's `[projectname].groovy` file,
 or the Groovy console.
 
-When no result is visible, the Legend layer describes the symbols of the visible network layers.
+The Legend layer can display the map title, the network legend and the result legends together.
+Use **Show title**, **Show legend** and **Show results** to control them independently,
+with a position chooser for each annotation. The **Title** button opens the map title editor.
+The result controls become available when a result is displayed.
+Use **Results** to edit its caption and units.
+
+The network legend describes the symbols of the visible network layers.
 Set optional properties such as `mode.1=Road` in the project’s `.nodus` file to name the mode
 IDs. Unnamed modes are shown by ID. Links that share a symbol within a layer use one entry with
 all associated modes. Node entries use the layer's display name, with the configured node style
@@ -77,9 +83,9 @@ to **By layer**. **By mode** groups links from checked layers into one row per m
 one swatch for each distinct style. **By symbol** groups matching node markers and lists
 the layer names next to each marker. Both grouping choices are saved with the project.
 
-Use **Show compass** in the Legend layer properties to display a north arrow. The
-**Compass position** control offers six map positions and is independent of the legend
-and scale bar positions. The compass settings are saved with the project.
+The compass is off by default. Use **Show compass** in the Legend layer properties
+to display a north arrow. **Compass position** offers six map positions independent
+of the legend and scale bar. The compass settings are saved with the project.
 
 Settings are applied in the following order:
 

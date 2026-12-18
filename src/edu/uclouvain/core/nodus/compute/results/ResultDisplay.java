@@ -182,18 +182,11 @@ final class ResultDisplay {
     project.getLocationLayer().doPrepare();
     LegendLayer legend = project.getLegendLayer();
     if (legend != null) {
-      ResultMapDecoration result = null;
-      if (decoration != null && (!decoration.title().isEmpty() || decoration.showLegend())) {
-        result =
-            new ResultMapDecoration(
-                decoration,
-                defaultUnit,
-                links,
-                layers,
-                magnitude,
-                maximum,
-                relativeToView);
-      }
+      ResultMapDecoration.Options options = decoration == null
+          ? new ResultMapDecoration.Options("", "", true) : decoration;
+      ResultMapDecoration result =
+          new ResultMapDecoration(
+              options, defaultUnit, links, layers, magnitude, maximum, relativeToView);
       legend.setResult(links, result);
     }
     return saved;

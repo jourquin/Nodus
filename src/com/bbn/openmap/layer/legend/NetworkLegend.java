@@ -111,7 +111,7 @@ final class NetworkLegend {
     Map<LegendSymbol, Set<String>> bySymbol = new LinkedHashMap<>();
     for (NodusEsriLayer layer : layers) {
       for (LegendSymbol symbol : layer.getLegendSymbols().keySet()) {
-        bySymbol.computeIfAbsent(symbol, ignored -> new LinkedHashSet<>()).add(layer.getName());
+        bySymbol.computeIfAbsent(symbol, ignored -> new LinkedHashSet<>()).add(displayName(layer));
       }
     }
     bySymbol.forEach(
@@ -125,7 +125,7 @@ final class NetworkLegend {
       boolean showNodeStyle = !link && detailed && layer.getStyleRendering() && symbols.size() > 1;
       for (Map.Entry<LegendSymbol, List<Integer>> entry : symbols.entrySet()) {
         List<Integer> ids = entry.getValue();
-        String label = layer.getName();
+        String label = displayName(layer);
         if (link && !ids.isEmpty()) {
           String names =
               ids.stream().map(this::modeName).distinct().collect(Collectors.joining(", "));
@@ -139,6 +139,11 @@ final class NetworkLegend {
         entries.add(new NetworkEntry(label, entry.getKey()));
       }
     }
+  }
+
+  static String displayName(NodusEsriLayer layer) {
+    String name = layer.getName();
+    return name == null || name.isBlank() ? Objects.toString(layer.getTableName(), "") : name;
   }
 
   private String modeName(int mode) {

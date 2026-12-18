@@ -1993,8 +1993,10 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
    * @param displayResults True or false
    */
   public void setDisplayResults(boolean displayResults) {
+    boolean previous = this.displayResults;
     this.displayResults = displayResults;
     legendSymbols = null;
+    firePropertyChange("displayResults", previous, displayResults);
   }
 
   /**
@@ -2132,7 +2134,7 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
    * @return the symbols and associated mode IDs for links or style IDs for points
    */
   public synchronized Map<LegendSymbol, List<Integer>> getLegendSymbols() {
-    if (disposed || displayResults) {
+    if (disposed) {
       return Map.of();
     }
     Map<LegendSymbol, List<Integer>> cached = legendSymbols;
@@ -2146,6 +2148,11 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
     }
     Map<LegendSymbol, Set<Integer>> symbols = new LinkedHashMap<>();
     boolean nodes = graphics instanceof EsriPointList;
+    boolean resultStyles = false;
+    if (displayResults && renderStyles) {
+      float threshold = getNodusMapPanel().getRenderingScaleThreshold();
+      resultStyles = threshold == -1 || getNodusMapPanel().getMapBean().getScale() <= threshold;
+    }
     int column = nodes ? NodusC.DBF_IDX_STYLE : NodusC.DBF_IDX_MODE;
     int rows = Math.min(graphics.size(), model.getRowCount());
     for (int row = 0; row < rows; row++) {
@@ -2153,7 +2160,8 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
       if (!graphic.isVisible()) {
         continue;
       }
-      LegendSymbol symbol = legendSymbol(graphic);
+      LegendSymbol symbol =
+          resultStyles ? baseLegendSymbol(graphic, row) : legendSymbol(graphic);
       if (symbol == null) {
         continue;
       }
@@ -2170,6 +2178,25 @@ public class NodusEsriLayer extends FastEsriLayer implements ShapeConstants {
     Map<LegendSymbol, List<Integer>> current = Collections.unmodifiableMap(snapshot);
     legendSymbols = current;
     return current;
+  }
+
+  private LegendSymbol baseLegendSymbol(OMGraphic graphic, int row) {
+    NodusOMGraphic model = getStyle(graphic, row);
+    if (model == null) {
+      return null;
+    }
+    Paint line = visiblePaint(model.getLineColor());
+    if (graphic instanceof EsriPoint) {
+      Paint fill = visiblePaint(model.getFillColor());
+      return line == null && fill == null
+          ? null
+          : new LegendSymbol(
+              true, model.isOval(), model.getRadius(), line, fill, null, model.getStroke());
+    }
+    Paint matting = model.isMatted() ? visiblePaint(model.getMattingPaint()) : null;
+    return line == null && matting == null
+        ? null
+        : new LegendSymbol(false, false, 0, line, null, matting, model.getStroke());
   }
 
   private static LegendSymbol legendSymbol(OMGraphic graphic) {
