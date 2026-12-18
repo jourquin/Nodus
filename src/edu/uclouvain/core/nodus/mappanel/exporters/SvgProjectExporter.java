@@ -54,7 +54,7 @@ public final class SvgProjectExporter {
    */
   public static void showDialog(NodusMapPanel panel) {
     MapExportSupport.showDialog(panel, "svg", "SVG (*.svg)",
-        text("Export_SVG", "Export to SVG"), text("Export_SVG_done", "SVG map exported:"),
+        text("Export_SVG", "Save as SVG"), text("Export_SVG_done", "SVG map saved:"),
         false, (target, name, layers, projection, background, threshold, decoration, progress) ->
             export(target, layers, projection, background, progress));
   }
