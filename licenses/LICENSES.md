@@ -5,7 +5,8 @@ later; see the root [LICENSE](../LICENSE). Third-party components retain their o
 licenses, including OpenMap code and other adapted sources with their original headers.
 
 This inventory covers the JAR families currently stored in `lib/`, `lib/groovy/`,
-`jdbcDrivers/` and `devtools/`, including optional Groovy components and build/test tools.
+`jdbcDrivers/` and `devtools/`, including optional Groovy components and build/test tools. Bundled Leaflet resources are
+also listed below.
 Versions describe the checked-in files, not the latest upstream releases. License names
 were checked against bundled license texts, manifests, Maven metadata and upstream sources.
 The tables summarize the main component licenses; embedded third-party notices still apply.
@@ -31,7 +32,8 @@ projects. This index does not replace those texts.
 - [SparseBitSet](https://github.com/brettwooldridge/SparseBitSet) `SparseBitSet-*` — 1.3 — Apache-2.0
 - [Apache HttpComponents][http] `httpclient5-*` — 5.6.5 — Apache-2.0
 - Apache HttpComponents `httpcore5-*`, `httpcore5-h2-*` — 5.4.4 — Apache-2.0
-- [Guava][guava] `guava-*` — 19.0 — Apache-2.0
+- [Guava][guava] `guava-*` — 33.8.0-jre — Apache-2.0
+- Guava `failureaccess-*` — 1.0.3 — Apache-2.0
 - [J4R][j4r] `j4r-*` — 1.1.1 — LGPL-3.0
 - [JavaDBF4Nodus][javadbf] `javadbf4nodus-*` — 1.12.4 — LGPL-3.0
 - [JCheckList][jchecklist] `JCheckList.jar` — Unversioned filename — Apache-2.0
@@ -60,6 +62,13 @@ JFreeSVG 5.0.7 is bundled as an unmodified Maven Central artifact.
   SHA-256: `428aa721651062e275842648b5bf4b023c9f2187c8a9113d6eea8bed2cb4d152`
 - [Corresponding JFreeSVG 5.0.7 source archive](https://repo.maven.apache.org/maven2/org/jfree/org.jfree.svg/5.0.7/org.jfree.svg-5.0.7-sources.jar)
 - [GPL version 3 license text](GPL_v3.license), or any later version.
+
+## Leaflet export dependency
+
+- [Leaflet](https://leafletjs.com/) — 2.0.0-beta.6 — BSD-2-Clause, bundled in
+  `src/edu/uclouvain/core/nodus/mappanel/exporters/leaflet/`.
+  The [license text](BSD-Leaflet.license)
+  is embedded in the exported HTML alongside the library.
 
 ## Parquet dependencies
 
@@ -149,7 +158,7 @@ Some of these libraries serve optional Groovy modules rather than Nodus's main c
 - [Apache Ivy][ivy] `ivy-*` — 2.6.0 — Apache-2.0
 - [Jackson][jackson] `jackson-annotations-*` — 2.23 — Apache-2.0
 - Jackson `jackson-core-*`, `jackson-databind-*`, `jackson-dataformat-*`, `jackson-datatype-jsr310-*` — 2.23.0 — Apache-2.0
-- [JLine][jline] `jline-*`, `jansi-*` — 4.7.0 — [BSD-3-Clause](BSD-JLine.license)
+- [JLine][jline] `jline-*`, `jansi-*` — 4.7.0 (also `jline-terminal-jni-3.30.16.jar`) — [BSD-3-Clause](BSD-JLine.license)
 - [JavaParser][javaparser] `javaparser-core-*` — 3.28.2 — Apache-2.0 OR LGPL-3.0
 - [JCommander][jcommander] `jcommander-*` — 1.83 — Apache-2.0
 - [JNA][jna] `jna-*` — 5.19.1 — Apache-2.0 OR LGPL-2.1-or-later
@@ -180,6 +189,7 @@ MXParser's bundled license requires this acknowledgement:
 ## Development, installer and test tools in `devtools/`
 
 - [google-java-format][formatter] Eclipse plugin — 1.6.0 — Apache-2.0; see embedded tools below
+- [Checkstyle](https://checkstyle.org/) `checkstyle-14.2.0-all.jar` — 14.2.0 — LGPL-2.1-or-later; bundled development-only distribution, see its embedded third-party notices
 - [JFlex][jflex] `JFlex.jar` — 1.4.1 — GPL; predates the BSD-licensed releases
 - [IzPack][izpack] `IzPack/izpack-*` — 5.2.7 — Apache-2.0
 - Apache Commons `IzPack/commons-compress-*` — 1.28.0 — Apache-2.0
@@ -200,7 +210,7 @@ The bundled JFlex reports version 1.4.1; its license must not be confused with t
 IzPack's license is also supplied as [IzPack-Licence.txt](../devtools/IzPack/IzPack-Licence.txt),
 and API Guardian's as [devtools/junit/LICENSE](../devtools/junit/LICENSE).
 
-Eclipse, Checkstyle and the JDK used for development are installed separately.
+Eclipse and the JDK used for development are installed separately.
 They are not part of the JAR inventory above. The same applies to a system Ant
 installation; the Ant companion JARs bundled with Groovy are listed separately.
 

@@ -1,6 +1,6 @@
 Nodus is open-source transportation network modeling software for multimodal and intermodal freight transport, developed at UCLouvain. Its Virtual Networks methodology combines modal choice and traffic assignment within a single modeling framework.
 
-Since version 7.0 (first open-source release on GitHub, September 2018), Nodus has evolved in several key areas:
+Since version 7.0 (public Git repository opened in November 2017, v7.0 tagged in September 2018), Nodus has evolved in several key areas:
 
 - **Transport modeling:** explicit transit-time functions alongside cost functions, more flexible rules for permitted operations at network nodes, restored Frank–Wolfe assignment algorithms, and a redesigned lines and services workflow based on Virtual Network Version 4.
 - **Scripting and customization:** Python and R integration alongside Groovy, successive Groovy runtime upgrades, and a revised API for custom modal-choice methods.
@@ -15,13 +15,15 @@ It also delivers substantial performance improvements in assignments, map naviga
 
 # Nodus 9.1
 
-©November 9, 2026, Nodus 9.1 further improves performance and reliability, including shortest-path computation, assignment cancellation, project lifecycle management and data saving.
+Released on November 9, 2026, Nodus 9.1 further improves performance and reliability, including shortest-path computation, assignment cancellation, project lifecycle management and data saving.
 
 # Nodus 9.2
 
-Nodus 9.2, first released on XXXXXXXX, adds cost-and-transit-time and generalized-cost specifications for Logit and Probit.
+Nodus 9.2 (in development) adds cost-and-transit-time and generalized-cost specifications for Logit and Probit.
 Users can choose linear, logarithmic, or fitted Box–Cox transformations. Logit, Probit, and
-Proportional models can be estimated separately by commodity group or jointly. It also adds a "Legend" layer and QGIS, Leaflet, Grass and Google Earth exporters.
+Proportional models can be estimated separately by commodity group or jointly. Fixed values of time
+and optional cost and time elasticity reports are available. A Legend layer and QGIS, Google Earth,
+GRASS GIS and standalone Leaflet HTML exporters are included, along with editable SVG map saving.
 
 # Compatibility and migration
 

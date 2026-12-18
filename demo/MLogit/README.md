@@ -26,7 +26,10 @@ built-in estimator. Estimation and demand assignment are separate operations.
    source OD tables and the parameter table.
 5. Choose the [model specification](../../doc/modal-choice/modal-choice-estimation.md#choose-a-model-specification).
    Logit and Probit support cost alone, separate cost and time terms, or generalized cost.
-   The time-based options require time functions in the source file. Choose fast or exact
+   The time-based options require time functions in the source file. Use **Commodity-group
+   estimation** to choose separate or joint fitting. When the source supplies VOT values,
+   [exogenous values of time](../../doc/modal-choice/modal-choice-estimation.md#exogenous-value-of-time)
+   are available for all three methods. Choose fast or exact
    multi-flow routing, maximum detour ratio, and worker threads. Zero detour disables its limit.
    Optionally enable **Estimate pivots** and set the maximum absolute pivot
    (default 8). These bounded mode/OD/group utility corrections are fitted after the behavioral
@@ -37,6 +40,8 @@ built-in estimator. Estimation and demand assignment are separate operations.
    `calibrated.costs` produces `calibrated_params` and `calibrated_params.html`. It saves the
    estimation settings immediately above `@paramTable=calibrated_params` in the cost file.
    **Display estimation report in web browser** opens the HTML report after any coefficient warnings.
+   Select **Compute elasticities** on the Model specification tab to also write
+   `calibrated_elasticities.html`. The two reports link to each other.
 7. Later, open **Project → Assignment** and select the output cost file. Its linked parameter table
    selects and locks the matching modal-choice method automatically. Choose the OD matrix to assign:
    the optional merged table, another total-demand table, or a forecast. Set the assignment options
@@ -244,8 +249,9 @@ the demo project loaded if running them.
    `mlogit.txt` and `mlogit_coefs.txt`; its coefficient lines can be copied into a **(separate) cost
    file without `@paramTable`**.
 3. [`MLogit.java`](MLogit.java) implements the external plug-in. Build it with [`compile.sh`](compile.sh)
-   or [`compile.bat`](compile.bat) and copy it in the demo projext directory. The plugin will be recognized 
-   by Nodus at project loeading time and appear in the available modal-choice models. 
+   or [`compile.bat`](compile.bat) from the MLogit directory using JDK 17 or later. Copy the
+   resulting `MLogit.jar` into the demo project directory and reopen the project. Nodus loads
+   the plugin and lists it among the available modal-choice models.
    
 
 The Python script prints results separately for groups 0 and 1. Copy its `log(cost)` value to all

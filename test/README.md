@@ -3,8 +3,8 @@
 ## Running with Ant
 
 Use the dedicated `build-tests.xml` from the repository root, with JDK 17 or later
-and a full Apache Ant 1.10.6+ installation (including `ant-junitlauncher.jar` in
-Ant's `lib` directory):
+and a full Apache Ant installation (1.10.18 is used in CI), including `ant-junitlauncher.jar` in
+Ant's `lib` directory:
 
 ```sh
 ant -f build-tests.xml
@@ -46,7 +46,9 @@ the listeners cannot be reached through the computer's non-loopback interfaces. 
 also cover local script connections, port conflicts, H2 database creation and
 authentication failures, listener cleanup after compaction, quiet HSQLDB startup
 with errors still reported, and explicit JDBC configurations that must not start a
-local server. No remote server or Internet connection is used.
+local server. `BackgroundMapResponsivenessTest` also requires a loopback TCP port for
+its temporary HTTP server. The native GRASS export test is skipped when GRASS GIS is
+unavailable. No remote server or Internet connection is used.
 
 For a clean application rebuild followed by the tests:
 
@@ -319,6 +321,25 @@ summarized in the running instructions and the Parquet runtime section. Shared
 fixtures, child-JVM probes and frozen compatibility JARs support those tests;
 they are not separate test classes.
 
+- `AssignmentProgressIntegrationTest`: retains the busy cursor and status through assignment
+  finalization and publication, releases it on cancellation or failure, and handles nested phases.
+- `DetailedPathVirtualNetworkTest`: selected saved-path virtual links and nodes on both embedded
+  databases, quoted prefixes and time filters, repeated movements and ambiguous service attribution.
+- `ModalChoiceFormulaTest`, `ModalElasticitiesTest`: formula previews for selected specifications,
+  fixed value of time, and aggregated own/cross cost and time derivatives for Logit, Probit,
+  Proportional and anchored Box–Cox models, including pivots and unavailable alternatives.
+- `NetworkLegendTest`, `ResultMapDecorationTest`, `JPositionChooserTest`,
+  `NodusLayersPanelTest`, `NodusMapWheelZoomTest`: symbol grouping, layer and style labels,
+  signed result legends scoped to the current viewport, compact position selection, legend visibility
+  and accumulated mouse-wheel thresholds.
+- `ProjectTableNamesTest`: table-family renaming on H2 and HSQLDB, preference persistence,
+  collision detection, rollback on save failure and schema isolation.
+- `QgisProjectExporterTest`, `GoogleEarthProjectExporterTest`,
+  `GrassProjectExporterTest`, `LeafletProjectExporterTest`, `SvgProjectExporterTest`:
+  geographic data and attribute preservation, styles, result values, visibility, labels and
+  decorations. Tests cover portable GRASS workspaces and platform launchers, multipart KML,
+  embedded Leaflet HTML and editable SVG layers. Native GRASS project creation is tested when
+  GRASS GIS is installed; the remaining exporter tests require no external GIS.
 - `BinaryHeapDestinationAStarTest`: independent Floyd-Warshall comparisons across tiny/large costs,
   directed components, zero-cost cycles, parallel/nonfinite edges, penalties, restrictions, restoration,
   destination switching, tree isolation, zero-bound fallback and cancellation. Full and early-stopped

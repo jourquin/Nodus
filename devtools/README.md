@@ -1,9 +1,9 @@
 # Nodus development tools
 
 This directory contains the formatter, lexer generator, Checkstyle configuration,
-Ant XML schema, installer libraries and test annotations used by the project.
-Run the Ant commands below from the repository root, using a JDK 17 or later and a full Apache Ant 1.10.6+
-installation. The [test guide](../test/README.md) covers Ant and Eclipse setup.
+bundled Checkstyle JAR, installer XML schemas, installer libraries and test annotations used by the project.
+Run the Ant commands below from the repository root, using a JDK 17 or later and a full
+Apache Ant installation (1.10.18 is used in CI). The [test guide](../test/README.md) covers Ant and Eclipse setup.
 
 ## Build and test targets
 
@@ -18,6 +18,8 @@ check that `build.xml` still imports `build-user.xml`.
 | `ant -f build-tests.xml` | Runs the same suite; this file's default target is `Test`. |
 | `ant Jar` | Rebuilds and packages `nodus9.jar`, including a new build ID; does not run tests. |
 | `ant Installer` | Runs tests, then builds the application JAR, API docs and installer, including the maintained HTML help pages and existing demo PDF. |
+| `ant InstallerNoTests` | Builds the application JAR, API docs and installer without running the JUnit suite. |
+| `ant ApiDoc` | Generates the API documentation in `api/` from the current Java sources. |
 
 The installer is written to `BinaryDistribution/Nodus9-install.jar`. Test failures
 stop the `Installer` target before packaging. Use `ant -projecthelp` to list the
@@ -96,6 +98,7 @@ Ant task must come from the installed Ant distribution (`ant-junitlauncher.jar`)
 
 The application ships these HTML help pages. Update these files directly:
 
+- [map-export.html](../doc/map-export/map-export.html)
 - [services-workflow.html](../doc/services/services-workflow.html)
 - [modal-choice-estimation.html](../doc/modal-choice/modal-choice-estimation.html)
 - [modal-choice-migration.html](../doc/modal-choice/modal-choice-migration.html)
@@ -126,6 +129,14 @@ pandoc doc/model-performance/model-performance.md \
   -f markdown-smart -s --math-method=mathml --toc --toc-depth=2 \
   --metadata 'pagetitle=Model performance indicators in Nodus' \
   -c ../style.css -o doc/model-performance/model-performance.html
+```
+
+For the map export help page, run:
+
+```sh
+pandoc doc/map-export/map-export.md -f markdown-smart -s --toc --toc-depth=2 \
+  --metadata 'pagetitle=Saving and exporting maps in Nodus' \
+  -c ../style.css -o doc/map-export/map-export.html
 ```
 
 See the [license inventory](../licenses/LICENSES.md) for bundled components' licenses.

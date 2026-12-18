@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Saving and exporting maps in Nodus</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    span.smallcaps{font-variant: small-caps;}
+    em, em em em, em em em em em {
+      font-style: italic;
+    }
+    em em, em em em em {
+      font-style: normal;
+    }
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    @media print {
+      html {
+        color-scheme: light only;
+      }
+      html, body, pre, code {
+        background-color: transparent;
+      }
+      body, a, a:visited, blockquote {
+        color: black;
+      }
+      pre, code {
+        padding: 0;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }  </style>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#saving-and-exporting-maps-in-nodus"
+id="toc-saving-and-exporting-maps-in-nodus">Saving and exporting maps in
+Nodus</a>
+<ul>
+<li><a href="#choose-a-format" id="toc-choose-a-format">Choose a
+format</a></li>
+<li><a href="#qgis" id="toc-qgis">QGIS</a></li>
+<li><a href="#google-earth" id="toc-google-earth">Google Earth</a></li>
+<li><a href="#grass-gis" id="toc-grass-gis">GRASS GIS</a></li>
+<li><a href="#leaflet" id="toc-leaflet">Leaflet</a></li>
+<li><a href="#svg-and-raster-images" id="toc-svg-and-raster-images">SVG
+and raster images</a></li>
+<li><a href="#legends-and-results" id="toc-legends-and-results">Legends
+and results</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1 id="saving-and-exporting-maps-in-nodus">Saving and exporting maps in
+Nodus</h1>
+<p>Nodus 9.2 can save the current map and visible results for use in
+GIS, a web browser or a vector graphics editor. Set the current map
+extent, layer visibility, rendering styles, results and Legend layer
+before saving or exporting.</p>
+<h2 id="choose-a-format">Choose a format</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Menu</th>
+<th>File format</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File &gt; Save as &gt; GIF, JPEG or PNG</td>
+<td>Raster image</td>
+<td>A static picture of the map</td>
+</tr>
+<tr>
+<td>File &gt; Save as &gt; SVG</td>
+<td><code>.svg</code></td>
+<td>Editable vector illustration for publications</td>
+</tr>
+<tr>
+<td>File &gt; Export &gt; QGIS project</td>
+<td><code>.qgz</code></td>
+<td>Editable GIS project</td>
+</tr>
+<tr>
+<td>File &gt; Export &gt; Google Earth</td>
+<td><code>.kmz</code></td>
+<td>Geographic visualization in Google Earth</td>
+</tr>
+<tr>
+<td>File &gt; Export &gt; GRASS GIS project</td>
+<td><code>.zip</code></td>
+<td>Native GRASS project with a graphical workspace</td>
+</tr>
+<tr>
+<td>File &gt; Export &gt; Leaflet HTML map</td>
+<td><code>.html</code></td>
+<td>Interactive map shared as one HTML file</td>
+</tr>
+</tbody>
+</table>
+<p>Choose the destination file when prompted. The geographic exporters
+write a snapshot of the map's layer data and currently displayed
+results. The exported files contain their geographic features and
+attributes, so they can be opened independently of the Nodus project
+files and database. These formats do not provide the full Nodus
+assignment model, scenarios, cost functions or OD tables.</p>
+<p>The geographic exporters may report layers or rendering settings that
+could not be transferred. Read that list after the export. Some
+rendering features differ between applications.</p>
+<h2 id="qgis">QGIS</h2>
+<p>Open the exported <code>.qgz</code> file in QGIS. Geographic vector
+data are stored as GeoJSON attachments inside the compressed project.
+The project includes the layer order, styles, visibility, labels,
+feature filters and displayed numeric results. Decorations are
+reproduced from the rendered Nodus legends and annotations. A print
+layout named <strong>Nodus map view</strong> is included when
+decorations are exported.</p>
+<p>Compatible online XYZ and WMS backgrounds retain their server URLs.
+They require access to those servers. Mercator and geographic map views
+are supported; other projections are exported in WGS 84 and
+reported.</p>
+<h2 id="google-earth">Google Earth</h2>
+<p>Open the <code>.kmz</code> file in Google Earth. It contains KML
+geometry, attributes, result values and screen overlays for the map
+decorations. Google Earth supplies its own background imagery. Dashed
+lines and line casing styles may be simplified. The exporter reports
+affected visible layers.</p>
+<h2 id="grass-gis">GRASS GIS</h2>
+<p>GRASS GIS must be installed on the computer running the exporter.
+Nodus tries to locate the GRASS command-line launcher. If needed, select
+it when prompted or set the <code>GRASS_EXECUTABLE</code> environment
+variable to its path.</p>
+<p>The ZIP includes a native GRASS project, its <code>PERMANENT</code>
+mapset, vector maps and attribute tables, and an associated workspace.
+Unzip it and keep the extracted project folder together. On the
+destination computer, install GRASS and open the appropriate launcher in
+that folder:</p>
+<ul>
+<li>macOS: double-click <code>Open in GRASS.command</code>.</li>
+<li>Windows: double-click <code>Open in GRASS.bat</code>.</li>
+<li>Linux: run <code>bash "Open in GRASS.sh"</code> in the extracted
+folder.</li>
+</ul>
+<p>These launchers select the mapset and
+<code>workspace-portable.gxw</code>, including when the folder has been
+moved. A direct double-click on a workspace may start GRASS in a
+different project. To open a workspace manually, select the extracted
+project's <code>PERMANENT</code> mapset in GRASS, then use <strong>File
+&gt; Workspace &gt; Open</strong> with
+<code>workspace-portable.gxw</code>. The path-specific
+<code>workspace.gxw</code> is intended for the original extraction
+location beside the ZIP.</p>
+<p>GRASS uses native vector drawing and label commands. Some line
+styling and opacity options are simplified. Online backgrounds are
+omitted. If map decorations were present, the folder includes
+<code>nodus-decorations.png</code>, preserving their original
+appearance; the workspace also reproduces supported decorations. The ZIP
+contains a README with the opening instructions.</p>
+<h2 id="leaflet">Leaflet</h2>
+<p>Open the exported HTML in a modern web browser. It embeds Leaflet's
+JavaScript and CSS, geographic vector data, attributes, displayed
+numeric results and map decorations.</p>
+<p>The browser provides zooming, panning, layer selection and clickable
+features with attribute popups. Individual features hidden by Nodus's
+current rendering or filtering settings are omitted. A compatible online
+XYZ or WMS layer needs Internet access. The embedded geographic data and
+interaction can work offline without installing Nodus, Leaflet or a
+GIS.</p>
+<h2 id="svg-and-raster-images">SVG and raster images</h2>
+<p>Use <strong>File &gt; Save as &gt; SVG</strong> to save an editable
+drawing of the current map. The SVG retains the projected view and
+visible layer order. Vector drawing operations preserve geometry, line
+weights, dash patterns, symbols and text. Layer groups can be edited
+independently in Inkscape. Raster basemap imagery is embedded when it is
+present in the view. The SVG is a graphic for publication; for
+geographic attributes and coordinates, use one of the GIS or HTML
+formats.</p>
+<p>GIF, JPEG and PNG are static images. They are useful for sharing the
+rendered map when editable vector graphics are unnecessary.</p>
+<h2 id="legends-and-results">Legends and results</h2>
+<p>Open the Legend layer properties to choose a title, network symbol
+legend, result legends, scale bar and compass. Position and visibility
+are controlled independently. Show the desired assignment results before
+export. The GIS and Leaflet exports include the currently displayed
+numeric result values where supported, along with styling
+information.</p>
+<p>For SQL table exchange, the SQL console supports CSV, DBF, XLS/XLSX,
+ODS and Parquet. Use that workflow to exchange full database tables or
+assignment tables independently of the map.</p>
+</body>
+</html>

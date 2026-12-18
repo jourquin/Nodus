@@ -9,5 +9,14 @@ This document is largely inspired by the reference guide that was written for No
 (1999). Even if the later versions of the software are very different from
 version 4.0, the methodological framework remains essentially unchanged.
 
-The LaTeX files for this methodological note (in English and French) are provided
-in the "latex" sub-directory. 
+The English and French notes are historical documents from February 2021 (Nodus 8.x).
+Their descriptions of available software features reflect that version. They retain the
+original theoretical presentation of the classical virtual network.
+The current Version 4 network additionally represents ordered service links,
+stops and service switches. See the [services workflow](../services/services-workflow.md),
+[modal-choice estimation](../modal-choice/modal-choice-estimation.md) and
+[performance indicators](../model-performance/model-performance.md) for the current model
+options, data conventions and workflow.
+
+The [English note](MethodologicalNote.pdf) and [French note](NoteMethodologique.pdf)
+are built from the LaTeX files in the [latex](latex/) subdirectory.

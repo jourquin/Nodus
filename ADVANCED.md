@@ -83,9 +83,20 @@ to **By layer**. **By mode** groups links from checked layers into one row per m
 one swatch for each distinct style. **By symbol** groups matching node markers and lists
 the layer names next to each marker. Both grouping choices are saved with the project.
 
+The scale bar and compass are off by default. Use **Show scale** to display the scale bar and
+choose its position and distance unit.
+
 The compass is off by default. Use **Show compass** in the Legend layer properties
 to display a north arrow. **Compass position** offers six map positions independent
-of the legend and scale bar. The compass settings are saved with the project.
+of the legend and scale bar. The compass and scale settings are saved with the project.
+
+See the [map export guide](doc/map-export/map-export.md) for exporting these annotations and
+map results to GIS projects, standalone HTML and SVG.
+
+The public Groovy setting `NodusC.mapWheelZoomThreshold` controls the minimum accumulated
+mouse-wheel rotation for a zoom step. The default is 1.0 wheel notch. A value of 0.0 removes
+the minimum, and negative or nonfinite values use the default. The current value is read on
+each wheel event.
 
 Settings are applied in the following order:
 
@@ -221,7 +232,7 @@ tables, session settings and pending transactions unchanged. The warning does no
 
 ## Tests and continuous integration
 
-Use JDK 17 or later and a full Apache Ant 1.10.6+ installation, including
+Use JDK 17 or later and a full Apache Ant installation (1.10.18 is used in CI), including
 `ant-junitlauncher.jar` in Ant's `lib` directory. From the repository root, run:
 
 ```sh
@@ -265,7 +276,8 @@ and required status checks.
 ## Code quality tools
 
 The [Checkstyle](https://checkstyle.org) plugin is used in Eclipse to check adherence to the
-Google Java coding standard. The [SpotBugs](https://spotbugs.github.io) plugin checks Java code
+Google Java coding standard. The repository also bundles Checkstyle 14.2.0 for
+`ant Checkstyle` (requires Java 21 or later). See the [development tools guide](devtools/README.md). The [SpotBugs](https://spotbugs.github.io) plugin checks Java code
 for potential bugs.
 
 Since Nodus 8.4, OpenAI [Codex](https://github.com/openai/codex) has been used to detect

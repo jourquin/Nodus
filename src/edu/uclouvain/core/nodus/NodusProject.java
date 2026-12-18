@@ -114,7 +114,7 @@ import org.h2.message.DbException;
  * <br>
  * <br>
  * #--------------------------------------------------------------------- <br>
- * # Demo project file for Nodus 8.0 <br>
+ * # Example project file for Nodus 9.2 <br>
  * #--------------------------------------------------------------------- <br>
  * <br>
  * # By default, Nodus uses an embedded DBMS, but other can be used, such as MySQL/MariaDB. <br>
@@ -132,8 +132,13 @@ import org.h2.message.DbException;
  * network.links= road_polylines iww_polylines rail_polylines road_con iww_con rail_con <br>
  * <br>
  * # This property specifies a list of additional DBF tables to import in the DBMS, <br>
- * # such as orifin-destination tables for instance. This is not mandatory. <br>
- * importTables= od_road od_iww od_rail <br>
+ * # such as origin-destination tables. This is optional. <br>
+ * import.tables= od_road od_iww od_rail <br>
+ * <br>
+ * # Optional mode names displayed in the network legend. <br>
+ * mode.1=Road <br>
+ * mode.2=IWW <br>
+ * mode.3=Rail <br>
  * <br>
  * # A pretty name can be given to each layer. Not mandatory. <br>
  * centroids.prettyName = Centroids <br>
@@ -151,9 +156,7 @@ import org.h2.message.DbException;
  * rail_polylines.prettyName = Railways <br>
  * rail_con.prettyName = Rail connectors <br>
  * <br>
- * # This property can be used to specify a set of background layer. <br>
- * # These are handled by OpenMap. Please refer to its documentation. <br>
- * # This is not mandatory <br>
+ * # Optional basename of the companion OpenMap layer configuration (demo.openmap). <br>
  * openmap.layers=demo <br>
  * <br>
  * <br>

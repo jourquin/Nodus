@@ -35,6 +35,8 @@ along with contributions to conferences and seminars, can be found on
 ## Key features
 
 - Compatible with GIS standards: shapefiles and web mapping, using [OpenMap](https://openmap-java.org/).
+- Map exchange and publication: QGIS, Google Earth, GRASS GIS, standalone Leaflet HTML and
+  editable SVG. See the [map export guide](doc/map-export/map-export.md).
 - Parallel algorithms: capable of handling very large networks.
 - Cross-platform: Linux, macOS and Windows.
 - Open API: available through scripting (using the [Groovy](https://groovy-lang.org/) language,
@@ -91,7 +93,7 @@ see [memory allocation in the advanced guide](ADVANCED.md#memory-allocation-and-
 ## Building from source
 
 You need a Java Development Kit (JDK) version 17 or later and a full
-[Apache Ant](https://ant.apache.org/) 1.10.6+ installation, including
+[Apache Ant](https://ant.apache.org/) installation (1.10.18 is used in CI), including
 `ant-junitlauncher.jar` in Ant's `lib` directory. Set `JAVA_HOME` to your JDK
 and make sure `ant` is on your system's `PATH`.
 
@@ -123,7 +125,7 @@ settings for Groovy scripts, assignment timing diagnostics, testing and develope
 
 ## Release history
 
-- 7.0 - November 2017: First open-source version of Nodus.
+- 7.0 - November 2017: First public source repository; the v7.0 Git tag dates from September 2018.
 - 7.1 - November 2018: Upgrades to Groovy 2.5.x.
 - 7.2 - February 2020: Upgrades to Groovy 3.x.
 - 8.0 - February 2021: Introduces time functions alongside cost functions, simplifies the API
@@ -147,10 +149,11 @@ settings for Groovy scripts, assignment timing diagnostics, testing and develope
   [Nodus 9.0 migration guide](https://nodus.uclouvain.be/doc/modal-choice/modal-choice-migration.html).
 - 9.1 - November 2026: Improves performance and reliability, including an improved A* shortest-path
   algorithm.
-- 9.2 - XXXXXXXX : Adds cost-and-transit-time and generalized-cost modal-choice models,
-  joint estimation across commodity groups, and faster Box–Cox estimation. The estimation dialog
-  uses two tabs to fit smaller displays. A "Legend" layer and QGIS, Google Hearth, Leaflet and 
-  Grass exporters are added.
+- 9.2 - In development: Adds cost-and-transit-time and generalized-cost modal-choice models,
+  joint estimation across commodity groups, exogenous values of time, elasticity reports and
+  faster Box–Cox estimation. The estimation dialog uses two tabs to fit smaller displays.
+  A Legend layer, QGIS, Google Earth, GRASS GIS and Leaflet project exporters, and SVG map saving
+  are available. Requires Java 17 or later and includes Groovy 6.0.1.
 
 See the [modal-choice estimation guide](doc/modal-choice/modal-choice-estimation.md) for
 the current model specifications and the [changelog](changelog.md) for the detailed build history.
@@ -177,6 +180,8 @@ On first launch, Nodus 9 copies `.nodus8.properties` if the new file does not ye
 The old file is left unchanged; remove it too if you no longer need your Nodus 8 preferences.
 
 ## License
+
+See the [third-party license inventory](licenses/LICENSES.md) for bundled components.
 
 You can redistribute Nodus and/or modify it under the terms of the GNU General Public License
 as published by the Free Software Foundation, either [version 3](https://www.gnu.org/licenses/gpl-3.0.html)
