@@ -78,7 +78,11 @@ import org.json.simple.JSONValue;
 public final class QgisProjectExporter {
   private QgisProjectExporter() {}
 
-  /** Prompts for a QGIS file and exports the open map without changing the Nodus project. */
+  /**
+   * Prompts for a QGIS file and exports the open map without changing the Nodus project.
+   *
+   * @param panel the map panel whose current project and view will be exported
+   */
   public static void showDialog(NodusMapPanel panel) {
     NodusProject project = panel.getNodusProject();
     if (project == null || !project.isOpen() || panel.isBusy()) {

@@ -147,9 +147,9 @@ settings for Groovy scripts, assignment timing diagnostics, testing and develope
   [Nodus 9.0 migration guide](https://nodus.uclouvain.be/doc/modal-choice/modal-choice-migration.html).
 - 9.1 - November 2026: Improves performance and reliability, including an improved A* shortest-path
   algorithm.
-- 9.2 - December 2026: Adds cost-and-transit-time and generalized-cost modal-choice models,
+- 9.2 - XXXXXXXX : Adds cost-and-transit-time and generalized-cost modal-choice models,
   joint estimation across commodity groups, and faster Box–Cox estimation. The estimation dialog
-  uses two tabs to fit smaller displays.
+  uses two tabs to fit smaller displays. A "Legend" layer and a QGIS exporter for map layers are added.
 
 See the [modal-choice estimation guide](doc/modal-choice/modal-choice-estimation.md) for
 the current model specifications and the [changelog](changelog.md) for the detailed build history.

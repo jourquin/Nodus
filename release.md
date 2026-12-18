@@ -21,7 +21,7 @@ It also delivers substantial performance improvements in assignments, map naviga
 
 Nodus 9.2, first released on XXXXXXXX, adds cost-and-transit-time and generalized-cost specifications for Logit and Probit.
 Users can choose linear, logarithmic, or fitted Box–Cox transformations. Logit, Probit, and
-Proportional models can be estimated separately by commodity group or jointly.
+Proportional models can be estimated separately by commodity group or jointly. It also adds a "Legend" layer and a QGIS exporter for map layers.
 
 # Compatibility and migration
 
