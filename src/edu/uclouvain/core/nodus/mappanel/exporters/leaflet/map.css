@@ -1,0 +1,17 @@
+html, body { height: 100%; margin: 0; font: 14px system-ui, sans-serif; }
+#map { position: absolute; inset: 0; z-index: 0; }
+#decoration { position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: fill; pointer-events: none; z-index: 1; }
+#layer-panel { position: absolute; top: 12px; right: 12px; z-index: 2;
+  max-width: min(280px, 42vw); max-height: 85vh; overflow: auto;
+  background: white; border-radius: 5px; box-shadow: 0 1px 5px #0005;
+  padding: 8px 12px; }
+#layer-panel summary { cursor: pointer; font-weight: 600; }
+#layer-panel label { display: flex; align-items: baseline; gap: 5px;
+  margin-top: 6px; overflow-wrap: anywhere; }
+.nodus-popup { max-height: 250px; overflow: auto; }
+.nodus-popup th { text-align: left; padding-right: 10px; }
+.nodus-popup td { overflow-wrap: anywhere; }
+.nodus-label { border: none; background: transparent; box-shadow: none; padding: 0; }
+.nodus-label::before { display: none; }
+.nodus-square { background: transparent; border: 0; }

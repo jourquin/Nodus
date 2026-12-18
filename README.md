@@ -149,7 +149,8 @@ settings for Groovy scripts, assignment timing diagnostics, testing and develope
   algorithm.
 - 9.2 - XXXXXXXX : Adds cost-and-transit-time and generalized-cost modal-choice models,
   joint estimation across commodity groups, and faster Box–Cox estimation. The estimation dialog
-  uses two tabs to fit smaller displays. A "Legend" layer and QGIS, Google Hearth and Grass exporters are added.
+  uses two tabs to fit smaller displays. A "Legend" layer and QGIS, Google Hearth, Leaflet and 
+  Grass exporters are added.
 
 See the [modal-choice estimation guide](doc/modal-choice/modal-choice-estimation.md) for
 the current model specifications and the [changelog](changelog.md) for the detailed build history.
