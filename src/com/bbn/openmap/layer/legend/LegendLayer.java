@@ -399,6 +399,27 @@ public final class LegendLayer extends Layer {
     return position == null ? Position.UPPER_LEFT : position;
   }
 
+  /**
+   * Native map decorations that can be recreated by another GIS application.
+   *
+   * @param title visible map title, or an empty string
+   * @param titlePosition title anchor
+   * @param networkLegend whether the network legend is displayed
+   * @param networkPosition network legend anchor
+   */
+  public record ExportSettings(String title, Position titlePosition, boolean networkLegend,
+      Position networkPosition) {}
+
+  /**
+   * Returns the current title and network legend settings for map export.
+   *
+   * @return the visible title and legend settings
+   */
+  public ExportSettings exportSettings() {
+    return new ExportSettings(showTitle ? mapTitle : "", titlePosition, showLegend,
+        networkPosition());
+  }
+
   private Presentation presentation(
       Result result, boolean preferLeft, Predicate<NodusEsriLayer> included) {
     if (!showResults || result == null || !result.decoration().isVisible(included)) {

@@ -3,12 +3,12 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package edu.uclouvain.core.nodus.mappanel;
+package edu.uclouvain.core.nodus.mappanel.exporters;
 
 import com.bbn.openmap.proj.GreatCircle;
 import com.bbn.openmap.proj.Length;
 import com.bbn.openmap.proj.Projection;
-import edu.uclouvain.core.nodus.mappanel.MapExportSupport.Symbol;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.Symbol;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;

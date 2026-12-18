@@ -3,7 +3,7 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package edu.uclouvain.core.nodus.mappanel;
+package edu.uclouvain.core.nodus.mappanel.exporters;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

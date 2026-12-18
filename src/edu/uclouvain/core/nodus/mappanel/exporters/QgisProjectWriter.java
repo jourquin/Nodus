@@ -3,9 +3,10 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package edu.uclouvain.core.nodus.mappanel;
+package edu.uclouvain.core.nodus.mappanel.exporters;
 
-import edu.uclouvain.core.nodus.mappanel.MapExportSupport.Symbol;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.Extent;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.Symbol;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -29,8 +30,6 @@ import org.w3c.dom.Element;
 /** Writes the editable layers, styling, initial extent and print layout of a QGIS project. */
 final class QgisProjectWriter {
   private static final double PIXEL_MM = 25.4 / 96;
-
-  record Extent(double xmin, double ymin, double xmax, double ymax, int epsg) {}
 
   record Category(String label, Symbol symbol, boolean variableSize) {}
 

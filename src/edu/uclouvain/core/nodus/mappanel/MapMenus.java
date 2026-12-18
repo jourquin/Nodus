@@ -76,6 +76,8 @@ public final class MapMenus {
   public final JMenuItem menuItemFileExportQgis = new JMenuItem();
   /** "File|Export|Google Earth" menu item. */
   public final JMenuItem menuItemFileExportGoogleEarth = new JMenuItem();
+  /** "File|Export|GRASS GIS project" menu item. */
+  public final JMenuItem menuItemFileExportGrass = new JMenuItem();
   /** Save as GIF image : See OpenMap documentation for more details. */
   private NodusSaveAsImageMenuItem menuItemFileSaveMapAsGIF;
   /** Save as JPEG image : See OpenMap documentation for more details. */
@@ -187,6 +189,7 @@ public final class MapMenus {
     menuItemFileExport.setEnabled(false);
     menuItemFileExport.add(menuItemFileExportQgis);
     menuItemFileExport.add(menuItemFileExportGoogleEarth);
+    menuItemFileExport.add(menuItemFileExportGrass);
 
     menuItemFileSaveMapAsGIF.setText("GIF");
     menuItemFileSaveMapAsGIF.setMapHandler(panel.getMapHandler());
@@ -303,6 +306,8 @@ public final class MapMenus {
         i18n.get(NodusMapPanel.class, "Export_QGIS_project", "QGIS project..."));
     menuItemFileExportGoogleEarth.setText(
         i18n.get(NodusMapPanel.class, "Export_KMZ_project", "Google Earth..."));
+    menuItemFileExportGrass.setText(
+        i18n.get(NodusMapPanel.class, "Export_GRASS_project", "GRASS GIS project..."));
 
     menuItemFileExit.setText(i18n.get(NodusMapPanel.class, "Exit", "Exit"));
 

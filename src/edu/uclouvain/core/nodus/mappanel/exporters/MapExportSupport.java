@@ -3,7 +3,7 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package edu.uclouvain.core.nodus.mappanel;
+package edu.uclouvain.core.nodus.mappanel.exporters;
 
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.Layer;
@@ -15,19 +15,24 @@ import com.bbn.openmap.layer.shape.PoliticalBoundariesLayer;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.omGraphics.OMGraphicList;
 import com.bbn.openmap.omGraphics.OMPoint;
+import com.bbn.openmap.proj.Mercator;
 import com.bbn.openmap.proj.Projection;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
 import java.awt.BasicStroke;
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dialog;
+import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Paint;
 import java.awt.Window;
+import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.io.Writer;
 import java.math.BigDecimal;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -39,15 +44,22 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Consumer;
 import java.util.zip.ZipOutputStream;
 import javax.swing.BorderFactory;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.UIManager;
 import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.plaf.ColorUIResource;
+import javax.swing.plaf.basic.BasicProgressBarUI;
+import org.json.simple.JSONValue;
 
 /** Shared map export operations used by the GIS and globe formats. */
 final class MapExportSupport {
@@ -56,12 +68,61 @@ final class MapExportSupport {
   @FunctionalInterface
   interface ExportOperation {
     List<String> export(Path target, String name, Layer[] layers, Projection projection,
-        Color background, float threshold, BufferedImage decoration) throws Exception;
+        Color background, float threshold, BufferedImage decoration, ExportProgress progress)
+        throws Exception;
+  }
+
+  record ExportStatus(int completed, String message) {}
+
+  /** Reports completed export stages and the activity in the current layer. */
+  static final class ExportProgress {
+    private final int layerCount;
+    private final Consumer<ExportStatus> listener;
+    private int layer;
+
+    ExportProgress(int layerCount, Consumer<ExportStatus> listener) {
+      this.layerCount = layerCount;
+      this.listener = listener;
+    }
+
+    static ExportProgress silent(int layerCount) {
+      return new ExportProgress(layerCount, status -> {});
+    }
+
+    void preparing(String message) {
+      listener.accept(new ExportStatus(0, message));
+    }
+
+    void layer(String name) {
+      layer++;
+      activity(text("Export_progress_exporting", "Exporting"), name);
+    }
+
+    void activity(String action, String name) {
+      listener.accept(new ExportStatus(layer,
+          text("Export_progress_layer", "Layer") + " " + layer + " / " + layerCount
+              + " — " + action + " " + name));
+    }
+
+    void finalizing() {
+      listener.accept(new ExportStatus(layerCount + 1,
+          text("Export_progress_finalizing", "Preparing the project view…")));
+    }
+
+    void packing() {
+      listener.accept(new ExportStatus(layerCount + 2,
+          text("Export_progress_packing", "Saving the project archive…")));
+    }
   }
 
   @FunctionalInterface
   interface ArchiveOperation {
     void write(ZipOutputStream zip) throws Exception;
+  }
+
+  @FunctionalInterface
+  interface FileOperation {
+    void write(Path file) throws Exception;
   }
 
   record BoundaryData(EsriGraphicList graphics, DbfTableModel model, Map<Integer, Color> colors) {}
@@ -122,20 +183,39 @@ final class MapExportSupport {
     // A modal progress window prevents edits or project closure during the export, while Swing
     // remains responsive and the potentially large vector files are written in the background.
     Window owner = SwingUtilities.getWindowAncestor(panel);
-    JDialog progress = new JDialog(owner, title, Dialog.ModalityType.APPLICATION_MODAL);
-    JProgressBar bar = new JProgressBar();
-    bar.setIndeterminate(true);
-    bar.setBorder(BorderFactory.createEmptyBorder(15, 25, 15, 25));
-    progress.add(bar);
+    final JDialog progress = new JDialog(owner, title, Dialog.ModalityType.APPLICATION_MODAL);
+    JProgressBar bar = new JProgressBar(0, layers.length + 3);
+    // Aqua's native progress renderer can leave a progress dialog looking empty on macOS.
+    if ("com.apple.laf.AquaProgressBarUI".equals(bar.getUI().getClass().getName())) {
+      bar.setUI(new BasicProgressBarUI());
+      Color accent = UIManager.getColor("List.selectionBackground");
+      bar.setForeground(new ColorUIResource(accent != null ? accent : new Color(0, 122, 255)));
+    }
+    bar.setPreferredSize(new Dimension(480, 24));
+    bar.setStringPainted(true);
+    JLabel status = new JLabel(text("Export_progress_preparing", "Preparing export…"));
+    JPanel content = new JPanel(new BorderLayout(0, 10));
+    content.setBorder(BorderFactory.createEmptyBorder(15, 25, 15, 25));
+    content.add(status, BorderLayout.NORTH);
+    content.add(bar, BorderLayout.CENTER);
+    progress.setContentPane(content);
     progress.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
     progress.pack();
     progress.setLocationRelativeTo(panel);
 
-    SwingWorker<List<String>, Void> worker = new SwingWorker<>() {
+    SwingWorker<List<String>, ExportStatus> worker = new SwingWorker<>() {
       @Override
       protected List<String> doInBackground() throws Exception {
-        return operation.export(
-            destination, name, layers, projection, background, threshold, decoration);
+        return operation.export(destination, name, layers, projection, background, threshold,
+            decoration, new ExportProgress(layers.length, this::publish));
+      }
+
+      @Override
+      protected void process(List<ExportStatus> updates) {
+        ExportStatus update = updates.get(updates.size() - 1);
+        status.setText(update.message());
+        status.setToolTipText(update.message());
+        bar.setValue(update.completed());
       }
 
       @Override
@@ -183,12 +263,18 @@ final class MapExportSupport {
 
   /** Only replace the requested file after the entire archive has been written successfully. */
   static void writeArchive(Path target, ArchiveOperation operation) throws Exception {
-    Path temporary =
-        Files.createTempFile(target.toAbsolutePath().getParent(), ".nodus-export-", ".tmp");
-    try {
+    writeAtomically(target, temporary -> {
       try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(temporary))) {
         operation.write(zip);
       }
+    });
+  }
+
+  static void writeAtomically(Path target, FileOperation operation) throws Exception {
+    Path temporary =
+        Files.createTempFile(target.toAbsolutePath().getParent(), ".nodus-export-", ".tmp");
+    try {
+      operation.write(temporary);
       try {
         Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE,
             StandardCopyOption.REPLACE_EXISTING);
@@ -284,4 +370,56 @@ final class MapExportSupport {
   static String text(String key, String fallback) {
     return Environment.getI18n().get(NodusMapPanel.class, key, fallback);
   }
+
+  record Extent(double xmin, double ymin, double xmax, double ymax, int epsg) {}
+
+  static Extent extent(Projection projection) {
+    Point2D upper = projection.getUpperLeft();
+    Point2D lower = projection.getLowerRight();
+    double west = upper.getX();
+    double east = lower.getX();
+    double south = Math.min(upper.getY(), lower.getY());
+    double north = Math.max(upper.getY(), lower.getY());
+    if (!Double.isFinite(west) || !Double.isFinite(east) || east <= west) {
+      west = -180;
+      east = 180;
+    }
+    if (!Double.isFinite(south) || !Double.isFinite(north) || north <= south) {
+      south = -90;
+      north = 90;
+    }
+    if (projection instanceof Mercator) {
+      return new Extent(mercatorX(west), mercatorY(south), mercatorX(east), mercatorY(north), 3857);
+    }
+    return new Extent(west, south, east, north, 4326);
+  }
+
+  private static double mercatorX(double longitude) {
+    return 6378137 * Math.toRadians(longitude);
+  }
+
+  private static double mercatorY(double latitude) {
+    double clamped = Math.max(-85.05112878, Math.min(85.05112878, latitude));
+    return 6378137 * Math.log(Math.tan(Math.PI / 4 + Math.toRadians(clamped) / 2));
+  }
+
+
+  static void startFeatures(Writer writer) throws IOException {
+    writer.write("{\"type\":\"FeatureCollection\",\"features\":[");
+  }
+
+  static void writeFeature(Writer writer, boolean comma, Map<String, Object> geometry,
+      Map<String, Object> properties) throws IOException {
+    if (comma) {
+      writer.write(',');
+    }
+    JSONValue.writeJSONString(Map.of("type", "Feature", "geometry", geometry,
+        "properties", properties), writer);
+  }
+
+  static void finishFeatures(Writer writer) throws IOException {
+    writer.write("]}");
+    writer.flush();
+  }
+
 }

@@ -3,14 +3,14 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package edu.uclouvain.core.nodus.mappanel;
+package edu.uclouvain.core.nodus.mappanel.exporters;
 
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.attributes;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.fields;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.finite;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.hasContent;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.newField;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.text;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.attributes;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.fields;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.finite;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.hasContent;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.newField;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.text;
 
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.dataAccess.mapTile.OSMMapTileCoordinateTransform;
@@ -36,14 +36,14 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
-import edu.uclouvain.core.nodus.mappanel.MapExportGeometry.Type;
-import edu.uclouvain.core.nodus.mappanel.MapExportSupport.Symbol;
-import edu.uclouvain.core.nodus.mappanel.QgisProjectWriter.Category;
-import edu.uclouvain.core.nodus.mappanel.QgisProjectWriter.Extent;
-import edu.uclouvain.core.nodus.mappanel.QgisProjectWriter.Labels;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportGeometry.Type;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.ExportProgress;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.Extent;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.Symbol;
+import edu.uclouvain.core.nodus.mappanel.exporters.QgisProjectWriter.Category;
+import edu.uclouvain.core.nodus.mappanel.exporters.QgisProjectWriter.Labels;
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -58,7 +58,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import org.json.simple.JSONValue;
 
 /** Exports a portable QGIS project from the map's live geometry and rendering state. */
 public final class QgisProjectExporter {
@@ -81,8 +80,15 @@ public final class QgisProjectExporter {
    */
   static List<String> export(Path target, String name, Layer[] layers, Projection projection,
       Color background, float threshold, BufferedImage decoration) throws Exception {
+    return export(target, name, layers, projection, background, threshold, decoration,
+        ExportProgress.silent(layers.length));
+  }
+
+  static List<String> export(Path target, String name, Layer[] layers, Projection projection,
+      Color background, float threshold, BufferedImage decoration, ExportProgress progress)
+      throws Exception {
     List<String> omitted = new ArrayList<>();
-    Extent extent = extent(projection);
+    Extent extent = MapExportSupport.extent(projection);
     if (!(projection instanceof Mercator) && !(projection instanceof LLXY)) {
       omitted.add(text("Export_QGIS_projection", "Map projection (exported in WGS 84 instead)"));
     }
@@ -90,6 +96,7 @@ public final class QgisProjectExporter {
     MapExportSupport.writeArchive(target, zip -> {
       int exported = 0;
       for (Layer layer : layers) {
+        progress.layer(layer.getName());
         if (layer instanceof EsriLayer shape) {
           if (exportShape(zip, project, shape, threshold, projection.getScale())) {
             exported++;
@@ -113,11 +120,13 @@ public final class QgisProjectExporter {
         throw new IOException(
             text("Export_empty", "There are no geographic layers to export."));
       }
+      progress.finalizing();
       if (decoration != null) {
         project.addDecorations(
             text("Export_decorations", "Nodus decorations"),
             MapExportDecorations.cards(decoration), decoration.getWidth(), decoration.getHeight());
       }
+      progress.packing();
       zip.putNextEntry(new ZipEntry("project.qgs"));
       project.write(zip, decoration != null, projection.getWidth(), projection.getHeight());
       zip.closeEntry();
@@ -206,7 +215,8 @@ public final class QgisProjectExporter {
         }
         properties.put(sizeField, finite(size));
       }
-      writeFeature(writer, row != 0, MapExportGeometry.convert(graphic, type), properties);
+      MapExportSupport.writeFeature(writer, row != 0, MapExportGeometry.convert(graphic, type),
+          properties);
     }
     finishFeatures(zip, writer);
     String subset = filtered ? QgisProjectWriter.quote(visibleField) + " = 1" : "";
@@ -234,7 +244,8 @@ public final class QgisProjectExporter {
       int count = 0;
       for (OMGraphic graphic : locations) {
         if (graphic instanceof Location location) {
-          writeFeature(writer, count++ != 0, MapExportGeometry.point(location.lon, location.lat),
+          MapExportSupport.writeFeature(writer, count++ != 0,
+              MapExportGeometry.point(location.lon, location.lat),
               Map.of("label", location.getName(), "symbol", "0"));
         }
       }
@@ -261,22 +272,12 @@ public final class QgisProjectExporter {
   private static Writer startFeatures(ZipOutputStream zip, String filename) throws IOException {
     zip.putNextEntry(new ZipEntry(filename));
     Writer writer = new BufferedWriter(new OutputStreamWriter(zip, StandardCharsets.UTF_8));
-    writer.write("{\"type\":\"FeatureCollection\",\"features\":[");
+    MapExportSupport.startFeatures(writer);
     return writer;
   }
 
-  private static void writeFeature(Writer writer, boolean comma, Map<String, Object> geometry,
-      Map<String, Object> properties) throws IOException {
-    if (comma) {
-      writer.write(',');
-    }
-    JSONValue.writeJSONString(Map.of("type", "Feature", "geometry", geometry,
-        "properties", properties), writer);
-  }
-
   private static void finishFeatures(ZipOutputStream zip, Writer writer) throws IOException {
-    writer.write("]}");
-    writer.flush();
+    MapExportSupport.finishFeatures(writer);
     zip.closeEntry();
   }
 
@@ -327,34 +328,5 @@ public final class QgisProjectExporter {
         .replace("{", "%7B").replace("}", "%7D");
   }
 
-  static Extent extent(Projection projection) {
-    Point2D upper = projection.getUpperLeft();
-    Point2D lower = projection.getLowerRight();
-    double west = upper.getX();
-    double east = lower.getX();
-    double south = Math.min(upper.getY(), lower.getY());
-    double north = Math.max(upper.getY(), lower.getY());
-    if (!Double.isFinite(west) || !Double.isFinite(east) || east <= west) {
-      west = -180;
-      east = 180;
-    }
-    if (!Double.isFinite(south) || !Double.isFinite(north) || north <= south) {
-      south = -90;
-      north = 90;
-    }
-    if (projection instanceof Mercator) {
-      return new Extent(mercatorX(west), mercatorY(south), mercatorX(east), mercatorY(north), 3857);
-    }
-    return new Extent(west, south, east, north, 4326);
-  }
-
-  private static double mercatorX(double longitude) {
-    return 6378137 * Math.toRadians(longitude);
-  }
-
-  private static double mercatorY(double latitude) {
-    double clamped = Math.max(-85.05112878, Math.min(85.05112878, latitude));
-    return 6378137 * Math.log(Math.tan(Math.PI / 4 + Math.toRadians(clamped) / 2));
-  }
 
 }

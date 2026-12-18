@@ -3,14 +3,14 @@
  * This file is part of Nodus, distributed under the GNU GPL, version 3 or later.
  */
 
-package edu.uclouvain.core.nodus.mappanel;
+package edu.uclouvain.core.nodus.mappanel.exporters;
 
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.attributes;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.fields;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.finite;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.hasContent;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.newField;
-import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.text;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.attributes;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.fields;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.finite;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.hasContent;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.newField;
+import static edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.text;
 
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.dataAccess.shape.DbfTableModel;
@@ -32,8 +32,9 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
-import edu.uclouvain.core.nodus.mappanel.MapExportGeometry.Type;
-import edu.uclouvain.core.nodus.mappanel.MapExportSupport.Symbol;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportGeometry.Type;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.ExportProgress;
+import edu.uclouvain.core.nodus.mappanel.exporters.MapExportSupport.Symbol;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
@@ -57,17 +58,24 @@ public final class GoogleEarthProjectExporter {
     MapExportSupport.showDialog(panel, "kmz", "Google Earth (*.kmz)",
         text("Export_KMZ", "Export to Google Earth"),
         text("Export_KMZ_done", "Google Earth project exported:"),
-        (target, name, layers, projection, background, threshold, decoration) ->
-            export(target, name, layers, projection, decoration));
+        (target, name, layers, projection, background, threshold, decoration, progress) ->
+            export(target, name, layers, projection, decoration, progress));
   }
 
   static List<String> export(Path target, String name, Layer[] layers, Projection projection,
       BufferedImage decoration) throws Exception {
+    return export(target, name, layers, projection, decoration,
+        ExportProgress.silent(layers.length));
+  }
+
+  static List<String> export(Path target, String name, Layer[] layers, Projection projection,
+      BufferedImage decoration, ExportProgress progress) throws Exception {
     List<String> omitted = new ArrayList<>();
     MapExportSupport.writeArchive(target, zip -> {
       KmlProjectWriter project = new KmlProjectWriter(zip, name, projection);
       int exported = 0;
       for (Layer layer : layers) {
+        progress.layer(layer.getName());
         if (layer instanceof EsriLayer shape) {
           if (exportShape(project, shape, omitted)) {
             exported++;
@@ -93,9 +101,11 @@ public final class GoogleEarthProjectExporter {
         throw new IOException(
             text("Export_empty", "There are no geographic layers to export."));
       }
+      progress.finalizing();
       if (decoration != null) {
         project.decorations(text("Export_decorations", "Nodus decorations"), decoration);
       }
+      progress.packing();
       project.finish();
     });
     return omitted;
