@@ -78,7 +78,7 @@ public final class MapMenus {
   public final JMenuItem menuItemFileExportGoogleEarth = new JMenuItem();
   /** "File|Export|GRASS GIS project" menu item. */
   public final JMenuItem menuItemFileExportGrass = new JMenuItem();
-
+  /** "File|Export|Leaflet HTML map" menu item. */
   public final JMenuItem menuItemFileExportLeaflet = new JMenuItem();
   /** Save as GIF image : See OpenMap documentation for more details. */
   private NodusSaveAsImageMenuItem menuItemFileSaveMapAsGIF;
