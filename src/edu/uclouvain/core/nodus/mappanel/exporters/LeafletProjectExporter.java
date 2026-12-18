@@ -202,7 +202,7 @@ public final class LeafletProjectExporter {
    * @param graphics the geographic features
    * @param model the corresponding DBF table, or null if unavailable
    * @param results whether to include the current network result values and symbol sizes
-   * @param boundaryColors fill colors indexed by COLOR_MAP for political boundaries, or an empty map
+   * @param boundaryColors fill colors indexed by COLOR_MAP for political boundaries, or empty map
    * @throws IOException if geometry conversion or writing fails, or the graphic and record
    *     counts differ
    */
