@@ -150,6 +150,11 @@ final class MapExportSupport {
 
   static void showDialog(NodusMapPanel panel, String extension, String description,
       String title, String doneMessage, ExportOperation operation) {
+    showDialog(panel, extension, description, title, doneMessage, true, operation);
+  }
+
+  static void showDialog(NodusMapPanel panel, String extension, String description,
+      String title, String doneMessage, boolean rasterizeDecorations, ExportOperation operation) {
     NodusProject project = panel.getNodusProject();
     if (project == null || !project.isOpen() || panel.isBusy()) {
       return;
@@ -177,7 +182,7 @@ final class MapExportSupport {
     Projection projection = panel.getMapBean().getProjection().makeClone();
     final Color background = panel.getMapBean().getBackground();
     final float threshold = panel.getRenderingScaleThreshold();
-    final BufferedImage decoration = captureDecoration(layers, projection);
+    final BufferedImage decoration = rasterizeDecorations ? captureDecoration(layers, projection) : null;
     final Path destination = target;
 
     // A modal progress window prevents edits or project closure during the export, while Swing

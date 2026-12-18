@@ -11,7 +11,7 @@ were checked against bundled license texts, manifests, Maven metadata and upstre
 The tables summarize the main component licenses; embedded third-party notices still apply.
 
 Common license texts in this directory include [Apache-2.0](ApacheV2.license),
-[LGPL-2.1](LGPL_v2_1.license), [LGPL-3.0](LGPL_v3.license), [H2](H2.license),
+[GPL-3.0](GPL_v3.license), [LGPL-2.1](LGPL_v2_1.license), [LGPL-3.0](LGPL_v3.license), [H2](H2.license),
 [HSQLDB](HSQLDB-BSD.license), [OpenMap](OpenMap.license), [JUNG](BSD-jung.license),
 [Py4J](BSD-Py4J.license), [parsii](MIT-Parsii.license) and [SLF4J](MIT-slf4j.license).
 Other license and attribution texts are provided inside individual JARs, commonly under
@@ -36,6 +36,7 @@ projects. This index does not replace those texts.
 - [JavaDBF4Nodus][javadbf] `javadbf4nodus-*` — 1.12.4 — LGPL-3.0
 - [JCheckList][jchecklist] `JCheckList.jar` — Unversioned filename — Apache-2.0
 - [JFreeChart][jfreechart] `jfreechart-*` — 1.5.6 — LGPL-2.1-or-later
+- [JFreeSVG](https://github.com/jfree/jfreesvg) `org.jfree.svg-*` — 5.0.7 — [GPL-3.0-or-later](GPL_v3.license), Copyright 2013-present David Gilbert
 - [json-simple][json-simple] `json-simple-*` — 1.1.1 — Apache-2.0
 - [JPositionChooser](https://github.com/jourquin/JPositionChooser) `JPositionChooser.jar` — Unversioned filename — Apache-2.0
 - [JResourcesMonitor][monitor] `JResourcesMonitor.jar` — Unversioned filename — Apache-2.0
@@ -50,6 +51,15 @@ projects. This index does not replace those texts.
 - [SLF4J][slf4j] `slf4j-nop-*` — 2.0.20 — MIT
 - [XChart][xchart] `xchart-*` — 4.0.4 — Apache-2.0
 - [Apache XMLBeans][xmlbeans] `xmlbeans-*` — 5.4.1 — Apache-2.0
+
+## SVG export dependency
+
+JFreeSVG 5.0.7 is bundled as an unmodified Maven Central artifact.
+
+- [org.jfree.svg-5.0.7.jar](https://repo.maven.apache.org/maven2/org/jfree/org.jfree.svg/5.0.7/org.jfree.svg-5.0.7.jar)
+  SHA-256: `428aa721651062e275842648b5bf4b023c9f2187c8a9113d6eea8bed2cb4d152`
+- [Corresponding JFreeSVG 5.0.7 source archive](https://repo.maven.apache.org/maven2/org/jfree/org.jfree.svg/5.0.7/org.jfree.svg-5.0.7-sources.jar)
+- [GPL version 3 license text](GPL_v3.license), or any later version.
 
 ## Parquet dependencies
 

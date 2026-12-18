@@ -97,6 +97,7 @@ import edu.uclouvain.core.nodus.mappanel.exporters.GoogleEarthProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.exporters.GrassProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.exporters.LeafletProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.exporters.QgisProjectExporter;
+import edu.uclouvain.core.nodus.mappanel.exporters.SvgProjectExporter;
 import edu.uclouvain.core.nodus.swing.GUIUtils;
 import edu.uclouvain.core.nodus.swing.OnTopKeeper;
 import edu.uclouvain.core.nodus.tools.console.NodusConsole;
@@ -729,6 +730,8 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
         event -> GrassProjectExporter.showDialog(this));
     menus.menuItemFileExportLeaflet.addActionListener(
         event -> LeafletProjectExporter.showDialog(this));
+    menus.menuItemFileExportSvg.addActionListener(
+        event -> SvgProjectExporter.showDialog(this));
 
     menus.menuItemFileClose.setEnabled(false);
     menus.menuItemFileClose.addActionListener(
