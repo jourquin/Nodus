@@ -5,13 +5,18 @@
 
 package edu.uclouvain.core.nodus.mappanel;
 
-import com.bbn.openmap.Environment;
+import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.attributes;
+import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.fields;
+import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.finite;
+import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.hasContent;
+import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.newField;
+import static edu.uclouvain.core.nodus.mappanel.MapExportSupport.text;
+
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.dataAccess.mapTile.OSMMapTileCoordinateTransform;
 import com.bbn.openmap.dataAccess.mapTile.StandardMapTileFactory;
 import com.bbn.openmap.dataAccess.shape.DbfTableModel;
 import com.bbn.openmap.dataAccess.shape.EsriGraphicList;
-import com.bbn.openmap.layer.OMGraphicHandlerLayer;
 import com.bbn.openmap.layer.image.MapTileLayer;
 import com.bbn.openmap.layer.image.WMSLayer;
 import com.bbn.openmap.layer.legend.LegendLayer;
@@ -29,49 +34,30 @@ import com.bbn.openmap.proj.Mercator;
 import com.bbn.openmap.proj.Projection;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
-import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.real.RealNetworkObject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
-import edu.uclouvain.core.nodus.mappanel.QgisGeometry.Type;
+import edu.uclouvain.core.nodus.mappanel.MapExportGeometry.Type;
+import edu.uclouvain.core.nodus.mappanel.MapExportSupport.Symbol;
 import edu.uclouvain.core.nodus.mappanel.QgisProjectWriter.Category;
 import edu.uclouvain.core.nodus.mappanel.QgisProjectWriter.Extent;
 import edu.uclouvain.core.nodus.mappanel.QgisProjectWriter.Labels;
-import edu.uclouvain.core.nodus.mappanel.QgisProjectWriter.Symbol;
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Dialog;
-import java.awt.Graphics2D;
-import java.awt.Window;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.io.BufferedWriter;
-import java.io.File;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Properties;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
-import javax.swing.BorderFactory;
-import javax.swing.JDialog;
-import javax.swing.JFileChooser;
-import javax.swing.JOptionPane;
-import javax.swing.JProgressBar;
-import javax.swing.SwingUtilities;
-import javax.swing.SwingWorker;
-import javax.swing.filechooser.FileNameExtensionFilter;
 import org.json.simple.JSONValue;
 
 /** Exports a portable QGIS project from the map's live geometry and rendering state. */
@@ -84,96 +70,9 @@ public final class QgisProjectExporter {
    * @param panel the map panel whose current project and view will be exported
    */
   public static void showDialog(NodusMapPanel panel) {
-    NodusProject project = panel.getNodusProject();
-    if (project == null || !project.isOpen() || panel.isBusy()) {
-      return;
-    }
-    String title = text("Export_QGIS", "Export to QGIS");
-    String name = project.getLocalProperty(NodusC.PROP_PROJECT_DOTNAME);
-    JFileChooser chooser = new JFileChooser(project.getLocalProperty(NodusC.PROP_PROJECT_DOTPATH));
-    chooser.setDialogTitle(title);
-    chooser.setFileFilter(new FileNameExtensionFilter("QGIS project (*.qgz)", "qgz"));
-    chooser.setSelectedFile(new File(chooser.getCurrentDirectory(), name + ".qgz"));
-    if (chooser.showSaveDialog(panel) != JFileChooser.APPROVE_OPTION) {
-      return;
-    }
-    Path target = chooser.getSelectedFile().toPath().toAbsolutePath();
-    if (!target.toString().toLowerCase(Locale.ROOT).endsWith(".qgz")) {
-      target = Path.of(target + ".qgz");
-    }
-    if (Files.exists(target)
-        && JOptionPane.showConfirmDialog(panel,
-            text("Export_replace", "Replace the existing QGIS project?") + "\n" + target,
-            title, JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
-      return;
-    }
-
-    Layer[] layers = panel.getLayerHandler().getLayers();
-    Projection projection = panel.getMapBean().getProjection().makeClone();
-    final Color background = panel.getMapBean().getBackground();
-    final float threshold = panel.getRenderingScaleThreshold();
-    final BufferedImage decoration = captureDecoration(layers, projection);
-    final Path destination = target;
-
-    // A modal progress window prevents edits or project closure during the export, while Swing
-    // remains responsive and the potentially large vector files are written in the background.
-    Window owner = SwingUtilities.getWindowAncestor(panel);
-    JDialog progress = new JDialog(owner, title, Dialog.ModalityType.APPLICATION_MODAL);
-    JProgressBar bar = new JProgressBar();
-    bar.setIndeterminate(true);
-    bar.setBorder(BorderFactory.createEmptyBorder(15, 25, 15, 25));
-    progress.add(bar);
-    progress.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
-    progress.pack();
-    progress.setLocationRelativeTo(panel);
-
-    SwingWorker<List<String>, Void> worker = new SwingWorker<>() {
-      @Override
-      protected List<String> doInBackground() throws Exception {
-        return export(destination, name, layers, projection, background, threshold, decoration);
-      }
-
-      @Override
-      protected void done() {
-        progress.dispose();
-      }
-    };
-    worker.execute();
-    progress.setVisible(true);
-    try {
-      List<String> omitted = worker.get();
-      String message = text("Export_QGIS_done", "QGIS project exported:") + "\n" + destination;
-      if (!omitted.isEmpty()) {
-        message += "\n\n" + text("Export_QGIS_omitted",
-            "The following layers or settings could not be transferred:") + "\n"
-            + String.join("\n", omitted);
-      }
-      JOptionPane.showMessageDialog(panel, message, title,
-          omitted.isEmpty() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
-    } catch (Exception failure) {
-      Throwable cause = failure.getCause() == null ? failure : failure.getCause();
-      JOptionPane.showMessageDialog(panel, cause.toString(), title, JOptionPane.ERROR_MESSAGE);
-    }
-  }
-
-  static BufferedImage captureDecoration(Layer[] layers, Projection projection) {
-    if (projection.getWidth() <= 0 || projection.getHeight() <= 0) {
-      return null;
-    }
-    for (Layer layer : layers) {
-      if (layer instanceof LegendLayer legend && legend.isVisible()) {
-        BufferedImage image = new BufferedImage(projection.getWidth(), projection.getHeight(),
-            BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = image.createGraphics();
-        try {
-          legend.renderDataForProjection(projection, graphics);
-        } finally {
-          graphics.dispose();
-        }
-        return image;
-      }
-    }
-    return null;
+    MapExportSupport.showDialog(panel, "qgz", "QGIS project (*.qgz)",
+        text("Export_QGIS", "Export to QGIS"),
+        text("Export_QGIS_done", "QGIS project exported:"), QgisProjectExporter::export);
   }
 
   /**
@@ -188,60 +87,42 @@ public final class QgisProjectExporter {
       omitted.add(text("Export_QGIS_projection", "Map projection (exported in WGS 84 instead)"));
     }
     QgisProjectWriter project = new QgisProjectWriter(name, extent, background);
-    Path temporary =
-        Files.createTempFile(target.toAbsolutePath().getParent(), ".nodus-qgis-", ".tmp");
-    try {
-      try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(temporary))) {
-        int exported = 0;
-        for (Layer layer : layers) {
-          if (layer instanceof EsriLayer shape) {
-            if (exportShape(zip, project, shape, threshold, projection.getScale())) {
-              exported++;
-            }
-          } else if (layer instanceof PoliticalBoundariesLayer boundaries) {
-            if (exportBoundaries(zip, project, boundaries)) {
-              exported++;
-            }
-          } else if (layer instanceof NodusLocationLayer locations) {
-            exported += exportLocations(zip, project, locations);
-          } else if (layer instanceof WMSLayer wms && addWms(project, wms)) {
+    MapExportSupport.writeArchive(target, zip -> {
+      int exported = 0;
+      for (Layer layer : layers) {
+        if (layer instanceof EsriLayer shape) {
+          if (exportShape(zip, project, shape, threshold, projection.getScale())) {
             exported++;
-          } else if (layer instanceof MapTileLayer tiles && addTiles(project, tiles)) {
-            exported++;
-          } else if (!(layer instanceof LegendLayer) && layer.isVisible()
-              && hasContent(layer)) {
-            omitted.add(layer.getName());
           }
+        } else if (layer instanceof PoliticalBoundariesLayer boundaries) {
+          if (exportBoundaries(zip, project, boundaries)) {
+            exported++;
+          }
+        } else if (layer instanceof NodusLocationLayer locations) {
+          exported += exportLocations(zip, project, locations);
+        } else if (layer instanceof WMSLayer wms && addWms(project, wms)) {
+          exported++;
+        } else if (layer instanceof MapTileLayer tiles && addTiles(project, tiles)) {
+          exported++;
+        } else if (!(layer instanceof LegendLayer) && layer.isVisible()
+            && hasContent(layer)) {
+          omitted.add(layer.getName());
         }
-        if (exported == 0) {
-          throw new IOException(
-              text("Export_QGIS_empty", "There are no geographic layers to export."));
-        }
-        if (decoration != null) {
-          project.addDecorations(
-              text("Export_QGIS_decorations", "Nodus decorations"),
-              QgisDecorations.cards(decoration), decoration.getWidth(), decoration.getHeight());
-        }
-        zip.putNextEntry(new ZipEntry("project.qgs"));
-        project.write(zip, decoration != null, projection.getWidth(), projection.getHeight());
-        zip.closeEntry();
       }
-      try {
-        Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE,
-            StandardCopyOption.REPLACE_EXISTING);
-      } catch (AtomicMoveNotSupportedException unsupported) {
-        Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+      if (exported == 0) {
+        throw new IOException(
+            text("Export_empty", "There are no geographic layers to export."));
       }
-    } finally {
-      Files.deleteIfExists(temporary);
-    }
+      if (decoration != null) {
+        project.addDecorations(
+            text("Export_decorations", "Nodus decorations"),
+            MapExportDecorations.cards(decoration), decoration.getWidth(), decoration.getHeight());
+      }
+      zip.putNextEntry(new ZipEntry("project.qgs"));
+      project.write(zip, decoration != null, projection.getWidth(), projection.getHeight());
+      zip.closeEntry();
+    });
     return omitted;
-  }
-
-  private static boolean hasContent(Layer layer) {
-    // Network label and drawing layers may be visible by default with an empty list.
-    return !(layer instanceof OMGraphicHandlerLayer graphics)
-        || (graphics.getList() != null && !graphics.getList().isEmpty());
   }
 
   private static boolean exportShape(ZipOutputStream zip, QgisProjectWriter project,
@@ -265,30 +146,9 @@ public final class QgisProjectExporter {
     if (!layer.isVisible()) {
       return false;
     }
-    DbfTableModel model = DbfTableModel.getDbfTableModel(
-        PoliticalBoundariesLayer.class.getResource("cntry02.dbf"));
-    EsriGraphicList graphics = EsriGraphicList.getEsriGraphicList(
-        PoliticalBoundariesLayer.class.getResource("cntry02.shp"), null,
-        layer.getDrawingAttributes(), model);
-    if (graphics == null || graphics.isEmpty() || model == null) {
-      throw new IOException("Unable to read political boundaries");
-    }
-    // Use the same COLOR_MAP rules as the built-in OpenMap layer.
-    Properties rules = new Properties();
-    try (var input = PoliticalBoundariesLayer.class.getResourceAsStream(
-        "politicalBoundaries.properties")) {
-      if (input == null) {
-        throw new IOException("Unable to read political boundary styles");
-      }
-      rules.load(input);
-    }
-    Map<Integer, Color> colors = new LinkedHashMap<>();
-    for (String id : rules.getProperty("shapePolitical.rules").split(" ")) {
-      String prefix = "shapePolitical." + id + ".";
-      int value = Integer.parseInt(rules.getProperty(prefix + "val"));
-      colors.put(value, Color.decode("#" + rules.getProperty(prefix + "fillColor")));
-    }
-    writeShape(zip, project, layer.getName(), true, graphics, model, false, false, colors);
+    MapExportSupport.BoundaryData data = MapExportSupport.readBoundaries(layer);
+    writeShape(zip, project, layer.getName(), true, data.graphics(), data.model(),
+        false, false, data.colors());
     return true;
   }
 
@@ -299,12 +159,7 @@ public final class QgisProjectExporter {
       throw new IOException(name + ": geometry and attribute counts differ");
     }
     Type type = Type.fromShape(graphics.getType());
-    List<String> fields = new ArrayList<>();
-    if (model != null) {
-      for (int col = 0; col < model.getColumnCount(); col++) {
-        fields.add(model.getColumnName(col));
-      }
-    }
+    List<String> fields = fields(model);
     String categoryField = newField(fields, "_nodus_symbol");
     String visibleField = newField(fields, "_nodus_visible");
     String resultField = newField(fields, "result");
@@ -351,46 +206,12 @@ public final class QgisProjectExporter {
         }
         properties.put(sizeField, finite(size));
       }
-      writeFeature(writer, row != 0, QgisGeometry.convert(graphic, type), properties);
+      writeFeature(writer, row != 0, MapExportGeometry.convert(graphic, type), properties);
     }
     finishFeatures(zip, writer);
     String subset = filtered ? QgisProjectWriter.quote(visibleField) + " = 1" : "";
     project.addVector(name, filename, visible, type, categoryField, sizeField, subset,
         new ArrayList<>(categories.keySet()), null);
-  }
-
-  private static Map<String, Object> attributes(DbfTableModel model, int row) {
-    Map<String, Object> properties = new LinkedHashMap<>();
-    if (model != null) {
-      for (int col = 0; col < model.getColumnCount(); col++) {
-        Object value = model.getValueAt(row, col);
-        if (value != null && DbfTableModel.isNumericalType(model.getType(col))) {
-          try {
-            value = new BigDecimal(value.toString().strip());
-          } catch (NumberFormatException ignored) {
-            value = null;
-          }
-        } else if (value != null && !(value instanceof Number) && !(value instanceof Boolean)) {
-          value = value.toString();
-        }
-        properties.put(model.getColumnName(col), value);
-      }
-    }
-    return properties;
-  }
-
-  private static Object finite(double value) {
-    return Double.isFinite(value) ? value : null;
-  }
-
-  private static String newField(List<String> fields, String name) {
-    String candidate = name;
-    int suffix = 2;
-    while (fields.stream().anyMatch(candidate::equalsIgnoreCase)) {
-      candidate = name + "_" + suffix++;
-    }
-    fields.add(candidate);
-    return candidate;
   }
 
   private static int exportLocations(ZipOutputStream zip, QgisProjectWriter project,
@@ -413,7 +234,7 @@ public final class QgisProjectExporter {
       int count = 0;
       for (OMGraphic graphic : locations) {
         if (graphic instanceof Location location) {
-          writeFeature(writer, count++ != 0, QgisGeometry.point(location.lon, location.lat),
+          writeFeature(writer, count++ != 0, MapExportGeometry.point(location.lon, location.lat),
               Map.of("label", location.getName(), "symbol", "0"));
         }
       }
@@ -536,7 +357,4 @@ public final class QgisProjectExporter {
     return 6378137 * Math.log(Math.tan(Math.PI / 4 + Math.toRadians(clamped) / 2));
   }
 
-  private static String text(String key, String fallback) {
-    return Environment.getI18n().get(NodusMapPanel.class, key, fallback);
-  }
 }

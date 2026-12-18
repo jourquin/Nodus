@@ -5,14 +5,11 @@
 
 package edu.uclouvain.core.nodus.mappanel;
 
-import com.bbn.openmap.omGraphics.OMGraphic;
-import com.bbn.openmap.omGraphics.OMGraphicList;
-import com.bbn.openmap.omGraphics.OMPoint;
+import edu.uclouvain.core.nodus.mappanel.MapExportSupport.Symbol;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
-import java.awt.Paint;
 import java.awt.Rectangle;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -34,27 +31,6 @@ final class QgisProjectWriter {
   private static final double PIXEL_MM = 25.4 / 96;
 
   record Extent(double xmin, double ymin, double xmax, double ymax, int epsg) {}
-
-  record Symbol(
-      Color line, Color fill, Color casing, BasicStroke stroke, boolean oval, int diameter) {
-    static Symbol fromGraphic(OMGraphic graphic, boolean variableSize) {
-      // Multipart shapefile objects keep their drawing attributes on the constituent graphics.
-      while (graphic instanceof OMGraphicList list && !list.isEmpty()) {
-        graphic = list.get(0);
-      }
-      BasicStroke stroke = graphic.getStroke() instanceof BasicStroke basic
-          ? basic : new BasicStroke(1);
-      if (variableSize && !(graphic instanceof OMPoint)) {
-        stroke = new BasicStroke(3, stroke.getEndCap(), stroke.getLineJoin(),
-            stroke.getMiterLimit(), stroke.getDashArray(), stroke.getDashPhase());
-      }
-      return new Symbol(
-          color(graphic.getLinePaint()), color(graphic.getFillPaint()),
-          graphic.isMatted() ? color(graphic.getMattingPaint()) : null,
-          stroke, graphic instanceof OMPoint point && point.isOval(),
-          graphic instanceof OMPoint point ? (variableSize ? 8 : 2 * point.getRadius()) : 0);
-    }
-  }
 
   record Category(String label, Symbol symbol, boolean variableSize) {}
 
@@ -85,7 +61,7 @@ final class QgisProjectWriter {
     projectLayers = element(root, "projectlayers");
   }
 
-  void addVector(String name, String file, boolean visible, QgisGeometry.Type type,
+  void addVector(String name, String file, boolean visible, MapExportGeometry.Type type,
       String categoryField, String sizeField, String subset, List<Category> categories,
       Labels labels) {
     String source = "attachment:" + file;
@@ -132,7 +108,7 @@ final class QgisProjectWriter {
    * QGIS draws this layer above the map and in print layouts, without including its relative
    * coordinates in the geographic extent of the project.
    */
-  void addDecorations(String name, List<QgisDecorations.Card> cards, int width, int height) {
+  void addDecorations(String name, List<MapExportDecorations.Card> cards, int width, int height) {
     if (cards.isEmpty()) {
       return;
     }
@@ -144,13 +120,13 @@ final class QgisProjectWriter {
     value(layer, "layername", name);
     crs(element(layer, "srs"), extent.epsg());
     Element items = element(layer, "items");
-    for (QgisDecorations.Card card : cards) {
+    for (MapExportDecorations.Card card : cards) {
       Rectangle bounds = card.bounds();
       String x = number(bounds.getCenterX() / width);
       String y = number(bounds.getCenterY() / height);
       attributes(element(items, "item"),
           "id", "{" + UUID.randomUUID() + "}", "type", "picture",
-          "format", "Raster", "path", card.png(), "sizeMode", "RelativeToMapFrame",
+          "format", "Raster", "path", card.dataUri(), "sizeMode", "RelativeToMapFrame",
           "xMin", x, "xMax", x, "yMin", y, "yMax", y,
           "fixedWidth", mm(bounds.width), "fixedHeight", mm(bounds.height), "fixedSizeUnit", "MM",
           "enabled", "1", "lockAspect", "1", "backgroundEnabled", "0", "frameEnabled", "0");
@@ -170,14 +146,14 @@ final class QgisProjectWriter {
     return layer;
   }
 
-  private void symbol(Element symbol, QgisGeometry.Type type, Symbol style, String sizeField) {
-    if (type == QgisGeometry.Type.LINE) {
+  private void symbol(Element symbol, MapExportGeometry.Type type, Symbol style, String sizeField) {
+    if (type == MapExportGeometry.Type.LINE) {
       if (style.casing() != null && style.casing().getAlpha() != 0) {
         line(symbol, style, style.casing(), style.stroke().getLineWidth() + 2, false, null,
             sizeField == null ? null : quote(sizeField) + " + 2");
       }
       line(symbol, style, style.line(), style.stroke().getLineWidth(), true, sizeField, null);
-    } else if (type == QgisGeometry.Type.POINT) {
+    } else if (type == MapExportGeometry.Type.POINT) {
       Element layer = symbolLayer(symbol, "SimpleMarker", Map.of(
           "name", style.oval() ? "circle" : "square",
           "color", rgba(style.fill()), "outline_color", rgba(style.line()),
@@ -403,10 +379,6 @@ final class QgisProjectWriter {
     for (int i = 0; i < pairs.length; i += 2) {
       element.setAttribute(pairs[i], pairs[i + 1]);
     }
-  }
-
-  private static Color color(Paint paint) {
-    return paint instanceof Color color ? color : new Color(0, 0, 0, 0);
   }
 
   private static String rgba(Color color) {

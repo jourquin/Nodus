@@ -177,11 +177,11 @@ class QgisProjectExporterTest {
     graphics.fillRect(200, 12, 88, 100);
     graphics.fillRect(12, 74, 80, 40);
     graphics.dispose();
-    List<QgisDecorations.Card> cards = QgisDecorations.cards(image);
+    List<MapExportDecorations.Card> cards = MapExportDecorations.cards(image);
     assertEquals(
         List.of(new Rectangle(12, 12, 70, 50), new Rectangle(12, 74, 80, 40),
             new Rectangle(200, 12, 88, 100)),
-        cards.stream().map(QgisDecorations.Card::bounds).toList());
+        cards.stream().map(MapExportDecorations.Card::bounds).toList());
   }
 
   private static EsriPolyline link(double result, float size, boolean visible) {

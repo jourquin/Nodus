@@ -89,6 +89,7 @@ import edu.uclouvain.core.nodus.gui.LookAndFeelChooser;
 import edu.uclouvain.core.nodus.gui.ProjectPreferencesDlg;
 import edu.uclouvain.core.nodus.gui.SplashDlg;
 import edu.uclouvain.core.nodus.helpbrowser.HelpBrowser;
+import edu.uclouvain.core.nodus.mappanel.GoogleEarthProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.MapMenus;
 import edu.uclouvain.core.nodus.mappanel.MapPluginManager;
 import edu.uclouvain.core.nodus.mappanel.MapProgress;
@@ -720,6 +721,8 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
         });
 
     menus.menuItemFileExportQgis.addActionListener(event -> QgisProjectExporter.showDialog(this));
+    menus.menuItemFileExportGoogleEarth.addActionListener(
+        event -> GoogleEarthProjectExporter.showDialog(this));
 
     menus.menuItemFileClose.setEnabled(false);
     menus.menuItemFileClose.addActionListener(

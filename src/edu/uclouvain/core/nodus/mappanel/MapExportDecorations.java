@@ -15,10 +15,14 @@ import java.util.List;
 import javax.imageio.ImageIO;
 
 /** Extracts the individually positioned cards from the transparent Nodus decoration image. */
-final class QgisDecorations {
-  record Card(Rectangle bounds, String png) {}
+final class MapExportDecorations {
+  record Card(Rectangle bounds, byte[] png) {
+    String dataUri() {
+      return "base64:" + Base64.getEncoder().encodeToString(png);
+    }
+  }
 
-  private QgisDecorations() {}
+  private MapExportDecorations() {}
 
   static List<Card> cards(BufferedImage image) throws IOException {
     List<Rectangle> bounds = new ArrayList<>();
@@ -27,8 +31,7 @@ final class QgisDecorations {
     for (Rectangle card : bounds) {
       ByteArrayOutputStream output = new ByteArrayOutputStream();
       ImageIO.write(image.getSubimage(card.x, card.y, card.width, card.height), "png", output);
-      String png = "base64:" + Base64.getEncoder().encodeToString(output.toByteArray());
-      cards.add(new Card(card, png));
+      cards.add(new Card(card, output.toByteArray()));
     }
     return cards;
   }

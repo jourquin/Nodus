@@ -22,7 +22,7 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 
 /** Converts OpenMap's geographic (not screen) geometry to GeoJSON. */
-final class QgisGeometry {
+final class MapExportGeometry {
   enum Type {
     POINT("Point", "marker"),
     LINE("Line", "line"),
@@ -50,7 +50,7 @@ final class QgisGeometry {
     }
   }
 
-  private QgisGeometry() {}
+  private MapExportGeometry() {}
 
   static Map<String, Object> point(double longitude, double latitude) throws IOException {
     return geometry("Point", coordinates(longitude, latitude));

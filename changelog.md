@@ -642,4 +642,4 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Compute own and cross elasticities for each commodity group in the modal choice estimation
 - F3 now opens the modal choice estimation dialog and F8 the lines and services dialog
 - Add a legend layer
-- Add QGIS exporter 
+- Add QGIS and Google Earth exporters 
