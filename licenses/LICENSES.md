@@ -38,6 +38,7 @@ projects. This index does not replace those texts.
 - [JavaDBF4Nodus][javadbf] `javadbf4nodus-*` — 1.12.4 — LGPL-3.0
 - [JCheckList][jchecklist] `JCheckList.jar` — Unversioned filename — Apache-2.0
 - [JFreeChart][jfreechart] `jfreechart-*` — 1.5.6 — LGPL-2.1-or-later
+- [JFreePDF](https://github.com/jfree/jfreepdf) `org.jfree.pdf-*` — 2.0.1 — [GPL-3.0-or-later](GPL_v3.license), Copyright 2013-2022 David Gilbert
 - [JFreeSVG](https://github.com/jfree/jfreesvg) `org.jfree.svg-*` — 5.0.7 — [GPL-3.0-or-later](GPL_v3.license), Copyright 2013-present David Gilbert
 - [json-simple][json-simple] `json-simple-*` — 1.1.1 — Apache-2.0
 - [JPositionChooser](https://github.com/jourquin/JPositionChooser) `JPositionChooser.jar` — Unversioned filename — Apache-2.0
@@ -62,6 +63,16 @@ JFreeSVG 5.0.7 is bundled as an unmodified Maven Central artifact.
   SHA-256: `428aa721651062e275842648b5bf4b023c9f2187c8a9113d6eea8bed2cb4d152`
 - [Corresponding JFreeSVG 5.0.7 source archive](https://repo.maven.apache.org/maven2/org/jfree/org.jfree.svg/5.0.7/org.jfree.svg-5.0.7-sources.jar)
 - [GPL version 3 license text](GPL_v3.license), or any later version.
+
+## PDF print and export dependency
+
+JFreePDF 2.0.1 is bundled as an unmodified Maven Central artifact.
+
+- [org.jfree.pdf-2.0.1.jar](https://repo.maven.apache.org/maven2/org/jfree/org.jfree.pdf/2.0.1/org.jfree.pdf-2.0.1.jar)
+  SHA-256: `811214d9297c9cd856c0c7b4389eea9c04879c2ea11eb34a926e2eed6ea3c877`
+- [Corresponding JFreePDF 2.0.1 source archive](https://repo.maven.apache.org/maven2/org/jfree/org.jfree.pdf/2.0.1/org.jfree.pdf-2.0.1-sources.jar)
+- [GPL version 3 license text](GPL_v3.license), or any later version.
+- [BSD notice for the bundled Ascii85OutputStream class](BSD-JFreePDF-Ascii85.license)
 
 ## Leaflet export dependency
 

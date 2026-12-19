@@ -72,6 +72,36 @@ public final class SvgProjectExporter {
    */
   static List<String> export(Path target, Layer[] layers, Projection projection, Color background,
       ExportProgress progress) throws Exception {
+    String document = render(layers, projection, background, progress, false);
+    progress.finalizing();
+    MapExportSupport.writeAtomically(target, temporary ->
+        Files.writeString(temporary, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + document,
+            StandardCharsets.UTF_8));
+    return List.of();
+  }
+
+  /**
+   * Captures the current map as a vector drawing for printing and preview.
+   * Text is captured as glyph outlines to preserve its appearance on different graphics devices.
+   *
+   * @param layers map layers in foreground-to-background order
+   * @param projection current viewport
+   * @param background map background
+   * @return the SVG drawing
+   * @throws Exception if a layer cannot be rendered
+   */
+  public static String captureForPrinting(Layer[] layers, Projection projection, Color background)
+      throws Exception {
+    return captureForPrinting(layers, projection, background, ExportProgress.silent(layers.length));
+  }
+
+  static String captureForPrinting(Layer[] layers, Projection projection, Color background,
+      ExportProgress progress) throws Exception {
+    return render(layers, projection, background, progress, true);
+  }
+
+  private static String render(Layer[] layers, Projection projection, Color background,
+      ExportProgress progress, boolean outlineText) throws Exception {
     int width = projection.getWidth();
     int height = projection.getHeight();
     if (width <= 0 || height <= 0) {
@@ -89,7 +119,10 @@ public final class SvgProjectExporter {
     SVGGraphics2D svg = new SVGGraphics2D(width, height, SVGUnits.PX);
     svg.setFontFunction(fonts);
     svg.setRenderingHint(SVGHints.KEY_IMAGE_HANDLING, SVGHints.VALUE_IMAGE_HANDLING_EMBED);
-    svg.setRenderingHint(SVGHints.KEY_DRAW_STRING_TYPE, SVGHints.VALUE_DRAW_STRING_TYPE_STANDARD);
+    svg.setRenderingHint(
+        SVGHints.KEY_DRAW_STRING_TYPE,
+        outlineText ? SVGHints.VALUE_DRAW_STRING_TYPE_VECTOR
+            : SVGHints.VALUE_DRAW_STRING_TYPE_STANDARD);
     svg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
     svg.setClip(0, 0, width, height);
 
@@ -130,13 +163,8 @@ public final class SvgProjectExporter {
     if (exported == 0) {
       throw new IOException(text("Export_empty", "There are no geographic layers to export."));
     }
-    progress.finalizing();
-    String document = svg.getSVGElement(null, true, new ViewBox(0, 0, width, height), null, null)
+    return svg.getSVGElement(null, true, new ViewBox(0, 0, width, height), null, null)
         .replaceFirst("<svg ", "<svg xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" ");
-    MapExportSupport.writeAtomically(target, temporary ->
-        Files.writeString(temporary, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + document,
-            StandardCharsets.UTF_8));
-    return List.of();
   }
 
   /**

@@ -70,6 +70,8 @@ format</a></li>
 <li><a href="#leaflet" id="toc-leaflet">Leaflet</a></li>
 <li><a href="#svg-and-raster-images" id="toc-svg-and-raster-images">SVG
 and raster images</a></li>
+<li><a href="#printing-and-pdf" id="toc-printing-and-pdf">Printing and
+PDF</a></li>
 <li><a href="#legends-and-results" id="toc-legends-and-results">Legends
 and results</a></li>
 </ul></li>
@@ -105,6 +107,16 @@ before saving or exporting.</p>
 <td>File &gt; Save as &gt; SVG</td>
 <td><code>.svg</code></td>
 <td>Editable vector illustration for publications</td>
+</tr>
+<tr>
+<td>File &gt; Save as &gt; PostScript</td>
+<td><code>.ps</code></td>
+<td>Standalone map for PostScript-compatible printing workflows</td>
+</tr>
+<tr>
+<td>File &gt; Print &gt; Save PDF</td>
+<td><code>.pdf</code></td>
+<td>Page-formatted map for printing and publication</td>
 </tr>
 <tr>
 <td>File &gt; Export &gt; QGIS project</td>
@@ -207,6 +219,28 @@ geographic attributes and coordinates, use one of the GIS or HTML
 formats.</p>
 <p>GIF, JPEG and PNG are static images. They are useful for sharing the
 rendered map when editable vector graphics are unnecessary.</p>
+<p>Use <strong>File &gt; Save as &gt; PostScript</strong> to save the
+visible map as a single page without added margins. Java's PostScript
+export service preserves the map appearance, flattening transparency
+where required. PDF and SVG are preferable for most contemporary
+publishing and document exchange workflows.</p>
+<h2 id="printing-and-pdf">Printing and PDF</h2>
+<p>Use <strong>File &gt; Print</strong> to open the print preview of the
+current map. Choose the paper size, orientation and margins in
+millimeters. The map is fitted inside the margins with its aspect ratio
+preserved. Reduce <strong>Map size (% of fit)</strong> to leave more
+space on the page, and use <strong>Center map</strong> to center it
+within the margins. The dotted guides in the preview indicate the
+printable area. Press Escape or click <strong>Close</strong> to dismiss
+the preview.</p>
+<p>Click <strong>Print</strong> to select a printer, or <strong>Save
+PDF</strong> to produce a PDF directly, even on a computer without a
+printer. The preview and both output options use the same captured map
+drawing and page layout. Network geometry and annotations are vector
+graphics, while raster basemap imagery is embedded as images. Text is
+drawn as vector glyph outlines to preserve its appearance across output
+devices. The visible title, legends, compass and scale bar are
+included.</p>
 <h2 id="legends-and-results">Legends and results</h2>
 <p>Open the Legend layer properties to choose a title, network symbol
 legend, result legends, scale bar and compass. Position and visibility
