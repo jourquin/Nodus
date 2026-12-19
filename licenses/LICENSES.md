@@ -27,6 +27,8 @@ projects. This index does not replace those texts.
 - Apache Commons `commons-csv-*` — 1.14.1 — Apache-2.0
 - Apache Commons `commons-io-*` — 2.22.0 — Apache-2.0
 - Apache Commons `commons-lang3-*` — 3.22.0 — Apache-2.0
+- Apache Commons `commons-logging-*` — 1.3.5 — Apache-2.0
+- [Apache XML Graphics Commons](https://xmlgraphics.apache.org/commons/) `xmlgraphics-commons-*` — 2.12 — Apache-2.0
 - Apache Commons `commons-math3-*` — 3.6.1 — Apache-2.0
 - [CurvesAPI](https://github.com/virtuald/curvesapi) `curvesapi-*` — 1.08 — [BSD-3-Clause](BSD-CurvesAPI.license)
 - [SparseBitSet](https://github.com/brettwooldridge/SparseBitSet) `SparseBitSet-*` — 1.3 — Apache-2.0

@@ -82,6 +82,11 @@ public final class MapMenus {
   public final JMenuItem menuItemFileExportLeaflet = new JMenuItem();
   /** "File|Save as|SVG" menu item. */
   public final JMenuItem menuItemFileSaveMapAsSVG = new JMenuItem("SVG");
+  /** "File|Save as|PostScript" menu item. */
+  public final JMenuItem menuItemFileSaveMapAsPostScript = new JMenuItem("PostScript");
+
+  /** "File|Save as|EPS" menu item. */
+  public final JMenuItem menuItemFileSaveMapAsEPS = new JMenuItem("EPS");
   /** Save as GIF image : See OpenMap documentation for more details. */
   private NodusSaveAsImageMenuItem menuItemFileSaveMapAsGIF;
   /** Save as JPEG image : See OpenMap documentation for more details. */
@@ -208,6 +213,8 @@ public final class MapMenus {
     menuItemFileSaveMapAsPNG.setMapHandler(panel.getMapHandler());
     menuItemFileSaveAs.add(menuItemFileSaveMapAsPNG);
     menuItemFileSaveAs.add(menuItemFileSaveMapAsSVG);
+    menuItemFileSaveAs.add(menuItemFileSaveMapAsPostScript);
+    menuItemFileSaveAs.add(menuItemFileSaveMapAsEPS);
 
     menuControl.setEnabled(false);
 
