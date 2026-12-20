@@ -29,19 +29,6 @@ public final class PostScriptProjectExporter {
   private PostScriptProjectExporter() {}
 
   /**
-   * Prompts for a PostScript destination and saves the current map.
-   *
-   * @param panel the Nodus map panel
-   */
-  public static void showDialog(NodusMapPanel panel) {
-    MapExportSupport.showDialog(panel, "ps", "PostScript (*.ps)",
-        text("Export_PostScript", "Save as PostScript"),
-        text("Export_PostScript_done", "PostScript map saved:"), false,
-        (target, name, layers, projection, background, threshold, decoration, progress) ->
-            export(target, layers, projection, background, progress));
-  }
-
-  /**
    * Prompts for an Encapsulated PostScript destination and saves the current map.
    *
    * @param panel the Nodus map panel

@@ -733,8 +733,6 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
         event -> LeafletProjectExporter.showDialog(this));
     menus.menuItemFileSaveMapAsSVG.addActionListener(
         event -> SvgProjectExporter.showDialog(this));
-    menus.menuItemFileSaveMapAsPostScript.addActionListener(
-        event -> PostScriptProjectExporter.showDialog(this));
     menus.menuItemFileSaveMapAsEPS.addActionListener(
         event -> PostScriptProjectExporter.showEpsDialog(this));
 

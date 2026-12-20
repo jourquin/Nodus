@@ -99,19 +99,19 @@ before saving or exporting.</p>
 </thead>
 <tbody>
 <tr>
-<td>File &gt; Save as &gt; GIF, JPEG or PNG</td>
+<td>File &gt; Save view as... &gt; GIF, JPEG or PNG</td>
 <td>Raster image</td>
 <td>A static picture of the map</td>
 </tr>
 <tr>
-<td>File &gt; Save as &gt; SVG</td>
+<td>File &gt; Save view as... &gt; SVG</td>
 <td><code>.svg</code></td>
 <td>Editable vector illustration for publications</td>
 </tr>
 <tr>
-<td>File &gt; Save as &gt; PostScript</td>
-<td><code>.ps</code></td>
-<td>Standalone map for PostScript-compatible printing workflows</td>
+<td>File &gt; Save view as... &gt; EPS</td>
+<td><code>.eps</code></td>
+<td>Encapsulated PostScript illustration for publications</td>
 </tr>
 <tr>
 <td>File &gt; Print &gt; Save PDF</td>
@@ -119,22 +119,22 @@ before saving or exporting.</p>
 <td>Page-formatted map for printing and publication</td>
 </tr>
 <tr>
-<td>File &gt; Export &gt; QGIS project</td>
+<td>File &gt; Export view as... &gt; QGIS project</td>
 <td><code>.qgz</code></td>
 <td>Editable GIS project</td>
 </tr>
 <tr>
-<td>File &gt; Export &gt; Google Earth</td>
+<td>File &gt; Export view as... &gt; Google Earth</td>
 <td><code>.kmz</code></td>
 <td>Geographic visualization in Google Earth</td>
 </tr>
 <tr>
-<td>File &gt; Export &gt; GRASS GIS project</td>
+<td>File &gt; Export view as... &gt; GRASS GIS project</td>
 <td><code>.zip</code></td>
 <td>Native GRASS project with a graphical workspace</td>
 </tr>
 <tr>
-<td>File &gt; Export &gt; Leaflet HTML map</td>
+<td>File &gt; Export view as... &gt; Leaflet HTML map</td>
 <td><code>.html</code></td>
 <td>Interactive map shared as one HTML file</td>
 </tr>
@@ -209,7 +209,7 @@ XYZ or WMS layer needs Internet access. The embedded geographic data and
 interaction can work offline without installing Nodus, Leaflet or a
 GIS.</p>
 <h2 id="svg-and-raster-images">SVG and raster images</h2>
-<p>Use <strong>File &gt; Save as &gt; SVG</strong> to save an editable
+<p>Use <strong>File &gt; Save view as... &gt; SVG</strong> to save an editable
 drawing of the current map. The SVG retains the projected view and
 visible layer order. Vector drawing operations preserve geometry, line
 weights, dash patterns, symbols and text. Layer groups can be edited
@@ -219,11 +219,10 @@ geographic attributes and coordinates, use one of the GIS or HTML
 formats.</p>
 <p>GIF, JPEG and PNG are static images. They are useful for sharing the
 rendered map when editable vector graphics are unnecessary.</p>
-<p>Use <strong>File &gt; Save as &gt; PostScript</strong> to save the
-visible map as a single page without added margins. Java's PostScript
-export service preserves the map appearance, flattening transparency
-where required. PDF and SVG are preferable for most contemporary
-publishing and document exchange workflows.</p>
+<p>Use <strong>File &gt; Save view as... &gt; EPS</strong> to save the
+visible map as an Encapsulated PostScript illustration without added
+margins. Apache XML Graphics Commons preserves opaque vector graphics
+and selectively rasterizes regions requiring transparency.</p>
 <h2 id="printing-and-pdf">Printing and PDF</h2>
 <p>Use <strong>File &gt; Print</strong> to open the print preview of the
 current map. Choose the paper size, orientation and margins in
