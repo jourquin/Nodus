@@ -701,10 +701,13 @@ public class ExactMFAssignmentWorker extends AssignmentWorker {
         vl.addCell(groupIndex, new PathODCell(iteration, demand.getQuantity()));
 
         if (vl.getType() == VirtualLink.TYPE_TRANSHIP) {
-          intermodalModeKey *=
-              NodusC.MAXMM * vl.getBeginVirtualNode().getMode() + vl.getEndVirtualNode().getMode();
-          path.intermodal = true;
           nbTranshipments++;
+          if (vl.getBeginVirtualNode().getMode() != vl.getEndVirtualNode().getMode()) {
+            intermodalModeKey *=
+                NodusC.MAXMM * vl.getBeginVirtualNode().getMode()
+                    + vl.getEndVirtualNode().getMode();
+            path.intermodal = true;
+          }
         }
 
         switch (vl.getType()) {

@@ -507,11 +507,13 @@ public class FastMFAssignmentWorker extends AssignmentWorker {
 
           // Detect if this is an intermodal path
           if (vl.getType() == VirtualLink.TYPE_TRANSHIP) {
-            intermodalModeKey *=
-                NodusC.MAXMM * vl.getBeginVirtualNode().getMode()
-                    + vl.getEndVirtualNode().getMode();
-            paths[indexInODRow].intermodal = true;
             nbTranshipments++;
+            if (vl.getBeginVirtualNode().getMode() != vl.getEndVirtualNode().getMode()) {
+              intermodalModeKey *=
+                  NodusC.MAXMM * vl.getBeginVirtualNode().getMode()
+                      + vl.getEndVirtualNode().getMode();
+              paths[indexInODRow].intermodal = true;
+            }
           }
 
           switch (vl.getType()) {

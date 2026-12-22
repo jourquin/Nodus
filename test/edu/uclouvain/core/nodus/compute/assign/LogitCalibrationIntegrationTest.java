@@ -109,6 +109,42 @@ class LogitCalibrationIntegrationTest {
   }
 
   @Test
+  void changesOfMeansWithinAModeRemainUnimodalDuringCalibrationAndAssignment() throws Exception {
+    for (boolean exact : new boolean[] {false, true}) {
+      try (AssignmentTestProject project = project(false, true)) {
+        AssignmentParameters parameters = parameters(project);
+        Files.writeString(
+            parameters.getCostFunctionsPath(),
+            "ALLOWED_MEANS.2,2 = 2\n"
+                + "ld.2,2 = 0\nul.2,2 = 0\ntr.2,2 = 0\nmv.2,2 = BASECOST\n"
+                + "tp.2,1-2,2 = 0.25\ntp@2,1-2,2 = 300\n",
+            java.nio.file.StandardOpenOption.APPEND);
+        parameters.setCostFunctions("model.costs");
+        parameters.setKeepOnlyCheapestIntermodalPath(true);
+        estimate(project, parameters, exact);
+        assertCoefficients(parameters.getCostFunctions());
+        selectObservedDemand(project, parameters);
+        project.run(
+            exact ? new ExactMFAssignment(parameters) : new FastMFAssignment(parameters), 2);
+        assertEquals(12, project.number("SELECT COUNT(*) FROM mini_paths1_header"));
+        assertEquals(
+            6,
+            project.number(
+                "SELECT COUNT(*) FROM mini_paths1_header WHERE ldmode=2 AND ulmode=2"
+                    + " AND ldmeans=1 AND ulmeans=2 AND nbtrans=1"
+                    + " AND tpcost=0.25 AND tpduration=300"));
+        assertEquals(
+            0,
+            project.number(
+                "SELECT MAX(ABS(p.qty - r.qty)) FROM mini_paths1_header p"
+                    + " JOIN observed_rail r ON p.grp=r.grp AND p.org=r.org AND p.dst=r.dst"
+                    + " WHERE p.ldmode=2"),
+            1e-3);
+      }
+    }
+  }
+
+  @Test
   void jointlyEstimatesAndAssignsBothGroupsWithEveryBuiltInMethod() throws Exception {
     for (String method : new String[] {"MNL", "MNP", "Proportional"}) {
       try (AssignmentTestProject project = project()) {
@@ -1732,18 +1768,36 @@ class LogitCalibrationIntegrationTest {
   }
 
   private AssignmentTestProject project(boolean hsql) throws Exception {
+    return project(hsql, false);
+  }
+
+  private AssignmentTestProject project(boolean hsql, boolean changeMeans) throws Exception {
     AssignmentTestProject project =
         new AssignmentTestProject(
             directory,
-            6,
-            new double[][] {
-              {11, 1, 2, 1, 0}, {12, 1, 2, 1, 0},
-              {13, 3, 4, 1, 0}, {14, 3, 4, 2, 0},
-              {15, 5, 6, 1, 0}, {16, 5, 6, 4, 0}
-            },
+            changeMeans ? 9 : 6,
+            changeMeans
+                ? new double[][] {
+                  {11, 1, 2, 1, 0}, {12, 1, 7, 0.25, 0}, {17, 7, 2, 0.5, 0},
+                  {13, 3, 4, 1, 0}, {14, 3, 8, 0.25, 0}, {18, 8, 4, 1.5, 0},
+                  {15, 5, 6, 1, 0}, {16, 5, 9, 0.25, 0}, {19, 9, 6, 3.5, 0}
+                }
+                : new double[][] {
+                  {11, 1, 2, 1, 0}, {12, 1, 2, 1, 0},
+                  {13, 3, 4, 1, 0}, {14, 3, 4, 2, 0},
+                  {15, 5, 6, 1, 0}, {16, 5, 6, 4, 0}
+                },
             hsql);
-    for (int row : new int[] {1, 3, 5}) {
+    for (int row : changeMeans ? new int[] {1, 2, 4, 5, 7, 8} : new int[] {1, 3, 5}) {
       project.links.getModel().setValueAt(2.0, row, NodusC.DBF_IDX_MODE);
+    }
+    if (changeMeans) {
+      for (int row : new int[] {2, 5, 8}) {
+        project.links.getModel().setValueAt(2.0, row, NodusC.DBF_IDX_MEANS);
+      }
+      for (int node : new int[] {7, 8, 9}) {
+        project.setNodeHandling(node, NodusC.HANDLING_TRANSHIP);
+      }
     }
     project.execute("CREATE TABLE observed_road (grp INT,org INT,dst INT,qty DOUBLE)");
     project.execute("CREATE TABLE observed_rail (grp INT,org INT,dst INT,qty DOUBLE)");

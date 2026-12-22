@@ -648,3 +648,4 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
   `ALLOWED_MEANS.mode,means`
 - Use indexed staging for the optional OD matrix merge in modal-choice estimation on MariaDB,
   MySQL, H2, HSQLDB and PostgreSQL.
+- Treat changes of means within a single mode as unimodal in FastMF and ExactMF assignments
