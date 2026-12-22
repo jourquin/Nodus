@@ -38,6 +38,7 @@ import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class ModalMatrixMergeTest {
   @Test
@@ -74,6 +75,7 @@ class ModalMatrixMergeTest {
         try (ModalMatrixMerge.Prepared merge =
             ModalMatrixMerge.prepare(
                 connection, "total", List.of("road", "rail"), "params", false)) {
+          assertTrue(merge.usesIndexedStage(), jdbc);
           ModalParameterTable.save(
               connection, "params", new Properties(), () -> true, merge::write, () -> {});
           merge.complete();
@@ -114,6 +116,73 @@ class ModalMatrixMergeTest {
   }
 
   @Test
+  @Timeout(30)
+  void separateSavingConnectionIncludesPendingSourceEditsAndGroupsNullKeys() throws Exception {
+    for (String jdbc : List.of("jdbc:h2:mem:", "jdbc:hsqldb:mem:")) {
+      verifySeparateSavingConnection(jdbc);
+    }
+  }
+
+  private void verifySeparateSavingConnection(String jdbc) throws Exception {
+    try (Connection reader = database(jdbc);
+        Connection writer = DriverManager.getConnection(reader.getMetaData().getURL(), "sa", "")) {
+      if (jdbc.contains("hsqldb")) {
+        try (Statement statement = reader.createStatement()) {
+          statement.executeUpdate("SET DATABASE TRANSACTION CONTROL MVCC");
+        }
+      }
+      try (Statement statement = writer.createStatement()) {
+        statement.executeUpdate("CREATE TABLE total (grp INTEGER,org INTEGER,dst INTEGER,"
+            + "qty DECIMAL(12,0))");
+        statement.executeUpdate("INSERT INTO total VALUES (9,8,7,6)");
+      }
+      ModalParameterTable.save(writer, "params", new Properties());
+      reader.setAutoCommit(false);
+      try (Statement statement = reader.createStatement()) {
+        statement.executeUpdate("UPDATE road SET qty=11.250000000001 WHERE grp=1 AND class=0");
+        statement.executeUpdate("INSERT INTO road VALUES (NULL,10,20,1.3,0),(NULL,10,20,2.4,1)");
+      }
+      try (ModalMatrixMerge.Prepared merge = ModalMatrixMerge.prepare(
+          writer, reader, "total", List.of("road", "rail"), "params", true)) {
+        assertTrue(merge.usesIndexedStage(), jdbc);
+        assertThrows(SQLException.class, () -> ModalParameterTable.save(
+            writer, "params", new Properties(), () -> true, () -> {
+              merge.write();
+              throw new SQLException("Injected save failure");
+            }, () -> {}));
+        try (Statement statement = writer.createStatement();
+            ResultSet rows = statement.executeQuery("SELECT qty FROM total")) {
+          assertTrue(rows.next());
+          assertEquals(new BigDecimal("6"), rows.getBigDecimal(1));
+          assertFalse(rows.next());
+        }
+        ModalParameterTable.save(writer, "params", new Properties(), () -> true,
+            merge::write, () -> {});
+        merge.complete();
+      }
+      try (Statement statement = writer.createStatement();
+          ResultSet rows = statement.executeQuery(
+              "SELECT qty FROM total WHERE grp=1 AND org=10 AND dst=20")) {
+        assertTrue(rows.next());
+        assertEquals(new BigDecimal("62"), rows.getBigDecimal(1));
+        assertFalse(rows.next());
+      }
+      try (Statement statement = writer.createStatement();
+          ResultSet rows = statement.executeQuery("SELECT qty FROM total WHERE grp IS NULL")) {
+        assertTrue(rows.next());
+        assertEquals(new BigDecimal("4"), rows.getBigDecimal(1));
+        assertFalse(rows.next());
+      }
+      reader.rollback();
+      try (Statement statement = reader.createStatement();
+          ResultSet rows = statement.executeQuery("SELECT qty FROM road WHERE grp=1 AND class=0")) {
+        assertTrue(rows.next());
+        assertEquals(new BigDecimal("10.250000000001"), rows.getBigDecimal(1));
+      }
+    }
+  }
+
+  @Test
   void failedOrCanceledSaveRestoresExistingMatrixAndRemovesNewMatrix() throws Exception {
     for (String jdbc : List.of("jdbc:h2:mem:", "jdbc:hsqldb:mem:")) {
       try (Connection connection = database(jdbc)) {
@@ -127,6 +196,7 @@ class ModalMatrixMergeTest {
         try (ModalMatrixMerge.Prepared merge =
             ModalMatrixMerge.prepare(
                 connection, "total", List.of("road", "rail"), "params", true)) {
+          assertTrue(merge.usesIndexedStage(), jdbc);
           assertThrows(
               SQLException.class,
               () ->
