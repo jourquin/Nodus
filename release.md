@@ -24,6 +24,8 @@ Users can choose linear, logarithmic, or fitted Box–Cox transformations. Logit
 Proportional models can be estimated separately by commodity group or jointly. Fixed values of time
 and optional cost and time elasticity reports are available. A Legend layer and QGIS, Google Earth,
 GRASS GIS and standalone Leaflet HTML exporters are included, along with editable SVG map saving.
+Cost files can now also restrict the virtual means available on a real link using
+`ALLOWED_MEANS.mode,means`.
 
 # Compatibility and migration
 

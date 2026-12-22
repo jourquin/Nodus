@@ -858,6 +858,7 @@ public class VirtualNetwork {
                         link,
                         mode,
                         k,
+                        means,
                         (short) service,
                         occurrence.getPathIndex(),
                         occurrence.getRouteEndNodeId(),
@@ -872,6 +873,7 @@ public class VirtualNetwork {
                         link,
                         mode,
                         k,
+                        means,
                         (short) service,
                         occurrence.getPathIndex(),
                         occurrence.getRouteEndNodeId(),
@@ -890,6 +892,7 @@ public class VirtualNetwork {
                         link,
                         mode,
                         k,
+                        means,
                         (short) service,
                         occurrence.getPathIndex(),
                         occurrence.getRouteEndNodeId(),
@@ -904,6 +907,7 @@ public class VirtualNetwork {
                         link,
                         mode,
                         k,
+                        means,
                         (short) service,
                         occurrence.getPathIndex(),
                         occurrence.getRouteEndNodeId(),
@@ -931,12 +935,14 @@ public class VirtualNetwork {
 
             VirtualNode n1p =
                 new VirtualNode(
-                    nbVirtualNodes++, node1.intValue(), link, mode, k, (short) 0, lat, lon);
+                    nbVirtualNodes++, node1.intValue(), link, mode, k, means, (short) 0,
+                    -1, -1, lat, lon);
             vnl[idx.indexInVirtualNodeList].addVirtualNode(n1p);
 
             VirtualNode n1n =
                 new VirtualNode(
-                    nbVirtualNodes++, -node1.intValue(), link, mode, k, (short) 0, lat, lon);
+                    nbVirtualNodes++, -node1.intValue(), link, mode, k, means, (short) 0,
+                    -1, -1, lat, lon);
             vnl[idx.indexInVirtualNodeList].addVirtualNode(n1n);
 
             idx = nodeIndex.get(node2);
@@ -945,12 +951,14 @@ public class VirtualNetwork {
 
             VirtualNode n2p =
                 new VirtualNode(
-                    nbVirtualNodes++, node2.intValue(), link, mode, k, (short) 0, lat, lon);
+                    nbVirtualNodes++, node2.intValue(), link, mode, k, means, (short) 0,
+                    -1, -1, lat, lon);
             vnl[idx.indexInVirtualNodeList].addVirtualNode(n2p);
 
             VirtualNode n2n =
                 new VirtualNode(
-                    nbVirtualNodes++, -node2.intValue(), link, mode, k, (short) 0, lat, lon);
+                    nbVirtualNodes++, -node2.intValue(), link, mode, k, means, (short) 0,
+                    -1, -1, lat, lon);
             vnl[idx.indexInVirtualNodeList].addVirtualNode(n2n);
 
             n1n.add(new VirtualLink(nbVirtualLinks++, i, j, n1n, n2p, realLink));

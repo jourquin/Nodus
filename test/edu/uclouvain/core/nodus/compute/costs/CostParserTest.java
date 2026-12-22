@@ -169,6 +169,60 @@ class CostParserTest {
     assertTrue(invalid.getErrorMessage().contains("VOT.1,1.1"));
   }
 
+  @Test
+  void allowedMeansUsesTheNormalScenarioGroupAndClassPrecedence() {
+    Fixture fixture = new Fixture();
+    String[] keys = {
+      "ALLOWED_MEANS.1,8", "ALLOWED_MEANS.1,8.1", "ALLOWED_MEANS.1,8-0", "ALLOWED_MEANS.1,8.1-0",
+      "1.ALLOWED_MEANS.1,8", "1.ALLOWED_MEANS.1,8.1", "1.ALLOWED_MEANS.1,8-0",
+      "1.ALLOWED_MEANS.1,8.1-0"
+    };
+    VirtualLink[] moves = new VirtualLink[8];
+    for (byte means = 1; means <= 8; means++) {
+      fixture.costs.setProperty("mv.1," + means, "5");
+      fixture.costs.setProperty("mv@1," + means, "7");
+      moves[means - 1] = fixture.moveWithMeans((byte) 8, means);
+    }
+    CostParser unrestricted = fixture.parser();
+    for (VirtualLink move : moves) {
+      assertEquals(5, unrestricted.compute(move, false));
+    }
+    for (int i = 0; i < keys.length; i++) {
+      fixture.costs.setProperty(keys[i], String.valueOf(i + 1));
+      CostParser parser = fixture.parser();
+      for (int means = 0; means < moves.length; means++) {
+        assertEquals(means == i ? 5 : CostParser.UNDEFINED_FUNCTION,
+            parser.compute(moves[means], false), keys[i]);
+        assertEquals(means == i ? 7 : CostParser.UNDEFINED_FUNCTION,
+            parser.compute(moves[means], true), keys[i]);
+      }
+      assertEquals(5, parser.compute(fixture.forward, false));
+    }
+    CostParser noClass = new CostParser(fixture.costs, fixture, 1, (byte) 1, (byte) -1, -1);
+    assertTrue(noClass.isInitialized(), noClass.getErrorMessage());
+    assertEquals(5, noClass.compute(moves[5], false));
+    assertEquals(CostParser.UNDEFINED_FUNCTION, noClass.compute(moves[7], false));
+  }
+
+  @Test
+  void allowedMeansAcceptsNonconsecutiveListsAndRejectsImpossibleMeans() {
+    Fixture fixture = new Fixture();
+    fixture.costs.setProperty("ALLOWED_MEANS.1,7", "2, 3,4, 7");
+    CostParser parser = fixture.parser();
+    for (byte means = 1; means <= 7; means++) {
+      fixture.costs.setProperty("mv.1," + means, "5");
+      boolean allowed = means == 2 || means == 3 || means == 4 || means == 7;
+      assertEquals(allowed ? 5 : CostParser.UNDEFINED_FUNCTION,
+          parser.compute(fixture.moveWithMeans((byte) 7, means), false));
+    }
+    for (String invalid : new String[] {"2", "0", "1,", "", "abc", "1.5"}) {
+      fixture.costs.setProperty("ALLOWED_MEANS.3,1", invalid);
+      CostParser rejected = new CostParser(fixture.costs, fixture, 1, (byte) 1, (byte) 0, -1);
+      assertFalse(rejected.isInitialized());
+      assertTrue(rejected.getErrorMessage().contains("ALLOWED_MEANS.3,1"));
+    }
+  }
+
   @TestFactory
   List<DynamicTest> handlingOperationsSelectTheirOwnCostAndDurationFunctions() {
     byte[] types = {
@@ -336,6 +390,14 @@ class CostParserTest {
           node(10, realNode, 0),
           node(11, realNode, 11),
           VirtualLink.TYPE_LOAD);
+    }
+
+    VirtualLink moveWithMeans(byte realMeans, byte means) {
+      VirtualNode from = new VirtualNode(1, -1, 11, (byte) 1, means, realMeans,
+          (short) 0, -1, -1, 0, 0);
+      VirtualNode to = new VirtualNode(2, 2, 11, (byte) 1, means, realMeans,
+          (short) 0, -1, -1, 0, 0);
+      return new VirtualLink(1, 0, 0, from, to, real);
     }
 
     @Override

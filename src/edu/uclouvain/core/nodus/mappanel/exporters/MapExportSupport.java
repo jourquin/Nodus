@@ -302,8 +302,8 @@ final class MapExportSupport {
     DbfTableModel model = DbfTableModel.getDbfTableModel(
         PoliticalBoundariesLayer.class.getResource("cntry02.dbf"));
     EsriGraphicList graphics = EsriGraphicList.getEsriGraphicList(
-        PoliticalBoundariesLayer.class.getResource("cntry02.shp"), null,
-        layer.getDrawingAttributes(), model);
+        PoliticalBoundariesLayer.class.getResource("cntry02.shp"),
+        layer.getDrawingAttributes(), model, null);
     if (graphics == null || graphics.isEmpty() || model == null) {
       throw new IOException("Unable to read political boundaries");
     }

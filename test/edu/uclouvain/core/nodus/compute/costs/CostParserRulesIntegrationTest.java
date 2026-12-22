@@ -122,6 +122,51 @@ class CostParserRulesIntegrationTest {
     }
   }
 
+  @Test
+  void allowedMeansExcludesDieselOnElectrifiedLinksAndRecomputesForEachGroup() throws Exception {
+    try (Fixture fixture = new Fixture(true)) {
+      fixture.costs.setProperty("7.ALLOWED_MEANS.3,2.3", "2");
+      fixture.run(7, (byte) 0);
+
+      int prohibited = 0;
+      int allowedDieselMoves = 0;
+      int allowedElectricMoves = 0;
+      for (VirtualNodeList list : fixture.network.getVirtualNodeLists()) {
+        for (var node : list.getVirtualNodeList()) {
+          for (VirtualLink link : node.getVirtualLinkList()) {
+            var from = link.getBeginVirtualNode();
+            var to = link.getEndVirtualNode();
+            if ((from.getRealLinkMeans() == 2 && from.getMeans() == 1)
+                || (to.getRealLinkMeans() == 2 && to.getMeans() == 1)) {
+              assertEquals(CostParser.UNDEFINED_FUNCTION, link.getCost((byte) 0));
+              assertEquals(0, link.getDuration((byte) 0));
+              prohibited++;
+            } else if (link.getType() == VirtualLink.TYPE_MOVE) {
+              assertTrue(link.getCost((byte) 0) > 0);
+              if (from.getMeans() == 1) {
+                assertEquals(1, from.getRealLinkMeans());
+                allowedDieselMoves++;
+              } else {
+                allowedElectricMoves++;
+              }
+            }
+          }
+        }
+      }
+      assertTrue(prohibited > 4); // Includes loading and unloading as well as movement.
+      assertEquals(2, allowedDieselMoves);
+      assertEquals(4, allowedElectricMoves);
+      fixture.assertShortestCost(0.7, (byte) 0);
+
+      fixture.run(7, (byte) 1);
+      fixture.assertShortestCost(0.45, (byte) 1);
+      fixture.run(8, (byte) 0);
+      fixture.assertShortestCost(0.45, (byte) 0);
+      fixture.run(7, (byte) 0);
+      fixture.assertShortestCost(0.7, (byte) 0);
+    }
+  }
+
   private final class Fixture implements AutoCloseable {
     final AssignmentTestProject project =
         new AssignmentTestProject(
@@ -134,6 +179,10 @@ class CostParserRulesIntegrationTest {
     final CostParserWorker worker = new CostParserWorker(queue);
 
     Fixture() throws Exception {
+      this(false);
+    }
+
+    Fixture(boolean electricRail) throws Exception {
       project.setNodeHandling(1, NodusC.HANDLING_ALL);
       for (int mode = 1; mode <= 3; mode++) {
         project
@@ -145,6 +194,19 @@ class CostParserRulesIntegrationTest {
         costs.setProperty("ul." + mode + ",1", mode == 3 ? "0.1" : "1");
         costs.setProperty("tr." + mode + ",1", "0");
         costs.setProperty("mv." + mode + ",1", "BASECOST");
+      }
+      if (electricRail) {
+        var model = project.getLinkLayers()[0].getModel();
+        for (int row = 0; row < 3; row++) {
+          model.setValueAt(3.0, row, NodusC.DBF_IDX_MODE);
+          model.setValueAt(row == 0 ? 1.0 : 2.0, row, NodusC.DBF_IDX_MEANS);
+        }
+        costs.setProperty("ld.3,2", "0.1");
+        costs.setProperty("ul.3,2", "0.1");
+        costs.setProperty("tr.3,2", "0");
+        costs.setProperty("mv.3,2", "2 * BASECOST");
+        costs.setProperty("mv@3,1", "12");
+        costs.setProperty("mv@3,2", "10");
       }
       network = new VirtualNetwork(parameters);
       assertTrue(network.generate());

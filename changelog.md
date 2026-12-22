@@ -644,3 +644,5 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Add a legend layer
 - Add QGIS, GRASS GIS, Leaflet and Google Earth exporters under File > Export, and editable SVG
   under File > Save as.
+- Allow cost files to restrict the virtual means available on a real link using
+  `ALLOWED_MEANS.mode,means`

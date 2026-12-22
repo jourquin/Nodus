@@ -35,6 +35,7 @@ import edu.uclouvain.core.nodus.compute.virtual.VirtualLink;
 import edu.uclouvain.core.nodus.compute.virtual.VirtualNode;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.text.MessageFormat;
+import java.util.BitSet;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -98,6 +99,15 @@ import parsii.tokenizer.ParseException;
  * VOT.2.1 = 0.04 <br>
  * VOT.2,3.1 = 0.02 <br>
  * # The mode/means value takes precedence over the mode value. Formulas use VOT. <br>
+ * <br>
+ * # Restrict virtual means on real links with a given MODE and MEANS. <br>
+ * ALLOWED_MEANS.3,2 = 2 <br>
+ * # Permit both means on those links for group 32 and OD class 1. <br>
+ * ALLOWED_MEANS.3,2.32-1 = 1,2 <br>
+ * # Scenario overrides use the same syntax and precedence as variables. <br>
+ * 2.ALLOWED_MEANS.3,2.32-1 = 2 <br>
+ * # Without a declaration, all means from 1 to the real link MEANS are available. <br>
+ * # Values above the real link MEANS are invalid. <br>
  * <br>
  * #- Functions ----------------------------------------- <br>
  * <br>
@@ -176,6 +186,10 @@ import parsii.tokenizer.ParseException;
 public class CostParser {
 
   private static I18n i18n = Environment.getI18n();
+  private static final String ALLOWED_MEANS = NodusC.VARNAME_ALLOWED_MEANS;
+  private static final Pattern ALLOWED_MEANS_KEY =
+      Pattern.compile("(?:-?\\d+\\.)?(" + ALLOWED_MEANS + "\\.([1-9]\\d?),([1-9]\\d?))"
+          + "(?:\\.\\d+)?(?:-\\d+)?");
   private static final String VOT_PREFIX = NodusC.VARNAME_VOT + ".";
   private static final Pattern SCOPED_VOT =
       Pattern.compile("(?:-?\\d+\\.)?" + NodusC.VARNAME_VOT
@@ -363,6 +377,9 @@ public class CostParser {
 
   private byte groupNum;
 
+  /** Allowed means by real link mode and MEANS, for the current scenario, group and class. */
+  private BitSet[][] allowedMeans;
+
   /** Rows index the mode and slots index means. The extra slot is the mode-wide value. */
   private Double[][] scopedValueOfTime;
   private Double genericValueOfTime;
@@ -528,7 +545,7 @@ public class CostParser {
       setVariable(element.getLayerVariableName(), 0.0);
     }
 
-    if (initialiseVariables() && initialiseValueOfTime()) {
+    if (initialiseAllowedMeans() && initialiseVariables() && initialiseValueOfTime()) {
       initialized = true;
     }
 
@@ -712,6 +729,11 @@ public class CostParser {
    *     during parsing or UNDEFINED_FUNCTION if no cost function was defined for this virtual link.
    */
   public double compute(VirtualLink vl, boolean computeDuration) {
+
+    if (allowedMeans != null
+        && (!isMeansAllowed(vl.getBeginVirtualNode()) || !isMeansAllowed(vl.getEndVirtualNode()))) {
+      return UNDEFINED_FUNCTION;
+    }
 
     int type = vl.getType();
 
@@ -1017,6 +1039,70 @@ public class CostParser {
     return errorMessage;
   }
 
+  /** Validates ALLOWED_MEANS declarations and selects the most specific list for each link type. */
+  private boolean initialiseAllowedMeans() {
+    for (String key : costFunctions.stringPropertyNames()) {
+      if (!isAllowedMeansProperty(key)) {
+        continue;
+      }
+
+      Matcher match = ALLOWED_MEANS_KEY.matcher(key);
+      if (!match.matches()) {
+        errorMessage = "Invalid ALLOWED_MEANS property: " + key;
+        return false;
+      }
+
+      int mode = Integer.parseInt(match.group(2));
+      int realMeans = Integer.parseInt(match.group(3));
+      String value = costFunctions.getProperty(key);
+      BitSet list = new BitSet(realMeans + 1);
+      for (String token : value.split(",", -1)) {
+        int means;
+        try {
+          means = Integer.parseInt(token.trim());
+        } catch (NumberFormatException e) {
+          means = 0;
+        }
+        if (means < 1 || means > realMeans) {
+          errorMessage = key + " = " + value + ". Allowed means must be integers between 1 and "
+              + realMeans + ".";
+          return false;
+        }
+        list.set(means);
+      }
+
+      if (value.equals(getMostSpecificValue(match.group(1)))) {
+        if (allowedMeans == null) {
+          allowedMeans = new BitSet[NodusC.MAXMM][];
+        }
+        if (allowedMeans[mode] == null) {
+          allowedMeans[mode] = new BitSet[NodusC.MAXMM];
+        }
+        allowedMeans[mode][realMeans] = list;
+      }
+    }
+    return true;
+  }
+
+  private static boolean isAllowedMeansProperty(String key) {
+    return key.equals(ALLOWED_MEANS) || key.startsWith(ALLOWED_MEANS + ".")
+        || key.endsWith("." + ALLOWED_MEANS) || key.contains("." + ALLOWED_MEANS + ".");
+  }
+
+  /** Applies a real link's restriction to its movement and associated node operations. */
+  private boolean isMeansAllowed(VirtualNode node) {
+    // Loading/unloading terminal nodes have no associated real link.
+    if (node.getRealLinkId() == 0) {
+      return true;
+    }
+    BitSet[] restrictions = allowedMeans[node.getMode()];
+    if (restrictions == null) {
+      return true;
+    }
+    BitSet allowed = restrictions[node.getRealLinkMeans()];
+    return allowed == null || allowed.get(node.getMeans());
+  }
+
   /** Loads only the scoped rates selected for this parser's commodity, scenario and OD class. */
   private boolean initialiseValueOfTime() {
     Set<String> seen = new HashSet<>();
@@ -1204,8 +1290,8 @@ public class CostParser {
       // Get property name
       String propName = (String) enumerator.nextElement();
 
-      // Non numeric variables can be set with a '@' prefix
-      if (propName.startsWith("@")) {
+      // Non-numeric variables and ALLOWED_MEANS lists are handled separately.
+      if (propName.startsWith("@") || isAllowedMeansProperty(propName)) {
         continue;
       }
 

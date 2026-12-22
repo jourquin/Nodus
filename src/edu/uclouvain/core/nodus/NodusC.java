@@ -498,6 +498,9 @@ public class NodusC {
    */
   public static final String VARNAME_SERVICELINES = "SERVICELINES";
 
+  /** Cost file variable restricting the virtual means available on a real link. */
+  public static final String VARNAME_ALLOWED_MEANS = "ALLOWED_MEANS";
+
 
   /**
    * Name of the variable that must be used in cost functions to use the passenger car units ratio

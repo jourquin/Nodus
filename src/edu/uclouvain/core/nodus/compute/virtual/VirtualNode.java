@@ -51,6 +51,9 @@ public class VirtualNode {
   /** "Real link" element of the virtual node. */
   private int realLinkId;
 
+  /** Highest means supported by the associated real link (its DBF MEANS field). */
+  private final byte realLinkMeans;
+
   /** "Real node" element of the virtual node. */
   private int realNodeId;
 
@@ -121,10 +124,42 @@ public class VirtualNode {
       int serviceRouteEndNodeId,
       double latitude,
       double longitude) {
+    this(id, realNodeId, realLinkId, mode, means, means, service, servicePathIndex,
+        serviceRouteEndNodeId, latitude, longitude);
+  }
+
+  /**
+   * Creates a virtual node retaining the means ceiling of its real link.
+   *
+   * @param id ID to give to the new virtual node.
+   * @param realNodeId "Real node" element of the virtual node.
+   * @param realLinkId "Real link" element of the virtual node.
+   * @param mode Transportation mode.
+   * @param means Transportation means of the virtual node.
+   * @param realLinkMeans Highest means supported by the real link.
+   * @param service Transport service.
+   * @param servicePathIndex Zero-based position in the service route, or -1.
+   * @param serviceRouteEndNodeId Node reached in the stored service direction, or -1.
+   * @param latitude Latitude of the real node.
+   * @param longitude Longitude of the real node.
+   */
+  public VirtualNode(
+      int id,
+      int realNodeId,
+      int realLinkId,
+      byte mode,
+      byte means,
+      byte realLinkMeans,
+      short service,
+      int servicePathIndex,
+      int serviceRouteEndNodeId,
+      double latitude,
+      double longitude) {
     virtualNodeId = id;
 
     this.realNodeId = realNodeId;
     this.realLinkId = realLinkId;
+    this.realLinkMeans = realLinkMeans;
     this.mode = mode;
     this.means = means;
     this.service = service;
@@ -233,6 +268,15 @@ public class VirtualNode {
    */
   public int getRealLinkId() {
     return realLinkId;
+  }
+
+  /**
+   * Returns the highest means supported by the associated real link.
+   *
+   * @return The real link's MEANS value.
+   */
+  public byte getRealLinkMeans() {
+    return realLinkMeans;
   }
 
   /**
