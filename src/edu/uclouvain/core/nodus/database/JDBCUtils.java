@@ -100,6 +100,51 @@ public class JDBCUtils {
             + getQuotedCompliantIdentifier(index.getIndexFieldName())
             + ")";
 
+    return executeIndexStatement(sqlStmt);
+  }
+
+  /**
+   * Creates indexes on the same table, combining their construction on MySQL and MariaDB.
+   *
+   * @param indexes The indexes to be created on one table.
+   * @return True if all indexes were created.
+   */
+  public static boolean createIndexes(JDBCIndex... indexes) {
+    if (jdbcConnection == null || indexes.length == 0) {
+      return false;
+    }
+
+    String table = indexes[0].getTableName();
+    for (JDBCIndex index : indexes) {
+      if (!table.equals(index.getTableName())) {
+        return false;
+      }
+    }
+
+    if (dbEngine != DB_MYSQL || indexes.length == 1) {
+      for (JDBCIndex index : indexes) {
+        if (!createIndex(index)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    // Both engines can construct multiple secondary indexes in one ALTER TABLE operation.
+    StringJoiner clauses = new StringJoiner(", ");
+    for (JDBCIndex index : indexes) {
+      clauses.add(
+          "ADD INDEX "
+              + getQuotedCompliantIdentifier(index.getIndexName())
+              + " ("
+              + getQuotedCompliantIdentifier(index.getIndexFieldName())
+              + ")");
+    }
+    return executeIndexStatement(
+        "ALTER TABLE " + getQuotedCompliantIdentifier(table) + " " + clauses);
+  }
+
+  private static boolean executeIndexStatement(String sqlStmt) {
     try (Statement stmt = jdbcConnection.createStatement()) {
       stmt.execute(sqlStmt);
     } catch (SQLException e) {

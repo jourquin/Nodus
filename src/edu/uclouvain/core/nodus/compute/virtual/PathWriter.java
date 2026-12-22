@@ -260,16 +260,13 @@ public class PathWriter {
           }
         }
 
-        // Create index on origin node
-        JDBCIndex index =
-            new JDBCIndex(pathHeaderTableName, NodusC.DBF_ORIGIN + scenario, NodusC.DBF_ORIGIN);
-        createPathIndex(index);
-
-        // Create index on path index
-        index =
+        // Build both header indexes together when the database supports it.
+        createPathIndexes(
+            new JDBCIndex(pathHeaderTableName, NodusC.DBF_ORIGIN + scenario, NodusC.DBF_ORIGIN),
             new JDBCIndex(
-                pathHeaderTableName, NodusC.DBF_PATH_INDEX + "H" + scenario, NodusC.DBF_PATH_INDEX);
-        createPathIndex(index);
+                pathHeaderTableName,
+                NodusC.DBF_PATH_INDEX + "H" + scenario,
+                NodusC.DBF_PATH_INDEX));
 
         if (saveDetailedPaths) {
           if (hasBatchSupport) {
@@ -279,12 +276,11 @@ public class PathWriter {
           }
 
           // Create index on path index
-          index =
+          createPathIndexes(
               new JDBCIndex(
                   pathDetailTableName,
                   NodusC.DBF_PATH_INDEX + "D" + scenario,
-                  NodusC.DBF_PATH_INDEX);
-          createPathIndex(index);
+                  NodusC.DBF_PATH_INDEX));
         }
 
         if (!commitIfNeeded()) {
@@ -300,9 +296,9 @@ public class PathWriter {
   }
 
   /** Measures index creation without including batch flushing or committing. */
-  private void createPathIndex(JDBCIndex index) {
+  private void createPathIndexes(JDBCIndex... indexes) {
     try (OutsideScope timing = computingTimes.outside(OutsidePhase.PATH_INDEXES)) {
-      if (!JDBCUtils.createIndex(index)) {
+      if (!JDBCUtils.createIndexes(indexes)) {
         throw new IllegalStateException("Cannot create path output index");
       }
     }

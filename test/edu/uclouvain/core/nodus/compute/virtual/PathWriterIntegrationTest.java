@@ -41,7 +41,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -118,6 +120,8 @@ class PathWriterIntegrationTest {
     assertTrue(writer.close());
     assertTrue(writer.close());
     assertNull(writer.failure);
+    assertEquals(Set.of("ORG", "PATHIDX"), indexedColumns("unit_paths7_header"));
+    assertEquals(Set.of("PATHIDX"), indexedColumns("unit_paths7_detail"));
     try (Connection observer = DriverManager.getConnection(databaseUrl, "sa", "");
         Statement statement = observer.createStatement();
         ResultSet row = statement.executeQuery("SELECT * FROM unit_paths7_header")) {
@@ -378,6 +382,26 @@ class PathWriterIntegrationTest {
         (byte) 2,
         (byte) 3,
         0);
+  }
+
+  private Set<String> indexedColumns(String table) throws SQLException {
+    Set<String> columns = new HashSet<>();
+    try (ResultSet indexes =
+        connection
+            .getMetaData()
+            .getIndexInfo(
+                connection.getCatalog(),
+                connection.getSchema(),
+                JDBCUtils.getCompliantIdentifier(table),
+                false,
+                false)) {
+      while (indexes.next()) {
+        if (indexes.getString("COLUMN_NAME") != null) {
+          columns.add(indexes.getString("COLUMN_NAME"));
+        }
+      }
+    }
+    return columns;
   }
 
   private double scalar(String sql) throws SQLException {
