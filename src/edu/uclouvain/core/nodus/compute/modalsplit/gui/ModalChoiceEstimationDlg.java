@@ -227,6 +227,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
       savedPivotMaxAbs = ModalParameterTable.DEFAULT_PIVOT_MAX_ABS;
     }
     pivotMaxAbs = new JSpinner(new SpinnerNumberModel(savedPivotMaxAbs, 0.0, null, 0.5));
+    ((JSpinner.DefaultEditor) pivotMaxAbs.getEditor()).getTextField().setColumns(8);
     tooltip(
         pivotMaxAbs,
         "pivotMaxAbs",

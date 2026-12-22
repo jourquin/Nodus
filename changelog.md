@@ -651,3 +651,4 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Treat changes of means within a single mode as unimodal in FastMF and ExactMF assignments
 - Build path-header indexes together on MariaDB and MySQL to reduce assignment finalization time
 - Improve performance KPI calculation by reusing OD lookups and computing only selected scores
+- Widen the maximum absolute pivot control in the modal-choice estimation dialog
