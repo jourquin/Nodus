@@ -19,13 +19,17 @@ package edu.uclouvain.core.nodus.compute.results;
 import edu.uclouvain.core.nodus.NodusC;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
@@ -76,13 +80,20 @@ public final class PerformanceIndicators {
     public double absoluteError;
 
     private double errorNorm;
+    private final boolean measureRMSE;
     /** Number of observed-positive cells with zero assigned quantity. */
     public long zeroPredictions;
     /** Observed quantity in the cells counted by {@link #zeroPredictions}. */
     public double zeroPredictionQuantity;
 
     /** Creates an empty volume accumulator with zero counts and quantities. */
-    public Volumes() {}
+    public Volumes() {
+      this(true);
+    }
+
+    private Volumes(boolean measureRMSE) {
+      this.measureRMSE = measureRMSE;
+    }
 
     private void add(double actual, double prediction) {
       cells++;
@@ -90,15 +101,34 @@ public final class PerformanceIndicators {
       assigned += prediction;
       double error = prediction - actual;
       absoluteError += Math.abs(error);
-      errorNorm = Math.hypot(errorNorm, error);
+      if (measureRMSE) {
+        errorNorm = Math.hypot(errorNorm, error);
+      }
       if (actual > 0 && prediction == 0) {
         zeroPredictions++;
         zeroPredictionQuantity += actual;
       }
+      validateTotals();
+    }
+
+    private void merge(Volumes other) {
+      cells += other.cells;
+      observed += other.observed;
+      assigned += other.assigned;
+      absoluteError += other.absoluteError;
+      if (measureRMSE) {
+        errorNorm = Math.hypot(errorNorm, other.errorNorm);
+      }
+      zeroPredictions += other.zeroPredictions;
+      zeroPredictionQuantity += other.zeroPredictionQuantity;
+      validateTotals();
+    }
+
+    private void validateTotals() {
       if (!Double.isFinite(observed)
           || !Double.isFinite(assigned)
           || !Double.isFinite(absoluteError)
-          || !Double.isFinite(errorNorm)) {
+          || (measureRMSE && !Double.isFinite(errorNorm))) {
         throw new IllegalArgumentException("Quantity totals exceed the numeric range");
       }
     }
@@ -127,7 +157,7 @@ public final class PerformanceIndicators {
      * @return error in quantity units, or NaN without comparison cells
      */
     public double rmse() {
-      return cells == 0 ? Double.NaN : errorNorm / Math.sqrt(cells);
+      return cells == 0 || !measureRMSE ? Double.NaN : errorNorm / Math.sqrt(cells);
     }
   }
 
@@ -159,13 +189,16 @@ public final class PerformanceIndicators {
     private double eligibleQuantity;
     private double crossEntropy;
     private double jensenShannon;
+    private boolean entropyMeasured;
+    private boolean jsMeasured;
     private boolean impossiblePrediction;
     private final List<Double> distances = new ArrayList<>();
+    private boolean distancesSorted;
 
     /** Creates an empty modal-distribution and coverage accumulator. */
     public Choices() {}
 
-    private void add(Row row, boolean keepDistances) {
+    private void add(Row row, boolean keepDistances, boolean measureEntropy, boolean measureJS) {
       double actual = sum(row.observed);
       double prediction = sum(row.assigned);
       observedQuantity += actual;
@@ -191,19 +224,20 @@ public final class PerformanceIndicators {
       for (int mode = 0; mode < row.observed.length; mode++) {
         double p = row.observed[mode] / actual;
         double estimated = row.assigned[mode] / prediction;
-        distance += Math.abs(estimated - p);
-        double mixture = (p + estimated) / 2;
-        // Zero-share terms contribute zero. The mixture is positive for either positive share,
-        // including when the two distributions have disjoint support. This is divergence, not
-        // the square-root distance; convert the natural-log sum to base 2 below.
-        if (p == 0 || estimated == 0) {
+        if (keepDistances) {
+          distance += Math.abs(estimated - p);
+        }
+        if (measureJS) {
+          double mixture = (p + estimated) / 2;
           // Avoid forming a half-subnormal mixture when only one share is positive.
-          js += 0.5 * (p + estimated) * Math.log(2);
-        } else {
-          js +=
-              0.5
-                  * (p * (Math.log(p) - Math.log(mixture))
-                      + estimated * (Math.log(estimated) - Math.log(mixture)));
+          if (p == 0 || estimated == 0) {
+            js += 0.5 * (p + estimated) * Math.log(2);
+          } else {
+            js +=
+                0.5
+                    * (p * (Math.log(p) - Math.log(mixture))
+                        + estimated * (Math.log(estimated) - Math.log(mixture)));
+          }
         }
         if (row.observed[mode] > 0) {
           if (row.assigned[mode] == 0) {
@@ -211,7 +245,7 @@ public final class PerformanceIndicators {
             zeroShare = true;
             zeroShareCells++;
             zeroShareQuantity += row.observed[mode];
-          } else {
+          } else if (measureEntropy) {
             // Log differences avoid underflow when a positive modal share is extremely small.
             double logEstimated = Math.log(row.assigned[mode]) - Math.log(prediction);
             entropy -= p * logEstimated;
@@ -223,12 +257,52 @@ public final class PerformanceIndicators {
       }
       if (keepDistances) {
         distances.add(50 * distance);
+        distancesSorted = false;
       }
       double newWeight = eligibleQuantity + actual;
-      crossEntropy += (entropy - crossEntropy) * (actual / newWeight);
-      double boundedJS = Math.max(0, Math.min(1, js / Math.log(2)));
-      jensenShannon += (boundedJS - jensenShannon) * (actual / newWeight);
+      if (measureEntropy) {
+        crossEntropy += (entropy - crossEntropy) * (actual / newWeight);
+        entropyMeasured = true;
+      }
+      if (measureJS) {
+        double boundedJS = Math.max(0, Math.min(1, js / Math.log(2)));
+        jensenShannon += (boundedJS - jensenShannon) * (actual / newWeight);
+        jsMeasured = true;
+      }
       eligibleQuantity = newWeight;
+    }
+
+    private void merge(
+        Choices other, boolean keepDistances, boolean measureEntropy, boolean measureJS) {
+      observedODs += other.observedODs;
+      eligibleODs += other.eligibleODs;
+      missingODs += other.missingODs;
+      extraODs += other.extraODs;
+      observedQuantity += other.observedQuantity;
+      missingQuantity += other.missingQuantity;
+      shortfall += other.shortfall;
+      excess += other.excess;
+      zeroShareODs += other.zeroShareODs;
+      zeroShareCells += other.zeroShareCells;
+      zeroShareQuantity += other.zeroShareQuantity;
+      impossiblePrediction |= other.impossiblePrediction;
+      if (other.eligibleQuantity > 0) {
+        double newWeight = eligibleQuantity + other.eligibleQuantity;
+        double weight = other.eligibleQuantity / newWeight;
+        if (measureEntropy) {
+          crossEntropy += (other.crossEntropy - crossEntropy) * weight;
+          entropyMeasured = true;
+        }
+        if (measureJS) {
+          jensenShannon += (other.jensenShannon - jensenShannon) * weight;
+          jsMeasured = true;
+        }
+        eligibleQuantity = newWeight;
+      }
+      if (keepDistances) {
+        distances.addAll(other.distances);
+        distancesSorted = false;
+      }
     }
 
     /**
@@ -237,16 +311,19 @@ public final class PerformanceIndicators {
      * @param fraction percentile fraction from zero to one; use 0.5 for the median and 0.9 for P90
      * @return share error from zero to 100 percent, or NaN if no OD distances were retained
      */
-    public double percentile(double fraction) {
+    public synchronized double percentile(double fraction) {
       if (distances.isEmpty()) {
         return Double.NaN;
       }
-      List<Double> sorted = new ArrayList<>(distances);
-      Collections.sort(sorted);
-      double position = fraction * (sorted.size() - 1);
+      if (!distancesSorted) {
+        Collections.sort(distances);
+        distancesSorted = true;
+      }
+      double position = fraction * (distances.size() - 1);
       int lower = (int) Math.floor(position);
       int upper = (int) Math.ceil(position);
-      return sorted.get(lower) + (sorted.get(upper) - sorted.get(lower)) * (position - lower);
+      return distances.get(lower)
+          + (distances.get(upper) - distances.get(lower)) * (position - lower);
     }
 
     /**
@@ -255,7 +332,7 @@ public final class PerformanceIndicators {
      * @return NaN without eligible ODs, or infinity for an observed-positive, assigned-zero share
      */
     public double crossEntropy() {
-      return eligibleODs == 0
+      return eligibleODs == 0 || !entropyMeasured
           ? Double.NaN
           : impossiblePrediction ? Double.POSITIVE_INFINITY : crossEntropy;
     }
@@ -266,7 +343,7 @@ public final class PerformanceIndicators {
      * @return divergence from zero to one, or NaN without eligible OD/group records
      */
     public double jensenShannonDivergence() {
-      return eligibleODs == 0 ? Double.NaN : jensenShannon;
+      return eligibleODs == 0 || !jsMeasured ? Double.NaN : jensenShannon;
     }
 
     /**
@@ -311,7 +388,7 @@ public final class PerformanceIndicators {
     /** Immutable mapping from selected network mode IDs to reference OD table names. */
     public final Map<Integer, String> referenceTables;
     /** Volume errors over all selected modes and commodity groups. */
-    public final Volumes total = new Volumes();
+    public final Volumes total;
     /** Volume errors by selected network mode ID. */
     public final Map<Integer, Volumes> modes = new TreeMap<>();
     /** Volume errors by commodity group ID. */
@@ -328,10 +405,11 @@ public final class PerformanceIndicators {
     private final java.util.PriorityQueue<ZeroShareCell> zeroShareExamples =
         new java.util.PriorityQueue<>(java.util.Comparator.comparingDouble(cell -> cell.observed));
 
-    private Report(String pathTable, Map<Integer, String> references) {
+    private Report(String pathTable, Map<Integer, String> references, boolean measureRMSE) {
       this.pathTable = pathTable;
       referenceTables = Collections.unmodifiableMap(new TreeMap<>(references));
-      references.keySet().forEach(mode -> modes.put(mode, new Volumes()));
+      total = new Volumes(measureRMSE);
+      references.keySet().forEach(mode -> modes.put(mode, new Volumes(measureRMSE)));
     }
 
     private void addZeroShareExample(Key key, int mode, double observed, double assignedODTotal) {
@@ -383,7 +461,9 @@ public final class PerformanceIndicators {
 
     @Override
     public int hashCode() {
-      return java.util.Objects.hash(group, origin, destination);
+      int hash = 31 + group;
+      hash = 31 * hash + Long.hashCode(origin);
+      return 31 * hash + Long.hashCode(destination);
     }
   }
 
@@ -444,9 +524,43 @@ public final class PerformanceIndicators {
       boolean keepODDistances,
       BooleanSupplier proceed)
       throws SQLException {
+    EnumSet<Indicator> selected = EnumSet.allOf(Indicator.class);
+    if (!keepODDistances) {
+      selected.remove(Indicator.OD_SHARE_ERROR);
+    }
+    return compute(connection, references, pathTable, selected, proceed);
+  }
+
+  /**
+   * Computes the requested report indicators, avoiding unselected distribution scores and RMSE.
+   *
+   * @param connection project connection used to read reference and assignment tables
+   * @param references selected network mode IDs mapped to observed OD table names
+   * @param pathTable assignment path-header table name
+   * @param selected indicators required by the report
+   * @param proceed returns false to cancel the computation
+   * @return report with the requested indicators and volume totals
+   * @throws SQLException if tables or required columns are missing or database reads fail
+   */
+  public static Report compute(
+      Connection connection,
+      Map<Integer, String> references,
+      String pathTable,
+      Set<Indicator> selected,
+      BooleanSupplier proceed)
+      throws SQLException {
     if (references == null || references.isEmpty()) {
       throw new IllegalArgumentException("Select at least one reference modal OD matrix");
     }
+    if (selected == null || selected.isEmpty()) {
+      throw new IllegalArgumentException("Select at least one performance indicator");
+    }
+    boolean measureRMSE = selected.contains(Indicator.RMSE);
+    boolean keepODDistances = selected.contains(Indicator.OD_SHARE_ERROR);
+    boolean measureEntropy = selected.contains(Indicator.CROSS_ENTROPY);
+    boolean measureJS = selected.contains(Indicator.JENSEN_SHANNON);
+    final boolean measureChoices =
+        keepODDistances || measureEntropy || measureJS || selected.contains(Indicator.COVERAGE);
     Map<Integer, String> tables = new TreeMap<>(references);
     for (Map.Entry<Integer, String> entry : tables.entrySet()) {
       if (entry.getKey() <= 0
@@ -460,7 +574,7 @@ public final class PerformanceIndicators {
     checkCancelled(proceed);
     String header = resolve(connection, pathTable);
     Map<String, String> pathColumns = requireColumns(connection, header, true);
-    Report report = new Report(header, tables);
+    Report report = new Report(header, tables, measureRMSE);
     int[] modeIds = tables.keySet().stream().mapToInt(Integer::intValue).toArray();
     Map<Key, Row> rows = new LinkedHashMap<>();
     int index = 0;
@@ -471,6 +585,7 @@ public final class PerformanceIndicators {
       read(connection, name, fields, false, index++, modeIds, rows, report, proceed);
     }
     read(connection, header, pathColumns, true, -1, modeIds, rows, report, proceed);
+    Map<Integer, Volumes[]> volumesByGroup = new TreeMap<>();
     int checked = 0;
     for (Map.Entry<Key, Row> entry : rows.entrySet()) {
       if (checked++ % 256 == 0) {
@@ -478,23 +593,50 @@ public final class PerformanceIndicators {
       }
       int group = entry.getKey().group;
       Row row = entry.getValue();
-      double assignedODTotal = sum(row.assigned);
-      Volumes groupTotal = report.groups.computeIfAbsent(group, key -> new Volumes());
-      Map<Integer, Volumes> modalTotals =
-          report.groupModes.computeIfAbsent(group, key -> new TreeMap<>());
+      double assignedODTotal = measureEntropy ? sum(row.assigned) : 0;
+      Volumes[] modalTotals =
+          volumesByGroup.computeIfAbsent(
+              group,
+              key -> {
+                Volumes[] values = new Volumes[modeIds.length];
+                for (int column = 0; column < values.length; column++) {
+                  values[column] = new Volumes(measureRMSE);
+                }
+                return values;
+              });
       for (int column = 0; column < modeIds.length; column++) {
         double actual = row.observed[column];
         double assigned = row.assigned[column];
-        report.total.add(actual, assigned);
-        report.modes.get(modeIds[column]).add(actual, assigned);
-        groupTotal.add(actual, assigned);
-        modalTotals.computeIfAbsent(modeIds[column], key -> new Volumes()).add(actual, assigned);
+        modalTotals[column].add(actual, assigned);
         if (actual > 0 && assigned == 0 && assignedODTotal > 0) {
           report.addZeroShareExample(entry.getKey(), modeIds[column], actual, assignedODTotal);
         }
       }
-      report.choices.add(row, keepODDistances);
-      report.groupChoices.computeIfAbsent(group, key -> new Choices()).add(row, keepODDistances);
+      if (measureChoices) {
+        report.groupChoices
+            .computeIfAbsent(group, key -> new Choices())
+            .add(row, keepODDistances, measureEntropy, measureJS);
+      }
+    }
+    // Each modal OD cell contributes once. All wider volume totals are additive across
+    // commodity groups and modes, including the sum of squared errors represented by errorNorm.
+    for (Map.Entry<Integer, Volumes[]> entry : volumesByGroup.entrySet()) {
+      Volumes groupTotal = new Volumes(measureRMSE);
+      Map<Integer, Volumes> groupModes = new TreeMap<>();
+      for (int column = 0; column < modeIds.length; column++) {
+        Volumes volume = entry.getValue()[column];
+        groupModes.put(modeIds[column], volume);
+        groupTotal.merge(volume);
+        report.modes.get(modeIds[column]).merge(volume);
+      }
+      report.groupModes.put(entry.getKey(), groupModes);
+      report.groups.put(entry.getKey(), groupTotal);
+      report.total.merge(groupTotal);
+    }
+    // Share scores are weighted by eligible observed quantity, so their group accumulators
+    // can also be combined without evaluating the logarithms for the same OD twice.
+    for (Choices group : report.groupChoices.values()) {
+      report.choices.merge(group, keepODDistances, measureEntropy, measureJS);
     }
     checkCancelled(proceed);
     return report;
@@ -524,6 +666,13 @@ public final class PerformanceIndicators {
       // sorting the whole dataset on the server or buffering it in the JDBC driver.
       statement.setFetchSize(8192);
       try (ResultSet result = statement.executeQuery(sql)) {
+        ResultSetMetaData metadata = result.getMetaData();
+        boolean groupIsIntegral = integralColumn(metadata, 1);
+        boolean originIsIntegral = integralColumn(metadata, 2);
+        boolean destinationIsIntegral = integralColumn(metadata, 3);
+        boolean modeIsIntegral = paths && integralColumn(metadata, 4);
+        Key previousKey = null;
+        Row previousRow = null;
         int checked = 0;
         while (result.next()) {
           if (checked++ % 256 == 0) {
@@ -535,19 +684,25 @@ public final class PerformanceIndicators {
           }
           int target = column;
           if (paths) {
-            int mode = integer(result, 4, table);
+            int mode = integer(result, 4, table, modeIsIntegral);
             target = java.util.Arrays.binarySearch(modes, mode);
             if (target < 0) {
               report.omittedModes.merge(mode, quantity, PerformanceIndicators::addQuantity);
               continue;
             }
           }
-          Key key =
-              new Key(
-                  integer(result, 1, table),
-                  integral(result, 2, table),
-                  integral(result, 3, table));
-          Row row = cells.computeIfAbsent(key, ignored -> new Row(modes.length));
+          int group = integer(result, 1, table, groupIsIntegral);
+          long origin = integral(result, 2, table, originIsIntegral);
+          long destination = integral(result, 3, table, destinationIsIntegral);
+          // Path alternatives for an OD are often consecutive, even without a sort order.
+          if (previousKey == null
+              || group != previousKey.group
+              || origin != previousKey.origin
+              || destination != previousKey.destination) {
+            previousKey = new Key(group, origin, destination);
+            previousRow = cells.computeIfAbsent(previousKey, ignored -> new Row(modes.length));
+          }
+          Row row = previousRow;
           double[] quantities = paths ? row.assigned : row.observed;
           quantities[target] = addQuantity(quantities[target], quantity);
         }
@@ -563,15 +718,43 @@ public final class PerformanceIndicators {
     return total;
   }
 
-  private static int integer(ResultSet rows, int column, String table) throws SQLException {
+  /** Identifies column types whose full value range consists of integers fitting in a long. */
+  private static boolean integralColumn(ResultSetMetaData metadata, int column)
+      throws SQLException {
+    switch (metadata.getColumnType(column)) {
+      case Types.TINYINT:
+      case Types.SMALLINT:
+      case Types.INTEGER:
+        return true;
+      case Types.BIGINT:
+        return metadata.isSigned(column);
+      case Types.NUMERIC:
+      case Types.DECIMAL:
+        int precision = metadata.getPrecision(column);
+        return metadata.getScale(column) == 0 && precision > 0 && precision <= 18;
+      default:
+        return false;
+    }
+  }
+
+  private static int integer(ResultSet rows, int column, String table, boolean integralColumn)
+      throws SQLException {
     try {
-      return Math.toIntExact(integral(rows, column, table));
+      return Math.toIntExact(integral(rows, column, table, integralColumn));
     } catch (ArithmeticException failure) {
       throw new IllegalArgumentException("Invalid integer ID in " + table, failure);
     }
   }
 
-  private static long integral(ResultSet rows, int column, String table) throws SQLException {
+  private static long integral(ResultSet rows, int column, String table, boolean integralColumn)
+      throws SQLException {
+    if (integralColumn) {
+      long value = rows.getLong(column);
+      if (rows.wasNull()) {
+        throw new IllegalArgumentException("Null OD/mode ID in " + table);
+      }
+      return value;
+    }
     java.math.BigDecimal value = rows.getBigDecimal(column);
     if (value == null) {
       throw new IllegalArgumentException("Null OD/mode ID in " + table);

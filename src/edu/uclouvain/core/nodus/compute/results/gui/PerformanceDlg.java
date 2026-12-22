@@ -321,7 +321,7 @@ public final class PerformanceDlg extends EscapeDialog {
                     project.getMainJDBCConnection(),
                     mapping,
                     header,
-                    selected.contains(Indicator.OD_SHARE_ERROR),
+                    selected,
                     () -> !cancelled.get());
             return PerformanceReportHtml.save(
                 reportDirectory,

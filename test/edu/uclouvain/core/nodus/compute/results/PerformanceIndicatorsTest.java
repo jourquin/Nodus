@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -71,6 +72,58 @@ class PerformanceIndicatorsTest {
         assertEquals(0, report.total.zeroPredictions);
         assertEquals(8, count(connection, "assignment_header"));
         assertEquals(5, count(connection, "road"));
+      }
+    }
+  }
+
+  @Test
+  void selectedIndicatorsMatchTheCompleteReportOnBothDatabases() throws Exception {
+    for (boolean hsql : new boolean[] {false, true}) {
+      try (Connection connection = fixture(hsql)) {
+        var full = compute(connection);
+        var references = Map.of(1, "road", 2, "rail");
+        var wape =
+            PerformanceIndicators.compute(
+                connection,
+                references,
+                "assignment_header",
+                EnumSet.of(PerformanceIndicators.Indicator.WAPE),
+                () -> true);
+        assertEquals(full.total.cells, wape.total.cells);
+        assertEquals(full.total.observed, wape.total.observed);
+        assertEquals(full.total.assigned, wape.total.assigned);
+        assertEquals(full.total.wape(), wape.total.wape(), 1e-12);
+        assertEquals(full.groupModes.get(0).get(1).wape(), wape.groupModes.get(0).get(1).wape());
+        assertTrue(Double.isNaN(wape.total.rmse()));
+        assertTrue(wape.groupChoices.isEmpty());
+        for (var indicator : List.of(
+            PerformanceIndicators.Indicator.OD_SHARE_ERROR,
+            PerformanceIndicators.Indicator.CROSS_ENTROPY,
+            PerformanceIndicators.Indicator.JENSEN_SHANNON,
+            PerformanceIndicators.Indicator.COVERAGE)) {
+          var report = PerformanceIndicators.compute(
+              connection, references, "assignment_header", EnumSet.of(indicator), () -> true);
+          switch (indicator) {
+            case OD_SHARE_ERROR:
+              assertEquals(full.choices.percentile(0.5), report.choices.percentile(0.5), 1e-12);
+              assertEquals(full.choices.percentile(0.9), report.choices.percentile(0.9), 1e-12);
+              break;
+            case CROSS_ENTROPY:
+              assertEquals(full.choices.crossEntropy(), report.choices.crossEntropy(), 1e-12);
+              break;
+            case JENSEN_SHANNON:
+              assertEquals(
+                  full.choices.jensenShannonDivergence(),
+                  report.choices.jensenShannonDivergence(), 1e-12);
+              break;
+            case COVERAGE:
+              assertEquals(full.choices.observedODs, report.choices.observedODs);
+              assertEquals(full.choices.coveredPercent(), report.choices.coveredPercent(), 1e-12);
+              break;
+            default:
+              throw new AssertionError(indicator);
+          }
+        }
       }
     }
   }
@@ -249,6 +302,19 @@ class PerformanceIndicatorsTest {
       execute(connection, "INSERT INTO rail VALUES (NULL,1,2,1)");
       assertThrows(IllegalArgumentException.class, () -> compute(connection));
       execute(connection, "DELETE FROM rail WHERE grp IS NULL");
+      execute(
+          connection,
+          "CREATE TABLE decimal_keys (grp INT,org DECIMAL(20,1),dst BIGINT,qty DOUBLE)");
+      execute(connection, "INSERT INTO decimal_keys VALUES (0,1.5,2,1)");
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> PerformanceIndicators.compute(
+              connection, Map.of(1, "decimal_keys"), "assignment_header", true, () -> true));
+      execute(connection, "UPDATE decimal_keys SET org=9223372036854775808.0");
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> PerformanceIndicators.compute(
+              connection, Map.of(1, "decimal_keys"), "assignment_header", true, () -> true));
       assertThrows(
           java.sql.SQLException.class,
           () ->
