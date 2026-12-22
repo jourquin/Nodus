@@ -45,7 +45,6 @@ import com.bbn.openmap.gui.NodusOMControlPanel;
 import com.bbn.openmap.gui.OpenMapFrame;
 import com.bbn.openmap.gui.OverviewMapHandler;
 import com.bbn.openmap.gui.ToolPanel;
-import com.bbn.openmap.image.MapBeanPrinter;
 import com.bbn.openmap.layer.LabelLayer;
 import com.bbn.openmap.layer.OMGraphicHandlerLayer;
 import com.bbn.openmap.layer.highlightedarea.HighlightedAreaLayer;
@@ -96,8 +95,10 @@ import edu.uclouvain.core.nodus.mappanel.NativeGroovyConsole;
 import edu.uclouvain.core.nodus.mappanel.exporters.GoogleEarthProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.exporters.GrassProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.exporters.LeafletProjectExporter;
+import edu.uclouvain.core.nodus.mappanel.exporters.PostScriptProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.exporters.QgisProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.exporters.SvgProjectExporter;
+import edu.uclouvain.core.nodus.mappanel.printing.MapPrintDlg;
 import edu.uclouvain.core.nodus.swing.GUIUtils;
 import edu.uclouvain.core.nodus.swing.OnTopKeeper;
 import edu.uclouvain.core.nodus.tools.console.NodusConsole;
@@ -732,6 +733,8 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
         event -> LeafletProjectExporter.showDialog(this));
     menus.menuItemFileSaveMapAsSVG.addActionListener(
         event -> SvgProjectExporter.showDialog(this));
+    menus.menuItemFileSaveMapAsEPS.addActionListener(
+        event -> PostScriptProjectExporter.showEpsDialog(this));
 
     menus.menuItemFileClose.setEnabled(false);
     menus.menuItemFileClose.addActionListener(
@@ -2035,7 +2038,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
    * @param e ActionEvent
    */
   private void menuItemFilePrintActionPerformed(ActionEvent e) {
-    MapBeanPrinter.printMap(getMapBean());
+    MapPrintDlg.showDialog(this);
   }
 
   /**

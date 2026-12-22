@@ -9,12 +9,14 @@ exporting.
 
 | Menu | File format | Use |
 | --- | --- | --- |
-| File > Save as > GIF, JPEG or PNG | Raster image | A static picture of the map |
-| File > Save as > SVG | `.svg` | Editable vector illustration for publications |
-| File > Export > QGIS project | `.qgz` | Editable GIS project |
-| File > Export > Google Earth | `.kmz` | Geographic visualization in Google Earth |
-| File > Export > GRASS GIS project | `.zip` | Native GRASS project with a graphical workspace |
-| File > Export > Leaflet HTML map | `.html` | Interactive map shared as one HTML file |
+| File > Save view as... > GIF, JPEG or PNG | Raster image | A static picture of the map |
+| File > Save view as... > SVG | `.svg` | Editable vector illustration for publications |
+| File > Save view as... > EPS | `.eps` | Encapsulated PostScript illustration for publications |
+| File > Print > Save PDF | `.pdf` | Page-formatted map for printing and publication |
+| File > Export view as... > QGIS project | `.qgz` | Editable GIS project |
+| File > Export view as... > Google Earth | `.kmz` | Geographic visualization in Google Earth |
+| File > Export view as... > GRASS GIS project | `.zip` | Native GRASS project with a graphical workspace |
+| File > Export view as... > Leaflet HTML map | `.html` | Interactive map shared as one HTML file |
 
 Choose the destination file when prompted. The geographic exporters write a
 snapshot of the map's layer data and currently displayed results. The exported
@@ -88,7 +90,7 @@ without installing Nodus, Leaflet or a GIS.
 
 ## SVG and raster images
 
-Use **File > Save as > SVG** to save an editable drawing of the current map.
+Use **File > Save view as... > SVG** to save an editable drawing of the current map.
 The SVG retains the projected view and visible layer order. Vector drawing
 operations preserve geometry, line weights, dash patterns, symbols and text.
 Layer groups can be edited independently in Inkscape. Raster basemap imagery is
@@ -97,6 +99,27 @@ for geographic attributes and coordinates, use one of the GIS or HTML formats.
 
 GIF, JPEG and PNG are static images. They are useful for sharing the rendered
 map when editable vector graphics are unnecessary.
+
+Use **File > Save view as... > EPS** to save the visible map as an Encapsulated
+PostScript illustration without added margins. Apache XML Graphics Commons
+preserves opaque vector graphics and selectively rasterizes regions requiring
+transparency.
+
+## Printing and PDF
+
+Use **File > Print** to open the print preview of the current map. Choose the
+paper size, orientation and margins in millimeters. The map is fitted inside the
+margins with its aspect ratio preserved. Reduce **Map size (% of fit)** to leave
+more space on the page, and use **Center map** to center it within the margins.
+The dotted guides in the preview indicate the printable area. Press Escape or
+click **Close** to dismiss the preview.
+
+Click **Print** to select a printer, or **Save PDF** to produce a PDF directly,
+even on a computer without a printer. The preview and both output options use
+the same captured map drawing and page layout. Network geometry and annotations
+are vector graphics, while raster basemap imagery is embedded as images. Text is
+drawn as vector glyph outlines to preserve its appearance across output devices.
+The visible title, legends, compass and scale bar are included.
 
 ## Legends and results
 

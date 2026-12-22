@@ -68,20 +68,22 @@ public final class MapMenus {
   public final JMenuItem menuItemFilePrint = new JMenuItem();
   /** "File|Save" menu item. */
   public final JMenuItem menuItemFileSave = new JMenuItem();
-  /** "File|Save as" menu item. */
+  /** "File|Save view as..." menu item. */
   public final JMenu menuItemFileSaveAs = new JMenu();
-  /** "File|Export" submenu. */
+  /** "File|Export view as..." submenu. */
   public final JMenu menuItemFileExport = new JMenu();
-  /** "File|Export|QGIS project" menu item. */
+  /** "File|Export view as...|QGIS project" menu item. */
   public final JMenuItem menuItemFileExportQgis = new JMenuItem();
-  /** "File|Export|Google Earth" menu item. */
+  /** "File|Export view as...|Google Earth" menu item. */
   public final JMenuItem menuItemFileExportGoogleEarth = new JMenuItem();
-  /** "File|Export|GRASS GIS project" menu item. */
+  /** "File|Export view as...|GRASS GIS project" menu item. */
   public final JMenuItem menuItemFileExportGrass = new JMenuItem();
-  /** "File|Export|Leaflet HTML map" menu item. */
+  /** "File|Export view as...|Leaflet HTML map" menu item. */
   public final JMenuItem menuItemFileExportLeaflet = new JMenuItem();
-  /** "File|Save as|SVG" menu item. */
+  /** "File|Save view as...|SVG" menu item. */
   public final JMenuItem menuItemFileSaveMapAsSVG = new JMenuItem("SVG");
+  /** "File|Save view as...|EPS" menu item. */
+  public final JMenuItem menuItemFileSaveMapAsEPS = new JMenuItem("EPS");
   /** Save as GIF image : See OpenMap documentation for more details. */
   private NodusSaveAsImageMenuItem menuItemFileSaveMapAsGIF;
   /** Save as JPEG image : See OpenMap documentation for more details. */
@@ -208,6 +210,7 @@ public final class MapMenus {
     menuItemFileSaveMapAsPNG.setMapHandler(panel.getMapHandler());
     menuItemFileSaveAs.add(menuItemFileSaveMapAsPNG);
     menuItemFileSaveAs.add(menuItemFileSaveMapAsSVG);
+    menuItemFileSaveAs.add(menuItemFileSaveMapAsEPS);
 
     menuControl.setEnabled(false);
 
@@ -289,8 +292,8 @@ public final class MapMenus {
 
     menuHelp.setText(i18n.get(NodusMapPanel.class, "Help", "Help"));
 
-    menuItemFileSaveAs.setText(i18n.get(NodusMapPanel.class, "Save_as_", "Save as..."));
-    menuItemFileExport.setText(i18n.get(NodusMapPanel.class, "Export", "Export"));
+    menuItemFileSaveAs.setText(i18n.get(NodusMapPanel.class, "Save_as_", "Save view as..."));
+    menuItemFileExport.setText(i18n.get(NodusMapPanel.class, "Export", "Export view as..."));
 
     menuControl.setText(i18n.get(NodusMapPanel.class, "Control", "Control"));
   }
