@@ -1309,8 +1309,20 @@ public class NodusProject implements ShapeConstants {
       return false;
     }
     try {
-      if (jdbcConnection != null && jdbcConnection.isValid(2)) {
-        return true;
+      Connection connection = jdbcConnection;
+      if (connection != null) {
+        // A MariaDB ping can interfere with a streamed result set on the same connection.
+        synchronized (connection) {
+          if (!isOpen || !monitorMainConnection || connection != jdbcConnection) {
+            return true;
+          }
+          if (jdbcConnectionLost) {
+            return false;
+          }
+          if (connection.isValid(2)) {
+            return true;
+          }
+        }
       }
     } catch (SQLException failure) {
       Logger.getLogger(NodusProject.class.getName())

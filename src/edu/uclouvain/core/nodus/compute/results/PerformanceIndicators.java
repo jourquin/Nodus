@@ -549,6 +549,19 @@ public final class PerformanceIndicators {
       Set<Indicator> selected,
       BooleanSupplier proceed)
       throws SQLException {
+    // Keep the project connection's health checks outside the streaming reads.
+    synchronized (connection) {
+      return computeReport(connection, references, pathTable, selected, proceed);
+    }
+  }
+
+  private static Report computeReport(
+      Connection connection,
+      Map<Integer, String> references,
+      String pathTable,
+      Set<Indicator> selected,
+      BooleanSupplier proceed)
+      throws SQLException {
     if (references == null || references.isEmpty()) {
       throw new IllegalArgumentException("Select at least one reference modal OD matrix");
     }

@@ -88,7 +88,10 @@ class PerformanceIndicatorsTest {
                 references,
                 "assignment_header",
                 EnumSet.of(PerformanceIndicators.Indicator.WAPE),
-                () -> true);
+                () -> {
+                  assertTrue(Thread.holdsLock(connection));
+                  return true;
+                });
         assertEquals(full.total.cells, wape.total.cells);
         assertEquals(full.total.observed, wape.total.observed);
         assertEquals(full.total.assigned, wape.total.assigned);

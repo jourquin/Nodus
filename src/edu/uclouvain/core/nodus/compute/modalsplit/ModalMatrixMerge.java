@@ -487,29 +487,32 @@ final class ModalMatrixMerge {
 
     private boolean copyRows(String query, String insert, boolean streaming) throws SQLException {
       boolean nullableKeys = false;
-      try (Statement select = reader.createStatement();
-          PreparedStatement output = connection.prepareStatement(insert)) {
-        if (streaming) {
-          select.setFetchSize(BATCH_SIZE);
-        }
-        try (ResultSet rows = select.executeQuery(query)) {
-          int batch = 0;
-          while (rows.next()) {
-            checkCanceled();
-            for (int column = 1; column <= 3; column++) {
-              Object key = rows.getObject(column);
-              nullableKeys |= key == null;
-              output.setObject(column, key);
-            }
-            output.setBigDecimal(4, rows.getBigDecimal(4));
-            output.addBatch();
-            if (++batch == BATCH_SIZE) {
-              output.executeBatch();
-              batch = 0;
-            }
+      // The reader can be the project connection, whose keepalive must wait for this read.
+      synchronized (reader) {
+        try (Statement select = reader.createStatement();
+            PreparedStatement output = connection.prepareStatement(insert)) {
+          if (streaming) {
+            select.setFetchSize(BATCH_SIZE);
           }
-          if (batch > 0) {
-            output.executeBatch();
+          try (ResultSet rows = select.executeQuery(query)) {
+            int batch = 0;
+            while (rows.next()) {
+              checkCanceled();
+              for (int column = 1; column <= 3; column++) {
+                Object key = rows.getObject(column);
+                nullableKeys |= key == null;
+                output.setObject(column, key);
+              }
+              output.setBigDecimal(4, rows.getBigDecimal(4));
+              output.addBatch();
+              if (++batch == BATCH_SIZE) {
+                output.executeBatch();
+                batch = 0;
+              }
+            }
+            if (batch > 0) {
+              output.executeBatch();
+            }
           }
         }
       }

@@ -42,6 +42,42 @@ import org.junit.jupiter.api.Test;
 
 class NodusProjectConnectionLossTest {
   @Test
+  void healthCheckWaitsForAStreamingReader() throws Exception {
+    final CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch pinged = new CountDownLatch(1);
+    Connection connection =
+        (Connection)
+            Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {Connection.class},
+                (proxy, method, args) -> {
+                  if (method.getName().equals("isValid")) {
+                    pinged.countDown();
+                    return true;
+                  }
+                  throw new AssertionError("Unexpected JDBC method: " + method.getName());
+                });
+    NodusProject project = new NodusProject(null);
+    setField(project, "jdbcConnection", connection);
+    setField(project, "monitorMainConnection", true);
+    setField(project, "isOpen", true);
+    AtomicBoolean healthy = new AtomicBoolean();
+    Thread probe = new Thread(() -> {
+      started.countDown();
+      healthy.set(project.canSaveNetworkEdits());
+    });
+    synchronized (connection) {
+      probe.start();
+      assertTrue(started.await(5, TimeUnit.SECONDS));
+      assertFalse(pinged.await(200, TimeUnit.MILLISECONDS));
+    }
+    probe.join(5000);
+    assertFalse(probe.isAlive());
+    assertTrue(healthy.get());
+    assertEquals(0, pinged.getCount());
+  }
+
+  @Test
   void lostSessionWarnsOnceAndNeverReconnectsOrSavesDbfLayers() throws Exception {
     AtomicBoolean valid = new AtomicBoolean(true);
     AtomicInteger pings = new AtomicInteger();
