@@ -886,6 +886,7 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     project.setLocalProperty(PREFIX + "displayReport", openReport);
     project.setLocalProperty(PREFIX + "pivotMaxAbs", Double.toString(maxAbs));
     mapPanel.getAssignmentMenuItem().setEnabled(false);
+    mapPanel.beginCancellableTask();
     dispose();
     new SwingWorker<Boolean, Void>() {
       private boolean warnAboutBounds;
@@ -914,10 +915,8 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
 
       @Override
       protected void done() {
-        mapPanel.getAssignmentMenuItem().setEnabled(true);
-        mapPanel.resetText();
         try {
-          if (get()) {
+          if (get() && !mapPanel.isTaskCancelled()) {
             mapPanel.getSoundPlayer().play(SoundPlayer.SOUND_OK);
             if (warnAboutBounds || warnAboutTimeValues) {
               StringBuilder warning = new StringBuilder();
@@ -952,6 +951,10 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
         } catch (CancellationException cancelled) {
           // Cancellation leaves previous coefficients and scenario results untouched.
           mapPanel.getSoundPlayer().play(SoundPlayer.SOUND_FAILURE);
+        } finally {
+          mapPanel.endCancellableTask();
+          mapPanel.getAssignmentMenuItem().setEnabled(true);
+          mapPanel.resetText();
         }
       }
     }.execute();

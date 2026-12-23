@@ -75,6 +75,16 @@ class ExtensionApiCompatibilityTest {
         current.remove(
             "public com.bbn.openmap.layer.legend.LegendLayer "
                 + "edu.uclouvain.core.nodus.NodusProject.getLegendLayer()"));
+    // Multi-phase computations can track cancellation through report completion.
+    assertTrue(
+        current.remove("public void edu.uclouvain.core.nodus.NodusMapPanel.beginCancellableTask()"));
+    assertTrue(
+        current.remove("public void edu.uclouvain.core.nodus.NodusMapPanel.endCancellableTask()"));
+    assertTrue(
+        current.remove("public boolean edu.uclouvain.core.nodus.NodusMapPanel.isTaskCancelled()"));
+    assertTrue(
+        current.remove(
+            "public boolean edu.uclouvain.core.nodus.NodusMapPanel.confirmTaskCancellation()"));
     assertEquals(Files.readAllLines(FIXTURES.resolve("api.txt")), current);
   }
 
