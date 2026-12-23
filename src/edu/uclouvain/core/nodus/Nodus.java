@@ -57,7 +57,6 @@ import org.fife.ui.rsyntaxtextarea.AbstractTokenMakerFactory;
 import org.fife.ui.rsyntaxtextarea.TokenMakerFactory;
 
 /*
- * TODO: don't open browser if estimation / assignment is canceled
  * TODO: Max heap should be higher than 6 Go when possible. Verify current rule 
  */
 

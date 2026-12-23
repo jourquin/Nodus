@@ -118,6 +118,51 @@ class AssignmentProgressIntegrationTest {
     }
   }
 
+  @Test
+  void cancellationSurvivesPhaseChangesAndRemainsConfirmedUntilCompletion() throws Exception {
+    try (ProgressProject project = new ProgressProject(directory)) {
+      ProgressPanel panel = project.progressPanel;
+      panel.confirmCancellation = true;
+      panel.beginCancellableTask();
+      panel.startProgress(10);
+      panel.cancelLongTask();
+      panel.stopProgress();
+      panel.startProgress(0);
+      assertFalse(panel.updateProgress("Next phase"));
+      panel.startProgress(0);
+      assertFalse(panel.updateProgress("Another phase"));
+      panel.stopProgress();
+      assertTrue(panel.isTaskCancelled());
+      assertEquals(1, panel.cancellationPrompts);
+      panel.endCancellableTask();
+
+      panel.beginCancellableTask();
+      assertFalse(panel.isTaskCancelled());
+      panel.endCancellableTask();
+      panel.assertIdle();
+    }
+  }
+
+  @Test
+  void completionChecksRequestsAfterTheLastProgressUpdate() throws Exception {
+    try (ProgressProject project = new ProgressProject(directory)) {
+      ProgressPanel panel = project.progressPanel;
+      for (boolean confirmed : new boolean[] {false, true}) {
+        panel.confirmCancellation = confirmed;
+        panel.beginCancellableTask();
+        panel.startProgress(0);
+        assertTrue(panel.updateProgress("Saving report"));
+        panel.stopProgress();
+        panel.cancelLongTask();
+        assertEquals(confirmed, panel.isTaskCancelled());
+        panel.endCancellableTask();
+        panel.resetText();
+        panel.assertIdle();
+      }
+      assertEquals(2, panel.cancellationPrompts);
+    }
+  }
+
   private static String message(Class<?> type, String key, String fallback) {
     return Environment.getI18n().get(type, key, fallback);
   }
@@ -146,6 +191,8 @@ class AssignmentProgressIntegrationTest {
     private final List<String> finalizationMessages = new ArrayList<>();
     private final List<String> errors = new ArrayList<>();
     private final List<Integer> sounds = new ArrayList<>();
+    private boolean confirmCancellation;
+    private int cancellationPrompts;
     private final SoundPlayer player =
         new SoundPlayer(false) {
           @Override
@@ -189,6 +236,12 @@ class AssignmentProgressIntegrationTest {
       if (type == JOptionPane.ERROR_MESSAGE) {
         errors.add(text);
       }
+    }
+
+    @Override
+    public boolean confirmTaskCancellation() {
+      cancellationPrompts++;
+      return confirmCancellation;
     }
 
     @Override

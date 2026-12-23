@@ -28,7 +28,6 @@ import com.bbn.openmap.util.I18n;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import java.awt.Color;
 import java.awt.Cursor;
-import javax.swing.JOptionPane;
 
 /** Tracks progress, nested busy state and cancellation for one map panel. */
 public final class MapProgress {
@@ -39,6 +38,10 @@ public final class MapProgress {
   private int busyDepth = 0;
   /** Cancellation requested by the UI and checked by the thread performing the task. */
   private volatile boolean canceled;
+  /** A multi-phase computation can keep cancellation active between progress bars. */
+  private volatile boolean cancellableTask;
+  /** Confirmed cancellation remains effective for the rest of that computation. */
+  private boolean cancellationConfirmed;
   /** Control variables for the progress bar. */
   private int currentTask = 0;
   /** Control variables for the displayed cursor. */
@@ -70,10 +73,41 @@ public final class MapProgress {
    * implemented on the MapBean.
    */
   public void cancelLongTask() {
-    if (taskLength > 0) { // If a long task is running
+    if (taskLength > 0 || cancellableTask) {
       java.awt.Toolkit.getDefaultToolkit().beep();
       canceled = true;
     }
+  }
+
+  /** Keeps cancellation active across all progress phases of a single computation. */
+  public synchronized void beginCancellableTask() {
+    canceled = false;
+    cancellationConfirmed = false;
+    cancellableTask = true;
+  }
+
+  /** Clears the computation's cancellation state after its worker has finished. */
+  public synchronized void endCancellableTask() {
+    cancellableTask = false;
+    canceled = false;
+    cancellationConfirmed = false;
+  }
+
+  /** Checks for confirmed cancellation, including requests made since the last progress update. */
+  public synchronized boolean isTaskCancelled() {
+    if (cancellationConfirmed) {
+      return true;
+    }
+    if (canceled) {
+      canceled = false;
+      if (panel.confirmTaskCancellation()) {
+        cancellationConfirmed = cancellableTask;
+        panel.stopProgress();
+        panel.setText(i18n.get(NodusMapPanel.class, "Task_aborted", "Task aborted"));
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -122,7 +156,9 @@ public final class MapProgress {
     taskLength = Math.max(1, finishedValue);
     indeterminateProgress = finishedValue <= 0;
     currentTask = 0;
-    canceled = false;
+    if (!cancellableTask) {
+      canceled = false;
+    }
 
     ProgressEvent evt =
         new ProgressEvent(panel.getMapBean(), ProgressEvent.START, "", taskLength, 0);
@@ -162,20 +198,8 @@ public final class MapProgress {
    * @return False if the user confirmed cancellation.
    */
   public synchronized boolean updateProgress(String msg, int displayInterval) {
-    if (canceled) {
-      canceled = false;
-      if (JOptionPane.showConfirmDialog(
-              panel,
-              i18n.get(NodusMapPanel.class, "Abort_task?", "Abort task?"),
-              "Nodus",
-              JOptionPane.YES_NO_OPTION)
-          == JOptionPane.YES_OPTION) {
-
-        panel.stopProgress();
-        panel.setText(i18n.get(NodusMapPanel.class, "Task_aborted", "Task aborted"));
-
-        return false;
-      }
+    if (isTaskCancelled()) {
+      return false;
     }
 
     if (!indeterminateProgress) {

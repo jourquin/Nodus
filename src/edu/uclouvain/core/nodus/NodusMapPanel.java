@@ -533,6 +533,31 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
     progress.cancelLongTask();
   }
 
+  /** Asks the user to confirm a cancellation request. */
+  public boolean confirmTaskCancellation() {
+    return JOptionPane.showConfirmDialog(
+            this,
+            i18n.get(NodusMapPanel.class, "Abort_task?", "Abort task?"),
+            "Nodus",
+            JOptionPane.YES_NO_OPTION)
+        == JOptionPane.YES_OPTION;
+  }
+
+  /** Retains cancellation across the progress phases of one computation. */
+  public void beginCancellableTask() {
+    progress.beginCancellableTask();
+  }
+
+  /** Checks for cancellation even when no progress bar is visible. */
+  public boolean isTaskCancelled() {
+    return progress.isTaskCancelled();
+  }
+
+  /** Releases cancellation tracking after a multi-phase computation finishes. */
+  public void endCancellableTask() {
+    progress.endCancellableTask();
+  }
+
   /** Closes the main frame after having save its state in the Nodus properties file. */
   public void closeAndSaveState() {
     // Check before shutdown closes the project: only reopen a project still open at quit.
