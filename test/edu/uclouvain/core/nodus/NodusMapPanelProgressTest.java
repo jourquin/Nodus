@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bbn.openmap.InformationDelegator;
+import com.bbn.openmap.event.InfoDisplayEvent;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -40,6 +41,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.JLabel;
 import javax.swing.JProgressBar;
 import javax.swing.LookAndFeel;
 import javax.swing.SwingUtilities;
@@ -54,6 +56,8 @@ import org.junit.jupiter.api.Test;
  */
 class NodusMapPanelProgressTest {
   private NodusMapPanel panel;
+  private InformationDelegator infoDelegator;
+  private JLabel taskLabel;
   private JProgressBar bar;
   private LookAndFeel previousLookAndFeel;
   private Class<?> nativeProgressUI;
@@ -79,7 +83,11 @@ class NodusMapPanelProgressTest {
     // Inspect the actual widget without exposing a UI implementation detail in the public API.
     Field field = NodusMapPanel.class.getDeclaredField("infoDelegator");
     field.setAccessible(true);
-    bar = ((InformationDelegator) field.get(panel)).getProgressBar();
+    infoDelegator = (InformationDelegator) field.get(panel);
+    bar = infoDelegator.getProgressBar();
+    Field label = InformationDelegator.class.getDeclaredField("infoLineHolder2");
+    label.setAccessible(true);
+    taskLabel = (JLabel) label.get(infoDelegator);
     nativeProgressUI = bar.getUI().getClass();
   }
 
@@ -157,6 +165,40 @@ class NodusMapPanelProgressTest {
           assertFalse(bar.isVisible());
           assertFalse(bar.isIndeterminate());
         });
+  }
+
+  @Test
+  void mouseInformationCannotEraseActiveTaskMessage() throws Exception {
+    for (int length : new int[] {10, 0}) {
+      panel.startProgress(length);
+      panel.updateProgress("Assignment");
+      SwingUtilities.invokeAndWait(
+          () -> {
+            assertEquals("  Assignment", taskLabel.getText());
+            infoDelegator.requestInfoLine(new InfoDisplayEvent(panel.getMapBean(), ""));
+            assertEquals("  Assignment", taskLabel.getText());
+            infoDelegator.requestInfoLine(
+                new InfoDisplayEvent(panel.getMapBean(), "Hovered link"));
+            assertEquals("  Assignment", taskLabel.getText());
+            infoDelegator.setAllLabels("");
+            assertEquals("  Assignment", taskLabel.getText());
+            infoDelegator.requestInfoLine(
+                new InfoDisplayEvent(
+                    panel.getMapBean(), "50 N", InformationDelegator.COORDINATE_INFO_LINE));
+            assertEquals("50 N", infoDelegator.getInfoLineHolder().getText());
+            panel.setText("Estimating modal choice");
+            assertEquals("  Estimating modal choice", taskLabel.getText());
+          });
+      panel.updateProgress("Routing");
+      SwingUtilities.invokeAndWait(() -> assertEquals("  Routing", taskLabel.getText()));
+      panel.stopProgress();
+      SwingUtilities.invokeAndWait(
+          () -> {
+            infoDelegator.requestInfoLine(
+                new InfoDisplayEvent(panel.getMapBean(), "Hovered link"));
+            assertEquals("Hovered link", taskLabel.getText());
+          });
+    }
   }
 
   @Test

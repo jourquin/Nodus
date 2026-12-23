@@ -23,7 +23,6 @@ package edu.uclouvain.core.nodus;
 
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.HintsMapBeanRepaintPolicy;
-import com.bbn.openmap.InformationDelegator;
 import com.bbn.openmap.Layer;
 import com.bbn.openmap.LayerHandler;
 import com.bbn.openmap.MapBean;
@@ -92,6 +91,7 @@ import edu.uclouvain.core.nodus.mappanel.MapMenus;
 import edu.uclouvain.core.nodus.mappanel.MapPluginManager;
 import edu.uclouvain.core.nodus.mappanel.MapProgress;
 import edu.uclouvain.core.nodus.mappanel.NativeGroovyConsole;
+import edu.uclouvain.core.nodus.mappanel.NodusInformationDelegator;
 import edu.uclouvain.core.nodus.mappanel.exporters.GoogleEarthProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.exporters.GrassProjectExporter;
 import edu.uclouvain.core.nodus.mappanel.exporters.LeafletProjectExporter;
@@ -250,7 +250,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
   private HighlightedAreaLayer highlightedAreaLayer = null;
 
   /** OpenMap component. See OpenMap documentation for more details. */
-  private InformationDelegator infoDelegator = new InformationDelegator();
+  private final NodusInformationDelegator infoDelegator = new NodusInformationDelegator();
 
   /** Assignment progress controller shown by the map panel. */
   private final MapProgress progress = new MapProgress(this, infoDelegator);
