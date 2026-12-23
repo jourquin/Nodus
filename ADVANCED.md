@@ -17,21 +17,28 @@ and [DBF text encoding](doc/advanced/dbf-encoding.md).
 
 ## Memory allocation and JVM arguments
 
-Nodus is written in Java and uses the Java Virtual Machine (JVM) to manage memory.
-If the default memory limits do not suit your projects, adjust the initial and maximum heap
-sizes using the JVM's `-Xms` and `-Xmx` command-line options. See your JVM's documentation
-for details on these options.
+Since version 9.2, Nodus uses the JVM's adaptive heap management. On a 64-bit JVM, the default launch option
+is `-XX:MaxRAMPercentage=45.0`. Java chooses the initial heap size and calculates its maximum
+at startup from the available RAM. For example, a 64 GiB computer has a maximum heap of about
+28.8 GiB. The heap can grow or shrink during use, and increasing its maximum requires restarting
+Nodus. On a 32-bit JVM the automatic maximum remains capped at approximately 1.4 GiB.
 
-By default, Nodus uses the following strategy:
+In **Global Preferences**, under **Performance**, select automatic sizing or enter a custom
+maximum in MiB. The setting is saved in `jvmargs.sh` or `jvmargs.bat` in the installation directory.
+Changing it replaces the previous heap sizing options and retains other JVM arguments. Restart Nodus
+to apply the change. To configure manually, use `-Xmx` (for example, `-Xmx30g`) for a fixed maximum,
+and optionally `-Xms` to set the initial heap.
 
-- On computers with at most 4 GB of physical memory, `-Xms` (the initial heap size) is not set.
-  Otherwise, it is set to 2 GB.
-- The maximum heap size (`-Xmx`) is set to 50% of physical memory, up to a limit of 6 GB.
-- On a 32-bit JVM (not recommended), `-Xmx` is limited to 1.4 GB and `-Xms` is not set.
+At launch, Nodus migrates recognized former default heap pairs (including `-Xmx6144m -Xms2048m`)
+to automatic sizing. Other custom heap settings and JVM arguments are preserved. A standalone
+fixed maximum on a small computer may have been chosen manually, so it remains available for
+explicit migration in Global Preferences. Nodus retains the original arguments file as `.bak`.
+Scripts containing customized executable logic or additional argument files must be edited manually.
 
-These values are stored in `jvmargs.sh` or `jvmargs.bat` in the installation directory.
-Nodus creates the file at launch if it does not already exist. Edit it to change the memory
-limits or add other JVM options.
+When retained heap usage stays above 90% through repeated garbage collections for at least five
+seconds, Nodus displays a memory warning. It offers to increase the next launch's maximum when
+enough RAM is available. Java heap exhaustion also offers this option when possible. A higher heap
+limit leaves less memory for the operating system, database engines and other programs.
 
 Since Nodus 8.4, the file also selects JVM options dynamically according to the Java version.
 Since Nodus 9.0, these include `--illegal-access=deny` for Java 9–16 and

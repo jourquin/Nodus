@@ -29,6 +29,8 @@ import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import edu.uclouvain.core.nodus.swing.GUIUtils;
 import edu.uclouvain.core.nodus.utils.GitHubRelease;
+import edu.uclouvain.core.nodus.utils.SetJVMArgs;
+import edu.uclouvain.core.nodus.utils.SetJVMArgs.HeapSettings;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
@@ -41,6 +43,7 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.IOException;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.ButtonGroup;
@@ -82,6 +85,12 @@ public class GlobalPreferencesDlg extends EscapeDialog {
 
   /** . */
   private JTextField gcIntervalTextField;
+
+  private final JCheckBox automaticHeap = new JCheckBox();
+  private final JTextField maximumHeap = new JTextField(7);
+  private final JLabel heapStatus = new JLabel();
+  private HeapSettings originalHeapSettings;
+  private String customHeapText;
 
   /** . */
   private JRadioButton h2RadioButton;
@@ -317,6 +326,31 @@ public class GlobalPreferencesDlg extends EscapeDialog {
     performanceControls.add(Box.createHorizontalStrut(12));
     performanceControls.add(gcIntervalTextField);
     addControl(performancePanel, performanceControls, 0, 8);
+    automaticHeap.setText(i18n.get(GlobalPreferencesDlg.class, "Automatic_heap",
+        "Automatic heap (45% of RAM)"));
+    automaticHeap.addActionListener(event -> {
+      if (automaticHeap.isSelected()) {
+        customHeapText = maximumHeap.getText();
+      } else {
+        maximumHeap.setText(customHeapText);
+      }
+      updateHeapControls();
+    });
+    JPanel heapControls = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+    heapControls.add(automaticHeap);
+    heapControls.add(Box.createHorizontalStrut(12));
+    JLabel heapLabel = new JLabel(i18n.get(GlobalPreferencesDlg.class, "Maximum_heap",
+        "Maximum heap (MiB):"));
+    heapLabel.setLabelFor(maximumHeap);
+    heapControls.add(heapLabel);
+    heapControls.add(Box.createHorizontalStrut(8));
+    heapControls.add(maximumHeap);
+    addControl(performancePanel, heapControls, 1, 8);
+    heapStatus.setText(i18n.get(GlobalPreferencesDlg.class,
+        "Running_heap", "Current JVM maximum:")
+        + " " + Runtime.getRuntime().maxMemory() / SetJVMArgs.MIB + " MiB. "
+        + i18n.get(GlobalPreferencesDlg.class, "Heap_restart", "Changes require a restart."));
+    addControl(performancePanel, heapStatus, 2, 8);
     addSection(performancePanel, 0, 2, 2);
 
     final JPanel buttonPane = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 4));
@@ -356,6 +390,7 @@ public class GlobalPreferencesDlg extends EscapeDialog {
         });
 
     loadSettings();
+    loadHeapSettings();
     originalValuesSnapshot = getValuesSnapshot();
 
     getRootPane().setDefaultButton(okButton);
@@ -469,6 +504,8 @@ public class GlobalPreferencesDlg extends EscapeDialog {
   /** Captures the current values of all persisted controls. */
   private String getValuesSnapshot() {
     return gcIntervalTextField.getText()
+        + '\n' + automaticHeap.isSelected()
+        + '\n' + maximumHeap.getText()
         + '\n'
         + maxSqlRowsTextField.getText()
         + '\n'
@@ -495,6 +532,77 @@ public class GlobalPreferencesDlg extends EscapeDialog {
         + displayToolTipsCheckBox.isSelected()
         + '\n'
         + getSelectedDbEngine();
+  }
+
+  private void loadHeapSettings() {
+    try {
+      originalHeapSettings = SetJVMArgs.readHeapSettings();
+    } catch (IOException failure) {
+      originalHeapSettings = new HeapSettings(false, false,
+          Runtime.getRuntime().maxMemory() / SetJVMArgs.MIB);
+    }
+    automaticHeap.setSelected(originalHeapSettings.automatic());
+    automaticHeap.setEnabled(originalHeapSettings.editable());
+    maximumHeap.setText(Long.toString(originalHeapSettings.maximumMiB()));
+    customHeapText = maximumHeap.getText();
+    updateHeapControls();
+    if (!originalHeapSettings.editable()) {
+      String help = i18n.get(GlobalPreferencesDlg.class, "Custom_heap_script",
+          "Edit the custom JVM arguments file manually:") + " " + SetJVMArgs.getScriptPath();
+      automaticHeap.setToolTipText(help);
+      maximumHeap.setToolTipText(help);
+      heapStatus.setText(heapStatus.getText() + " " + i18n.get(GlobalPreferencesDlg.class,
+          "Heap_manual", "Custom launcher: edit manually."));
+      heapStatus.setToolTipText(help);
+    }
+  }
+
+  private void updateHeapControls() {
+    if (automaticHeap.isSelected()) {
+      maximumHeap.setText(Long.toString(SetJVMArgs.automaticHeapMiB()));
+    }
+    maximumHeap.setEnabled(automaticHeap.isEnabled() && !automaticHeap.isSelected());
+  }
+
+  /** Applies changed heap settings to the launcher, leaving the running JVM intact. */
+  private boolean saveHeapSettings() {
+    if (!originalHeapSettings.editable()) {
+      return true;
+    }
+    boolean automatic = automaticHeap.isSelected();
+    try {
+      long maximum = automatic ? SetJVMArgs.automaticHeapMiB()
+          : Long.parseLong(maximumHeap.getText().trim());
+      if (automatic == originalHeapSettings.automatic()
+          && (automatic || maximum == originalHeapSettings.maximumMiB())) {
+        return true;
+      }
+      if (!automatic && (maximum < 128 || maximum > Long.MAX_VALUE / SetJVMArgs.MIB)) {
+        throw new IllegalArgumentException();
+      }
+      long ramMiB = SetJVMArgs.getTotalMemory() / SetJVMArgs.MIB;
+      if (!automatic && maximum > ramMiB * 0.75
+          && JOptionPane.showConfirmDialog(this, i18n.get(GlobalPreferencesDlg.class,
+              "Large_heap_warning", "This heap exceeds 75% of RAM. Continue?"), getTitle(),
+              JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+        return false;
+      }
+      SetJVMArgs.writeHeapSettings(automatic, maximum);
+      JOptionPane.showMessageDialog(this, i18n.get(GlobalPreferencesDlg.class,
+          "Heap_saved", "Heap settings saved. Restart Nodus to apply them."));
+      return true;
+    } catch (IllegalArgumentException failure) {
+      JOptionPane.showMessageDialog(this, i18n.get(GlobalPreferencesDlg.class, "Invalid_heap",
+          "Enter a valid maximum heap size in MiB (at least 128 MiB)."), getTitle(),
+          JOptionPane.ERROR_MESSAGE);
+      maximumHeap.requestFocusInWindow();
+      return false;
+    } catch (IOException failure) {
+      JOptionPane.showMessageDialog(this, i18n.get(GlobalPreferencesDlg.class,
+          "Heap_save_failed", "Unable to save JVM heap settings:") + " " + failure.getMessage(),
+          getTitle(), JOptionPane.ERROR_MESSAGE);
+      return false;
+    }
   }
 
   /** Returns the selected DB engine constant. */
@@ -601,6 +709,9 @@ public class GlobalPreferencesDlg extends EscapeDialog {
           getTitle(),
           JOptionPane.ERROR_MESSAGE);
       sqlBatchSizeTextField.requestFocusInWindow();
+      return false;
+    }
+    if (!saveHeapSettings()) {
       return false;
     }
     nodusMapPanel

@@ -35,6 +35,7 @@ import edu.uclouvain.core.nodus.compute.modalsplit.ModalEstimationOutput;
 import edu.uclouvain.core.nodus.compute.modalsplit.ModalParameterTable;
 import edu.uclouvain.core.nodus.compute.modalsplit.ModalTransform;
 import edu.uclouvain.core.nodus.compute.od.ODReader;
+import edu.uclouvain.core.nodus.gui.HeapMemoryMonitor;
 import edu.uclouvain.core.nodus.helpbrowser.HelpBrowser;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import edu.uclouvain.core.nodus.utils.HardwareUtils;
@@ -943,7 +944,9 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
           Thread.currentThread().interrupt();
           mapPanel.getSoundPlayer().play(SoundPlayer.SOUND_FAILURE);
         } catch (ExecutionException failure) {
-          if (!(failure.getCause() instanceof CancellationException)) {
+          if (failure.getCause() instanceof OutOfMemoryError exhausted) {
+            HeapMemoryMonitor.showOutOfMemory(mapPanel, exhausted);
+          } else if (!(failure.getCause() instanceof CancellationException)) {
             mapPanel.showAssignmentMessage(
                 failure.getCause().getMessage(), JOptionPane.ERROR_MESSAGE);
           }

@@ -23,6 +23,7 @@ package edu.uclouvain.core.nodus.utils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.Charset;
@@ -198,6 +199,78 @@ class SetJVMArgsTest {
     SetJVMArgs.upgradeLegacyScript(script, true);
     assertEquals(original, read(script));
     assertFalse(Files.exists(script.resolveSibling("jvmargs.bat.bak")));
+  }
+
+  @Test
+  void defaultHeapMigrationPreservesOtherArgumentsAndTheOriginalBackup() throws Exception {
+    for (boolean windows : new boolean[] {false, true}) {
+      Path script = directory.resolve(windows ? "jvmargs.bat" : "jvmargs.sh");
+      String custom = "-Dfile.encoding=UTF-8 -Dcustom=42 -XX:+UseG1GC";
+      SetJVMArgs.createScript(script, "-Xmx6144m -Xms2048m " + custom, windows);
+      String original = read(script);
+      SetJVMArgs.migrateDefaultHeap(script, windows, 64L * 1024 * SetJVMArgs.MIB, false);
+      String migrated = read(script);
+      assertTrue(migrated.lines().findFirst().orElseThrow().contains(
+          "-XX:MaxRAMPercentage=45.0 " + custom));
+      assertFalse(migrated.contains("-Xms"));
+      assertEquals(original, read(script.resolveSibling(script.getFileName() + ".bak")));
+      assertTrue(SetJVMArgs.readHeapSettings(script, windows).automatic());
+      SetJVMArgs.migrateDefaultHeap(script, windows, 64L * 1024 * SetJVMArgs.MIB, false);
+      assertEquals(migrated, read(script));
+
+      SetJVMArgs.writeHeapSettings(script, windows, false, 12288);
+      assertTrue(read(script).contains("-Xmx12288m " + custom));
+      assertEquals(12288, SetJVMArgs.readHeapSettings(script, windows).maximumMiB());
+      assertFalse(SetJVMArgs.readHeapSettings(script, windows).automatic());
+      SetJVMArgs.writeHeapSettings(script, windows, true, 0);
+      assertTrue(read(script).contains("-XX:MaxRAMPercentage=45.0 " + custom));
+      assertEquals(original, read(script.resolveSibling(script.getFileName() + ".bak")));
+    }
+  }
+
+  @Test
+  void oldUncappedDefaultMigratesButCustomHeapSettingsArePreserved() throws Exception {
+    Path script = directory.resolve("jvmargs.sh");
+    long memory = 8L * 1024 * SetJVMArgs.MIB;
+    SetJVMArgs.createScript(script, "-Xmx4096m -Xms2048m -Dcustom=yes", false);
+    SetJVMArgs.migrateDefaultHeap(script, false, memory, false);
+    assertTrue(read(script).contains("-XX:MaxRAMPercentage=45.0 -Dcustom=yes"));
+    for (String heap : new String[] {"-Xmx6g -Xms1g", "-Xmx4096m -Xms1024m",
+        "-Xmx6144m -Xms2048m -XX:SoftMaxHeapSize=4g", "-Xmx3072m"}) {
+      SetJVMArgs.createScript(script, heap + " -Dcustom=yes", false);
+      String original = read(script);
+      SetJVMArgs.migrateDefaultHeap(script, false, memory, false);
+      assertEquals(original, read(script));
+    }
+    SetJVMArgs.createScript(script, "-Xmx1024m -Dcustom=yes", false);
+    String smallMachine = read(script);
+    SetJVMArgs.migrateDefaultHeap(script, false, 2048 * SetJVMArgs.MIB, false);
+    assertEquals(smallMachine, read(script));
+  }
+
+  @Test
+  void manualUpdatesPreserveQuotedPropertiesAndRejectExecutableCustomScripts() throws Exception {
+    Path script = directory.resolve("jvmargs.bat");
+    String custom = "-Dlabel=\"example -Xmx4g text\" -Dcustom=value";
+    write(script, "set \"JVMARGS=-Xmx4g -Xms128m " + custom + "\"\r\n");
+    assertEquals(4096, SetJVMArgs.readHeapSettings(script, true).maximumMiB());
+    SetJVMArgs.writeHeapSettings(script, true, false, 3072);
+    assertTrue(read(script).contains("-Xmx3072m " + custom));
+
+    String withLogic = "set JVMARGS=-Xmx6144m -Xms2048m\r\nset JVMARGS=%JVMARGS% -Dcustom=yes\r\n";
+    write(script, withLogic);
+    SetJVMArgs.migrateDefaultHeap(script, true, 64L * 1024 * SetJVMArgs.MIB, false);
+    assertFalse(SetJVMArgs.readHeapSettings(script, true).editable());
+    assertThrows(java.io.IOException.class,
+        () -> SetJVMArgs.writeHeapSettings(script, true, true, 0));
+    assertEquals(withLogic, read(script));
+  }
+
+  @Test
+  void automaticSizingScalesWithoutTheOldCeiling() {
+    assertEquals(1843, SetJVMArgs.automaticHeapMiB(4096 * SetJVMArgs.MIB, false));
+    assertEquals(29491, SetJVMArgs.automaticHeapMiB(65536 * SetJVMArgs.MIB, false));
+    assertEquals(1433, SetJVMArgs.automaticHeapMiB(8192 * SetJVMArgs.MIB, true));
   }
 
   private static String shellArguments(Path script, String version, String system)

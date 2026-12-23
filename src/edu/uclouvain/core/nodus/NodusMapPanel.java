@@ -82,6 +82,7 @@ import edu.uclouvain.core.nodus.compute.scenario.gui.ScenariosDlg;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.database.gui.SQLConsole;
 import edu.uclouvain.core.nodus.gui.GlobalPreferencesDlg;
+import edu.uclouvain.core.nodus.gui.HeapMemoryMonitor;
 import edu.uclouvain.core.nodus.gui.LanguageChooser;
 import edu.uclouvain.core.nodus.gui.LookAndFeelChooser;
 import edu.uclouvain.core.nodus.gui.ProjectPreferencesDlg;
@@ -254,6 +255,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
 
   /** Assignment progress controller shown by the map panel. */
   private final MapProgress progress = new MapProgress(this, infoDelegator);
+  private HeapMemoryMonitor heapMemoryMonitor;
 
   /** The browser used for the Nodus API. */
   HelpBrowser javaDocBrowser = null;
@@ -397,6 +399,9 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
 
     create();
     GUIUtils.installToolTips(this, this);
+    if (!GraphicsEnvironment.isHeadless()) {
+      heapMemoryMonitor = new HeapMemoryMonitor(this);
+    }
 
     // Check if a newer version is available
     String value = getNodusProperties().getProperty(NodusC.PROP_CHECK_FOR_UPDATES, "true");
@@ -573,6 +578,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
 
   /** Persists frame/application state and exits once any project close sequence is complete. */
   private void finishCloseAndSaveState() {
+    stopHeapMemoryMonitor();
 
     // Save current settings
     Frame mainFrame = getMainFrame();
@@ -1089,6 +1095,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
   /** Sets the MapBean variable to null and removes all children. */
   @Override
   public void dispose() {
+    stopHeapMemoryMonitor();
     pluginManager.disposeAllPlugins();
     removeRegisteredKeyListeners();
 
@@ -1100,6 +1107,13 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
     setMapBean(null);
     setLayout(null);
     removeAll();
+  }
+
+  private void stopHeapMemoryMonitor() {
+    if (heapMemoryMonitor != null) {
+      heapMemoryMonitor.close();
+      heapMemoryMonitor = null;
+    }
   }
 
   /**
@@ -2261,14 +2275,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
               }
               System.gc();
 
-              JOptionPane.showMessageDialog(
-                  nodusProject.getNodusMapPanel(),
-                  i18n.get(
-                      NodusMapPanel.class,
-                      "Out_of_memory",
-                      "Out of memory. Increase JVM Heap size in launcher script"),
-                  NodusC.APPNAME,
-                  JOptionPane.ERROR_MESSAGE);
+              HeapMemoryMonitor.showOutOfMemory(this, e);
 
               nodusProject.getNodusMapPanel().closeAndSaveState();
             }

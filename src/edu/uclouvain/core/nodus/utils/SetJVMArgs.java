@@ -30,24 +30,23 @@ import java.io.PrintStream;
 import java.io.StringWriter;
 import java.lang.management.ManagementFactory;
 import java.nio.charset.Charset;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.io.FileUtils;
 
 /**
- * This utility is called in order to set reasonable values for the -Xmx and -Xms JVM parameters in
+ * This utility is called in order to set reasonable heap settings in
  * a "jvmargs.sh" or "jvmargs.bat" file if it doesn't exist yet.
  *
- * <p>The following rules are used:
- *
- * <p>- The minimum heap size is set (to 2Go) only if the computer has more than 4Go RAM.
- *
- * <p>- The maximum heap is set to 50% of the RAM, with a maximum of 6Go.
- *
- * <p>For 32bits JVM, max heap is set to 1.4Go
+ * <p>On a 64-bit JVM, the default heap limit is 45% of available RAM, evaluated by HotSpot at
+ * launch. Java selects the initial heap size. The former 32-bit limit is retained.
  *
  * <p>Since Nodus 8.1, the additional -Dfile.encoding=UTF8 flag is set.
  *
@@ -64,6 +63,9 @@ import org.apache.commons.io.FileUtils;
  */
 public class SetJVMArgs {
 
+  public static final long MIB = 1024L * 1024;
+  public static final double AUTOMATIC_PERCENTAGE = 45.0;
+  private static final String AUTOMATIC_ARGUMENT = "-XX:MaxRAMPercentage=45.0";
   /** Treat quoted values as part of their argument, not as independent JVM options. */
   private static final Pattern JVM_ARGUMENT = Pattern.compile("(?:[^\\s\"']+|\"[^\"]*\"|'[^']*')+");
 
@@ -79,16 +81,15 @@ public class SetJVMArgs {
   /** Sets the default heap values in the launcher script. */
   public SetJVMArgs() {
 
-    String envtFileName = getEnvFileName();
-
-    File file = new File(envtFileName);
+    Path script = getScriptPath();
     try {
-      if (!file.exists()) {
+      if (!Files.exists(script) && !Files.isSymbolicLink(script)) {
         // Get the heap settings and add UTF-8 encoding flag
-        String parameters = getDefaultHeapSettings() + " -Dfile.encoding=UTF-8";
-        createScript(file.toPath(), parameters, isRunningOnWindows());
+        String parameters = automaticHeapArguments() + " -Dfile.encoding=UTF-8";
+        createScript(script, parameters, isRunningOnWindows());
       } else {
-        upgradeLegacyScript(file.toPath(), isRunningOnWindows());
+        upgradeLegacyScript(script, isRunningOnWindows());
+        migrateDefaultHeap(script, isRunningOnWindows(), getTotalMemory(), is32Bit());
       }
     } catch (IOException e) {
       e.printStackTrace();
@@ -108,6 +109,9 @@ public class SetJVMArgs {
    * @throws IOException If reading, backing up or writing the script fails.
    */
   static void upgradeLegacyScript(Path scriptFile, boolean windows) throws IOException {
+    if (Files.isSymbolicLink(scriptFile)) {
+      return;
+    }
     String script = Files.readString(scriptFile, Charset.defaultCharset()).strip();
     String assignment =
         windows
@@ -160,41 +164,241 @@ public class SetJVMArgs {
     if (!Files.exists(backup)) {
       Files.copy(scriptFile, backup);
     }
-    createScript(scriptFile, parameters, windows);
+    Path staged = Files.createTempFile(scriptFile.toAbsolutePath().getParent(), ".jvmargs-", ".tmp");
+    try {
+      createScript(staged, parameters, windows);
+      try {
+        Files.setPosixFilePermissions(staged, Files.getPosixFilePermissions(scriptFile));
+      } catch (UnsupportedOperationException ignored) {
+        // Windows does not support POSIX permissions.
+      }
+      try {
+        Files.move(staged, scriptFile, StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING);
+      } catch (AtomicMoveNotSupportedException ignored) {
+        Files.move(staged, scriptFile, StandardCopyOption.REPLACE_EXISTING);
+      }
+    } finally {
+      Files.deleteIfExists(staged);
+    }
   }
 
-  /**
-   * Returns a String containing the default heap settings for the available RAM in this computer.
-   *
-   * @return A String with the heap settings (-Xmx????m -Xms???m)
-   */
-  private String getDefaultHeapSettings() {
-    long mb = 1024 * 1024;
-    long gb = 1024 * mb;
+  private static boolean is32Bit() {
+    return "32".equals(System.getProperty("sun.arch.data.model"));
+  }
 
-    // Get architecture
-    int arch = Integer.parseInt(System.getProperty("sun.arch.data.model"));
+  private static String automaticHeapArguments() {
+    return is32Bit() ? "-Xmx" + automaticHeapMiB() + "m" : AUTOMATIC_ARGUMENT;
+  }
 
-    // Get total memory
-    long memorySize = getTotalMemory();
+  /** Approximate maximum heap in automatic mode, before JVM ergonomic adjustments. */
+  public static long automaticHeapMiB() {
+    return automaticHeapMiB(getTotalMemory(), is32Bit());
+  }
 
-    // Define the default max heap size
-    long maxHeap = memorySize / 2;
-    if (maxHeap > 6 * gb) {
-      maxHeap = 6 * gb;
+  static long automaticHeapMiB(long memory, boolean arch32) {
+    long limit = (long) (memory * AUTOMATIC_PERCENTAGE / 100) / MIB;
+    return arch32 ? Math.min(limit, 1433) : limit;
+  }
+
+  /** Migrates a recognized historical default while retaining all unrelated JVM arguments. */
+  static void migrateDefaultHeap(Path script, boolean windows, long memory, boolean arch32)
+      throws IOException {
+    if (arch32) {
+      return;
     }
-
-    if (arch == 32 && maxHeap > 1.4 * gb) {
-      maxHeap = Math.round(1.4 * gb);
+    String parameters = editableArguments(script, windows);
+    if (parameters == null) {
+      return;
     }
-
-    String heapSettings = "-Xmx" + maxHeap / mb + "m";
-
-    if (memorySize / gb >= 4 && arch != 32) {
-      heapSettings += " -Xms" + 2 * gb / mb + "m";
+    List<String> heap = heapArguments(parameters);
+    long oldMax = Math.min(memory / 2 / MIB, 6144);
+    List<String> oldDefault = new ArrayList<>();
+    oldDefault.add("-Xmx" + oldMax + "m");
+    if (memory >= 4096 * MIB) {
+      oldDefault.add("-Xms2048m");
     }
+    // The capped default also occurs in installations copied from a larger computer.
+    // On small machines a lone -Xmx may equally be a hand-picked maximum. Keep it editable.
+    if ((oldDefault.size() == 2 && heap.equals(oldDefault))
+        || heap.equals(List.of("-Xmx6144m", "-Xms2048m"))) {
+      backupAndCreateScript(script, replaceHeapArguments(parameters, AUTOMATIC_ARGUMENT), windows);
+    }
+  }
 
-    return heapSettings;
+  /** Returns a launcher's editable arguments, or null for a script containing custom logic. */
+  private static String editableArguments(Path script, boolean windows) throws IOException {
+    if (Files.isSymbolicLink(script) || !Files.isRegularFile(script)) {
+      return null;
+    }
+    String contents = Files.readString(script, Charset.defaultCharset()).strip();
+    String firstLine = contents.lines().findFirst().orElse("");
+    String assignment = windows
+        ? "(?i)@?set[ \\t]+(?:\"JVMARGS=([^\\r\\n]*)\"|JVMARGS=([^\\r\\n]*))"
+        : "(?:export[ \\t]+)?JVMARGS=\"([^\\r\\n]*)\"";
+    Matcher match = Pattern.compile(assignment).matcher(firstLine);
+    if (!match.matches()) {
+      return null;
+    }
+    String parameters = match.group(1) != null ? match.group(1) : match.group(2);
+    if (parameters.matches(".*[;&|<>`$%].*")) {
+      return null;
+    }
+    String normalized = contents.replace("\r\n", "\n");
+    if (!contents.equals(firstLine)
+        && !normalized.equals(renderScript(parameters, windows, true).strip().replace("\r\n", "\n"))
+        && !normalized.equals(renderScript(parameters, windows, false).strip().replace("\r\n", "\n"))) {
+      return null;
+    }
+    // Argument files and flag files can contain additional heap options invisible to this editor.
+    Matcher arguments = JVM_ARGUMENT.matcher(parameters);
+    int end = 0;
+    while (arguments.find()) {
+      String argument = unquoteArgument(arguments.group());
+      if (!parameters.substring(end, arguments.start()).isBlank()
+          || argument.startsWith("@") || argument.startsWith("-XX:Flags=")) {
+        return null;
+      }
+      end = arguments.end();
+    }
+    return parameters.substring(end).isBlank() ? parameters : null;
+  }
+
+  private static boolean isHeapArgument(String argument) {
+    argument = unquoteArgument(argument);
+    return argument.startsWith("-Xmx") || argument.startsWith("-Xms")
+        || argument.matches("-XX:(?:MaxHeapSize|MinHeapSize|InitialHeapSize|SoftMaxHeapSize|MaxRAM|MaxRAMPercentage|"
+            + "MinRAMPercentage|InitialRAMPercentage|MaxRAMFraction|MinRAMFraction|InitialRAMFraction)="
+            + ".+");
+  }
+
+  private static String unquoteArgument(String argument) {
+    if (argument.length() >= 2 && ((argument.startsWith("\"") && argument.endsWith("\""))
+        || (argument.startsWith("'") && argument.endsWith("'")))) {
+      return argument.substring(1, argument.length() - 1);
+    }
+    return argument;
+  }
+
+  private static List<String> heapArguments(String parameters) {
+    List<String> heap = new ArrayList<>();
+    Matcher matcher = JVM_ARGUMENT.matcher(parameters);
+    while (matcher.find()) {
+      if (isHeapArgument(matcher.group())) {
+        heap.add(matcher.group());
+      }
+    }
+    return heap;
+  }
+
+  private static String replaceHeapArguments(String parameters, String replacement) {
+    Matcher matcher = JVM_ARGUMENT.matcher(parameters);
+    StringBuffer updated = new StringBuffer();
+    while (matcher.find()) {
+      if (isHeapArgument(matcher.group())) {
+        matcher.appendReplacement(updated, "");
+      }
+    }
+    matcher.appendTail(updated);
+    return (replacement + " " + updated.toString().strip()).strip();
+  }
+
+  /** The heap configuration for the next launch, and whether it can be edited automatically. */
+  public record HeapSettings(boolean editable, boolean automatic, long maximumMiB) {}
+
+  public static HeapSettings readHeapSettings() throws IOException {
+    return readHeapSettings(getScriptPath(), isRunningOnWindows());
+  }
+
+  static HeapSettings readHeapSettings(Path script, boolean windows) throws IOException {
+    long runningMiB = Runtime.getRuntime().maxMemory() / MIB;
+    if (!Files.exists(script) && !Files.isSymbolicLink(script)) {
+      return new HeapSettings(true, false, runningMiB);
+    }
+    String arguments = editableArguments(script, windows);
+    if (arguments == null) {
+      return new HeapSettings(false, false, runningMiB);
+    }
+    List<String> heap = heapArguments(arguments);
+    if (heap.equals(List.of(automaticHeapArguments()))) {
+      return new HeapSettings(true, true, automaticHeapMiB());
+    }
+    long maximum = -1;
+    long sizingRam = getTotalMemory() / MIB;
+    double percentage = -1;
+    for (String token : heap) {
+      String argument = unquoteArgument(token);
+      if (argument.startsWith("-Xmx") || argument.startsWith("-XX:MaxHeapSize=")) {
+        String size = argument.substring(argument.startsWith("-Xmx") ? 4 : "-XX:MaxHeapSize=".length());
+        try {
+          maximum = parseHeapMiB(size);
+        } catch (IllegalArgumentException ignored) {
+          // Use the effective running heap when a custom value cannot be represented in MiB.
+        }
+      } else if (argument.startsWith("-XX:MaxRAMPercentage=")) {
+        try {
+          percentage = Double.parseDouble(argument.substring("-XX:MaxRAMPercentage=".length()));
+        } catch (NumberFormatException ignored) {
+          // Retain the running maximum for an unsupported value.
+        }
+      } else if (argument.startsWith("-XX:MaxRAM=")) {
+        try {
+          sizingRam = parseHeapMiB(argument.substring("-XX:MaxRAM=".length()));
+        } catch (IllegalArgumentException ignored) {
+          // Retain the detected RAM for an unsupported value.
+        }
+      }
+    }
+    if (maximum < 0) {
+      maximum = percentage > 0 && percentage <= 100
+          ? (long) (sizingRam * percentage / 100) : runningMiB;
+    }
+    return new HeapSettings(true, false, maximum);
+  }
+
+  private static long parseHeapMiB(String value) {
+    String size = value.toLowerCase(Locale.ROOT);
+    long multiplier = 1;
+    if (size.endsWith("g")) {
+      multiplier = 1024 * MIB;
+    } else if (size.endsWith("m")) {
+      multiplier = MIB;
+    } else if (size.endsWith("k")) {
+      multiplier = 1024;
+    }
+    try {
+      if (multiplier != 1) {
+        size = size.substring(0, size.length() - 1);
+      }
+      return Math.max(1, Math.multiplyExact(Long.parseLong(size), multiplier) / MIB);
+    } catch (ArithmeticException | NumberFormatException failure) {
+      throw new IllegalArgumentException("Invalid heap size", failure);
+    }
+  }
+
+  /** Changes the heap options for the next launch, preserving other options and the first backup. */
+  public static void writeHeapSettings(boolean automatic, long maximumMiB) throws IOException {
+    writeHeapSettings(getScriptPath(), isRunningOnWindows(), automatic, maximumMiB);
+  }
+
+  static void writeHeapSettings(Path script, boolean windows, boolean automatic, long maximumMiB)
+      throws IOException {
+    if (!automatic && (maximumMiB < 128 || maximumMiB > Long.MAX_VALUE / MIB
+        || (is32Bit() && maximumMiB > 1433))) {
+      throw new IllegalArgumentException("Invalid maximum heap size (MiB)");
+    }
+    String replacement = automatic ? automaticHeapArguments() : "-Xmx" + maximumMiB + "m";
+    if (!Files.exists(script) && !Files.isSymbolicLink(script)) {
+      createScript(script, replacement + " -Dfile.encoding=UTF-8", windows);
+      return;
+    }
+    String parameters = editableArguments(script, windows);
+    if (parameters == null) {
+      throw new IOException("Custom launcher script: " + script);
+    }
+    if (!heapArguments(parameters).equals(List.of(replacement))) {
+      backupAndCreateScript(script, replaceHeapArguments(parameters, replacement), windows);
+    }
   }
 
   /**
@@ -202,11 +406,14 @@ public class SetJVMArgs {
    *
    * @return The total amount of RAM as a long integer.
    */
-  private long getTotalMemory() {
+  public static long getTotalMemory() {
     java.lang.management.OperatingSystemMXBean bean = ManagementFactory.getOperatingSystemMXBean();
 
     if (bean instanceof com.sun.management.OperatingSystemMXBean) {
-      return ((com.sun.management.OperatingSystemMXBean) bean).getTotalMemorySize();
+      long memory = ((com.sun.management.OperatingSystemMXBean) bean).getTotalMemorySize();
+      if (memory > 0) {
+        return memory;
+      }
     }
 
     return 4L * 1024 * 1024 * 1024;
@@ -217,7 +424,7 @@ public class SetJVMArgs {
    *
    * @return Full path and file name
    */
-  private String getEnvFileName() {
+  public static Path getScriptPath() {
     // Get script file name
     String homeDir = System.getProperty("NODUS_HOME", ".");
     String scriptFileName = homeDir + File.separator + "jvmargs";
@@ -227,7 +434,7 @@ public class SetJVMArgs {
     } else {
       scriptFileName += ".sh";
     }
-    return scriptFileName;
+    return Path.of(scriptFileName).toAbsolutePath();
   }
 
   /**
@@ -235,7 +442,7 @@ public class SetJVMArgs {
    *
    * @return True if Windows, false if Linux or macOS
    */
-  private boolean isRunningOnWindows() {
+  private static boolean isRunningOnWindows() {
     String os = System.getProperty("os.name");
     if (os.startsWith("Windows")) {
       return true;

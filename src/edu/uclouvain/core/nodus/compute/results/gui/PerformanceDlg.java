@@ -27,6 +27,7 @@ import edu.uclouvain.core.nodus.compute.od.ODReader;
 import edu.uclouvain.core.nodus.compute.results.PerformanceIndicators;
 import edu.uclouvain.core.nodus.compute.results.PerformanceIndicators.Indicator;
 import edu.uclouvain.core.nodus.compute.results.PerformanceIndicators.Report;
+import edu.uclouvain.core.nodus.gui.HeapMemoryMonitor;
 import edu.uclouvain.core.nodus.helpbrowser.HelpBrowser;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import java.awt.BorderLayout;
@@ -352,11 +353,15 @@ public final class PerformanceDlg extends EscapeDialog {
                 status.setText(text("Failed", "Computation failed"));
                 setBusyCursor(false);
                 if (!closeRequested) {
-                  JOptionPane.showMessageDialog(
-                      PerformanceDlg.this,
-                      failure.getCause().getMessage(),
-                      getTitle(),
-                      JOptionPane.ERROR_MESSAGE);
+                  if (failure.getCause() instanceof OutOfMemoryError exhausted) {
+                    HeapMemoryMonitor.showOutOfMemory(mapPanel, exhausted);
+                  } else {
+                    JOptionPane.showMessageDialog(
+                        PerformanceDlg.this,
+                        failure.getCause().getMessage(),
+                        getTitle(),
+                        JOptionPane.ERROR_MESSAGE);
+                  }
                 }
               }
             } finally {

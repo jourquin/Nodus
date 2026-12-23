@@ -43,6 +43,7 @@ import edu.uclouvain.core.nodus.compute.virtual.VirtualLink;
 import edu.uclouvain.core.nodus.compute.virtual.VirtualNetwork;
 import edu.uclouvain.core.nodus.compute.virtual.VirtualNode;
 import edu.uclouvain.core.nodus.compute.virtual.VirtualNodeList;
+import edu.uclouvain.core.nodus.gui.HeapMemoryMonitor;
 import edu.uclouvain.core.nodus.tools.console.NodusConsole;
 import edu.uclouvain.core.nodus.utils.GarbageCollectionRunner;
 import edu.uclouvain.core.nodus.utils.ModalSplitMethodsLoader;
@@ -602,12 +603,7 @@ public abstract class Assignment implements Runnable {
       discardPathWriter();
       System.gc();
 
-      nodusMapPanel.showAssignmentMessage(
-          i18n.get(
-              Assignment.class,
-              "Out_of_memory",
-              "Out of memory. Increase JVM Heap size in launcher script"),
-          JOptionPane.ERROR_MESSAGE);
+      HeapMemoryMonitor.showOutOfMemory(nodusMapPanel, e);
 
       nodusProject.getNodusMapPanel().closeAndSaveState();
     } finally {

@@ -56,10 +56,6 @@ import javax.swing.text.DefaultEditorKit;
 import org.fife.ui.rsyntaxtextarea.AbstractTokenMakerFactory;
 import org.fife.ui.rsyntaxtextarea.TokenMakerFactory;
 
-/*
- * TODO: Max heap should be higher than 6 Go when possible. Verify current rule 
- */
-
 /**
  * Main class that creates a new NodusMapPanel, but also initializes the application with a
  * previously saved LookAndFeel and runs a startup nodus.groovy script if it exists.

@@ -653,3 +653,4 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Improve performance KPI calculation by reusing OD lookups and computing only selected scores
 - Widen the maximum absolute pivot control in the modal-choice estimation dialog
 - Prevent MariaDB keepalive checks from interfering with streamed KPI and OD matrix merge reads
+- Improved heap size management
