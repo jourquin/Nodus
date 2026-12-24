@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1991-2026 Université catholique de Louvain
+ * Copyright (c) 1991-2027 Université catholique de Louvain
  *
  * This file is part of Nodus, distributed under the GNU General Public License, version 3
  * or (at your option) any later version. See http://www.gnu.org/licenses/.

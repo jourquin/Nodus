@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1991-2026 Universite catholique de Louvain
+ * Copyright (c) 1991-2027 Universite catholique de Louvain
  *
  * <p>Center for Operations Research and Econometrics (CORE)
  *

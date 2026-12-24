@@ -1,7 +1,7 @@
 /*
  * This script may need changes when used with databases other than embedded HSQLDB or H2.
  *
- * Copyright (c) 1991-2026 Université catholique de Louvain
+ * Copyright (c) 1991-2027 Université catholique de Louvain
  *
  * <p>Center for Operations Research and Econometrics (CORE)
  *

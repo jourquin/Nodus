@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 1991-2026 Université catholique de Louvain
+ * Copyright (c) 1991-2027 Université catholique de Louvain
  * Center for Operations Research and Econometrics (CORE)
  *
  * This file is part of Nodus and is distributed under the GNU General Public License,
