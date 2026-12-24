@@ -255,6 +255,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
 
   /** Assignment progress controller shown by the map panel. */
   private final MapProgress progress = new MapProgress(this, infoDelegator);
+  /** Heap usage monitor for the desktop session. */
   private HeapMemoryMonitor heapMemoryMonitor;
 
   /** The browser used for the Nodus API. */
@@ -538,7 +539,11 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
     progress.cancelLongTask();
   }
 
-  /** Asks the user to confirm a cancellation request. */
+  /**
+   * Asks the user to confirm a cancellation request.
+   *
+   * @return true if the user confirms cancellation
+   */
   public boolean confirmTaskCancellation() {
     return JOptionPane.showConfirmDialog(
             this,
@@ -553,7 +558,11 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
     progress.beginCancellableTask();
   }
 
-  /** Checks for cancellation even when no progress bar is visible. */
+  /**
+   * Checks for cancellation even when no progress bar is visible.
+   *
+   * @return true if cancellation has been confirmed
+   */
   public boolean isTaskCancelled() {
     return progress.isTaskCancelled();
   }

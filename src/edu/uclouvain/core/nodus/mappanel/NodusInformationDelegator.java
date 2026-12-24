@@ -28,6 +28,9 @@ import javax.swing.JProgressBar;
 public final class NodusInformationDelegator extends InformationDelegator {
   private static final long serialVersionUID = 1L;
 
+  /** Creates an information delegator that keeps progress messages visible. */
+  public NodusInformationDelegator() {}
+
   /** Explicit messages, including OpenMap's progress events, own the task label. */
   @Override
   public void setLabel(String message) {

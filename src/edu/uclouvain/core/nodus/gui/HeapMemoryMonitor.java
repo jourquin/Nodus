@@ -239,7 +239,12 @@ public final class HeapMemoryMonitor implements AutoCloseable {
     return active != null ? active : panel;
   }
 
-  /** Reports heap exhaustion and offers a configuration change before the caller's cleanup. */
+  /**
+   * Reports heap exhaustion and offers a configuration change before the caller's cleanup.
+   *
+   * @param panel map panel that owns the warning
+   * @param error memory allocation failure to report
+   */
   public static void showOutOfMemory(NodusMapPanel panel, OutOfMemoryError error) {
     String reason = error.getMessage();
     String lower = reason == null ? "" : reason.toLowerCase(Locale.ROOT);

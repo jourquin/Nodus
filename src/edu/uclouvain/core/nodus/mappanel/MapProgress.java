@@ -93,7 +93,11 @@ public final class MapProgress {
     cancellationConfirmed = false;
   }
 
-  /** Checks for confirmed cancellation, including requests made since the last progress update. */
+  /**
+   * Checks for confirmed cancellation, including requests made since the last progress update.
+   *
+   * @return true if cancellation has been confirmed
+   */
   public synchronized boolean isTaskCancelled() {
     if (cancellationConfirmed) {
       return true;

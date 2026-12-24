@@ -168,7 +168,14 @@ public final class ModalParameterTable {
     return methodForProjectCosts(project, readCostFile(costFile));
   }
 
-  /** Resolves the linked modal method from an already loaded snapshot of the cost file. */
+  /**
+   * Resolves the linked modal method from an already loaded snapshot of the cost file.
+   *
+   * @param project project supplying the database
+   * @param costs loaded cost-file properties
+   * @return the stored method name, or null if none is declared
+   * @throws SQLException if the linked parameter table or its method cannot be read
+   */
   public static String methodForProjectCosts(NodusProject project, Properties costs)
       throws SQLException {
     String table = linkedTable(costs);

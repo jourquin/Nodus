@@ -86,10 +86,15 @@ public class GlobalPreferencesDlg extends EscapeDialog {
   /** . */
   private JTextField gcIntervalTextField;
 
+  /** Selects percentage-based heap sizing for the next launch. */
   private final JCheckBox automaticHeap = new JCheckBox();
+  /** Displays the estimated automatic or editable custom maximum in MiB. */
   private final JTextField maximumHeap = new JTextField(7);
+  /** Displays the current JVM maximum and information about applying changes. */
   private final JLabel heapStatus = new JLabel();
+  /** Launcher heap settings read when the dialog opens. */
   private HeapSettings originalHeapSettings;
+  /** Custom maximum to restore when automatic sizing is deselected. */
   private String customHeapText;
 
   /** . */

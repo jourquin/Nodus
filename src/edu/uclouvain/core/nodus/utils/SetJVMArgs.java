@@ -63,7 +63,9 @@ import org.apache.commons.io.FileUtils;
  */
 public class SetJVMArgs {
 
+  /** Number of bytes in one mebibyte. */
   public static final long MIB = 1024L * 1024;
+  /** Percentage of available memory used to size the automatic heap limit. */
   public static final double AUTOMATIC_PERCENTAGE = 45.0;
   private static final String AUTOMATIC_ARGUMENT = "-XX:MaxRAMPercentage=45.0";
   /** Treat quoted values as part of their argument, not as independent JVM options. */
@@ -192,7 +194,11 @@ public class SetJVMArgs {
     return is32Bit() ? "-Xmx" + automaticHeapMiB() + "m" : AUTOMATIC_ARGUMENT;
   }
 
-  /** Approximate maximum heap in automatic mode, before JVM ergonomic adjustments. */
+  /**
+   * Estimates the automatic heap limit before JVM ergonomic adjustments.
+   *
+   * @return estimated maximum heap size in MiB
+   */
   public static long automaticHeapMiB() {
     return automaticHeapMiB(getTotalMemory(), is32Bit());
   }
@@ -306,9 +312,21 @@ public class SetJVMArgs {
     return (replacement + " " + updated.toString().strip()).strip();
   }
 
-  /** The heap configuration for the next launch, and whether it can be edited automatically. */
+  /**
+   * Heap settings for the next launch.
+   *
+   * @param editable whether Nodus can update the launcher settings
+   * @param automatic whether the launcher selects the maximum automatically
+   * @param maximumMiB configured or estimated heap limit in MiB
+   */
   public record HeapSettings(boolean editable, boolean automatic, long maximumMiB) {}
 
+  /**
+   * Reads the current launcher heap settings.
+   *
+   * @return heap settings for the next launch
+   * @throws IOException if the launcher configuration cannot be read
+   */
   public static HeapSettings readHeapSettings() throws IOException {
     return readHeapSettings(getScriptPath(), isRunningOnWindows());
   }
@@ -380,7 +398,13 @@ public class SetJVMArgs {
     }
   }
 
-  /** Changes the heap options for the next launch and preserves the other options and backup. */
+  /**
+   * Changes the heap options for the next launch and preserves the other options and backup.
+   *
+   * @param automatic whether to use automatic sizing
+   * @param maximumMiB custom heap limit in MiB, used when automatic sizing is off
+   * @throws IOException if the launcher configuration cannot be updated
+   */
   public static void writeHeapSettings(boolean automatic, long maximumMiB) throws IOException {
     writeHeapSettings(getScriptPath(), isRunningOnWindows(), automatic, maximumMiB);
   }

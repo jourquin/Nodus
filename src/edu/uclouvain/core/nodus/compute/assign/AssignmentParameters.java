@@ -626,7 +626,13 @@ public class AssignmentParameters {
     chosenMaxDetourReferenceMode = maxDetourReferenceMode;
   }
 
-  /** Reads the legacy reference, or returns null when the cost file leaves it unspecified. */
+  /**
+   * Reads the legacy detour reference from the cost file.
+   *
+   * @param costs cost-file properties
+   * @return the reference mode ID, or null if the property is absent
+   * @throws NumberFormatException if the reference value cannot be parsed as a byte
+   */
   public static Byte legacyMaxDetourReferenceMode(Properties costs) {
     String mode = costs.getProperty(NodusC.VARNAME_MAX_DETOUR_REF_MODE);
     return mode == null ? null : Byte.valueOf(mode.strip());

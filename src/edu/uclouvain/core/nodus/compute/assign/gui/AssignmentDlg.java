@@ -221,11 +221,17 @@ public class AssignmentDlg extends EscapeDialog {
   /** . */
   private JSpinner maxDetourSpinner = null;
 
+  /** Label for the detour reference selector. */
   private final JLabel detourReferenceModeLabel = new JLabel();
+  /** Selects or displays the mode used for the detour benchmark. */
   private final JComboBox<DetourReferenceMode> detourReferenceModeComboBox = new JComboBox<>();
+  /** User preference to restore after leaving a legacy cost file. */
   private byte manualDetourReferenceMode = -1;
+  /** Whether the selected cost file controls the reference mode. */
   private boolean detourReferenceModeLocked;
+  /** Whether the selected cost file's legacy reference is absent or parses successfully. */
   private boolean detourReferenceModeValid = true;
+  /** Temporary dropdown entry for a legacy mode outside the available network modes. */
   private DetourReferenceMode unavailableLegacyMode;
 
   /** . */
