@@ -25,6 +25,7 @@ import com.bbn.openmap.Environment;
 import com.bbn.openmap.util.I18n;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
+import edu.uclouvain.core.nodus.project.TransportNames;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import edu.uclouvain.core.nodus.swing.GUIUtils;
 import edu.uclouvain.core.nodus.swing.TableSorter;
@@ -47,7 +48,10 @@ import java.sql.ResultSetMetaData;
 import java.sql.Statement;
 import java.text.DecimalFormat;
 import java.text.MessageFormat;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Vector;
+import java.util.function.Function;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -316,26 +320,16 @@ public class StatPieDlg extends EscapeDialog {
 
         // Track all the mode-means combinations that are used
         boolean[][] usedModeMeans = new boolean[NodusC.MAXMM][NodusC.MAXMM];
+        Set<String> usedLabels = new HashSet<>();
 
         while (rs.next()) {
-
+          int mode = rs.getInt(1);
+          int means = col == 3 ? rs.getInt(2) : -1;
+          labels[index].add(chartLabel(nodusProject::getProperty, mode, means, usedLabels));
+          values[index].add(Float.valueOf(rs.getFloat(col)));
           if (col == 2) {
-            // Mode stats
-            int mode = rs.getInt(1);
-            labels[index].add(
-                MessageFormat.format(i18n.get(StatPieDlg.class, "Mode", "Mode {0}"), mode));
-            values[index].add(Float.valueOf(rs.getFloat(2)));
             colors[index].add(modeColors[mode]);
           } else {
-            // Mode-Means stats
-            int mode = rs.getInt(1);
-            int means = rs.getInt(2);
-            labels[index].add(
-                MessageFormat.format(
-                    i18n.get(StatPieDlg.class, "ModeMeans", "Mode {0}, Means {1}"), mode, means));
-            values[index].add(Float.valueOf(rs.getFloat(3)));
-
-            // Collect all the means for this mode
             usedModeMeans[mode][means] = true;
           }
         }
@@ -352,6 +346,35 @@ public class StatPieDlg extends EscapeDialog {
       nodusProject.getNodusMapPanel().setBusy(false);
       setCursor(oldCursor);
     }
+  }
+
+  /** Builds a readable, unique series name for the chart and its statistics table. */
+  static String chartLabel(
+      Function<String, String> property, int mode, int means, Set<String> usedLabels) {
+    String label = TransportNames.modeName(property, mode);
+    if (label.isEmpty()) {
+      label = MessageFormat.format(i18n.get(StatPieDlg.class, "Mode", "Mode {0}"), mode);
+    }
+    String id = Integer.toString(mode);
+    if (means >= 0) {
+      String meansLabel = TransportNames.meansName(property, mode, means);
+      if (meansLabel.isEmpty()) {
+        meansLabel = MessageFormat.format(i18n.get(StatPieDlg.class, "Means", "Means {0}"), means);
+      }
+      label = MessageFormat.format(
+          i18n.get(StatPieDlg.class, "ModeMeans", "{0}, {1}"), label, meansLabel);
+      id += "," + means;
+    }
+    if (usedLabels.add(label)) {
+      return label;
+    }
+    // XChart requires unique series names, even when the project reuses a display name.
+    String withId = label + " (" + id + ")";
+    String candidate = withId;
+    for (int suffix = 2; !usedLabels.add(candidate); suffix++) {
+      candidate = withId + " #" + suffix;
+    }
+    return candidate;
   }
 
   /** Fill the table with labels and values. Compute market shares. */

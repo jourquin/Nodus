@@ -9,6 +9,7 @@ import com.bbn.openmap.Environment;
 import com.bbn.openmap.layer.legend.ResultMapDecoration.NetworkEntry;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer.LegendSymbol;
+import edu.uclouvain.core.nodus.project.TransportNames;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -148,7 +149,7 @@ final class NetworkLegend {
 
   private String modeName(int mode) {
     String id = Integer.toString(mode);
-    String name = projectProperties.getProperty("mode." + id, "").strip();
+    String name = TransportNames.modeName(projectProperties::getProperty, mode);
     return name.isEmpty() ? id : name;
   }
 }

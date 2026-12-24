@@ -80,6 +80,16 @@ IDs. Unnamed modes are shown by ID. Links that share a symbol within a layer use
 all associated modes. Node entries use the layer's display name, with the configured node style
 name where it identifies a distinct symbol within that layer.
 
+Statistics charts also use the project’s mode names and can label each means within its mode.
+For example, `mode.2=IWW` and `means.2,4=CEMT IV` produce **IWW, CEMT IV** for means 4 of
+mode 2. A missing or blank name falls back to the corresponding numeric ID. See
+[advanced property configurations](doc/advanced/advanced-property-configurations.md) for the syntax.
+
+In **Modal Choice Estimation** and **Model Performance** setup, the matrix grid shows named modes
+as **Name (ID)**. Edit the numeric ID to change a row’s mode. The estimation reference spinner
+shows the configured name beside its current ID. Their HTML reports also use the project names
+in mode labels, with numeric IDs as the fallback.
+
 In the Legend dialog, the **Legend layers** checklist controls which layers contribute to
 the network and result legends. The selection is saved with the project. Result legend
 samples use the smallest and largest visible nonzero values for each sign in the current

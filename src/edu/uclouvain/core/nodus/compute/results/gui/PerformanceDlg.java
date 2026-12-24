@@ -29,6 +29,7 @@ import edu.uclouvain.core.nodus.compute.results.PerformanceIndicators.Indicator;
 import edu.uclouvain.core.nodus.compute.results.PerformanceIndicators.Report;
 import edu.uclouvain.core.nodus.gui.HeapMemoryMonitor;
 import edu.uclouvain.core.nodus.helpbrowser.HelpBrowser;
+import edu.uclouvain.core.nodus.project.TransportNames;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -119,7 +120,9 @@ public final class PerformanceDlg extends EscapeDialog {
     } catch (IllegalArgumentException ignored) {
       // Invalid/stale preferences do not prevent the user selecting reference matrices anew.
     }
-    observations = new LogitCalibrationPanel(ODReader.getValidODTables(project), saved.getTables());
+    observations = new LogitCalibrationPanel(
+        ODReader.getValidODTables(project), saved.getTables(),
+        mode -> TransportNames.modeName(project::getProperty, mode));
     try {
       PerformanceIndicators.pathHeaderTables(project.getMainJDBCConnection())
           .forEach(pathHeaders::addItem);
@@ -329,6 +332,7 @@ public final class PerformanceDlg extends EscapeDialog {
                 report,
                 selected,
                 PerformanceDlg.this::text,
+                mode -> TransportNames.modeName(project::getProperty, mode),
                 () -> !cancelled.get());
           }
 

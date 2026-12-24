@@ -29,7 +29,9 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.IntFunction;
 import javax.swing.DefaultCellEditor;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -86,6 +88,8 @@ public final class LogitCalibrationPanel extends JPanel {
       new JSpinner(new SpinnerNumberModel(1, 1, NodusC.MAXMM - 1, 1));
   /** Label hidden together with the reference spinner during performance comparisons. */
   private final JLabel referenceLabel = new JLabel();
+  /** Project name of the current reference mode, when defined. */
+  private final JLabel referenceName = new JLabel();
   /** Selected estimation method, used for reference-mode labels and availability. */
   private String method = "MNL";
 
@@ -96,6 +100,18 @@ public final class LogitCalibrationPanel extends JPanel {
    * @param settings previously saved observed-table mapping and reference mode
    */
   public LogitCalibrationPanel(List<String> tables, LogitCalibrationSettings settings) {
+    this(tables, settings, id -> "");
+  }
+
+  /**
+   * Builds the draft editor with optional project mode names.
+   *
+   * @param tables table names accepted by the OD reader
+   * @param settings previously saved observed-table mapping and reference mode
+   * @param modeNames lookup returning the configured mode name, or an empty value
+   */
+  public LogitCalibrationPanel(
+      List<String> tables, LogitCalibrationSettings settings, IntFunction<String> modeNames) {
     super(new BorderLayout(0, 8));
     model =
         new DefaultTableModel(
@@ -132,8 +148,22 @@ public final class LogitCalibrationPanel extends JPanel {
             "tooltip.mode",
             "Enter the network's numeric mode ID; each mode may appear only once."));
     table.getColumnModel().getColumn(0).setCellEditor(new DefaultCellEditor(modeEditor));
+    table.getColumnModel().getColumn(0).setCellRenderer(
+        new DefaultTableCellRenderer() {
+          private static final long serialVersionUID = 1L;
+
+          @Override
+          protected void setValue(Object value) {
+            putClientProperty("html.disable", Boolean.TRUE);
+            super.setValue(displayMode(value, modeNames));
+          }
+        });
     reference.setValue(settings.getReferenceMode());
     referenceLabel.setLabelFor(reference);
+    referenceName.putClientProperty("html.disable", Boolean.TRUE);
+    referenceName.setText(modeName(modeNames, getReferenceMode()));
+    reference.addChangeListener(event ->
+        referenceName.setText(modeName(modeNames, getReferenceMode())));
     JButton add = new JButton(text("Add", "Add mode"));
     JButton remove = new JButton(text("Remove", "Remove mode"));
     add.setToolTipText(
@@ -167,6 +197,7 @@ public final class LogitCalibrationPanel extends JPanel {
     referenceLabel.setText(text("Reference", "Reference mode:"));
     actions.add(referenceLabel);
     actions.add(reference);
+    actions.add(referenceName);
     add(new JLabel(text("Scope", "Observed modal matrices:")), BorderLayout.NORTH);
     add(new JScrollPane(table), BorderLayout.CENTER);
     JPanel controls = new JPanel(new BorderLayout(0, 8));
@@ -175,6 +206,21 @@ public final class LogitCalibrationPanel extends JPanel {
     add(controls, BorderLayout.SOUTH);
     table.setRowSelectionInterval(0, 0);
     setMethod(method);
+  }
+
+  private static Object displayMode(Object value, IntFunction<String> modeNames) {
+    final int id;
+    try {
+      id = Integer.parseInt(String.valueOf(value).strip());
+    } catch (NumberFormatException ignored) {
+      return value;
+    }
+    String name = modeName(modeNames, id);
+    return name.isEmpty() ? value : name + " (" + id + ")";
+  }
+
+  private static String modeName(IntFunction<String> modeNames, int id) {
+    return Objects.toString(modeNames.apply(id), "").strip();
   }
 
   /**
@@ -264,10 +310,23 @@ public final class LogitCalibrationPanel extends JPanel {
    * @param mapping previously selected network mode IDs and reference matrices
    */
   public LogitCalibrationPanel(List<String> tables, Map<Integer, String> mapping) {
-    this(tables, new LogitCalibrationSettings(1, mapping));
+    this(tables, mapping, id -> "");
+  }
+
+  /**
+   * Builds the comparison editor with optional project mode names.
+   *
+   * @param tables available observed OD table names
+   * @param mapping previously selected network mode IDs and reference matrices
+   * @param modeNames lookup returning the configured mode name, or an empty value
+   */
+  public LogitCalibrationPanel(
+      List<String> tables, Map<Integer, String> mapping, IntFunction<String> modeNames) {
+    this(tables, new LogitCalibrationSettings(1, mapping), modeNames);
     reference.setVisible(false);
     reference.setEnabled(false);
     referenceLabel.setVisible(false);
+    referenceName.setVisible(false);
     table.setToolTipText(
         text(
             "tooltip.performanceTable",
@@ -285,6 +344,7 @@ public final class LogitCalibrationPanel extends JPanel {
     method = value;
     reference.setEnabled(LogitCalibrationSettings.supportsMethod(method));
     referenceLabel.setEnabled(reference.isEnabled());
+    referenceName.setEnabled(reference.isEnabled());
     reference.setToolTipText(
         "Proportional".equals(method)
             ? text(

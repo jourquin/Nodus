@@ -37,6 +37,7 @@ import edu.uclouvain.core.nodus.compute.modalsplit.ModalTransform;
 import edu.uclouvain.core.nodus.compute.od.ODReader;
 import edu.uclouvain.core.nodus.gui.HeapMemoryMonitor;
 import edu.uclouvain.core.nodus.helpbrowser.HelpBrowser;
+import edu.uclouvain.core.nodus.project.TransportNames;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import edu.uclouvain.core.nodus.utils.HardwareUtils;
 import edu.uclouvain.core.nodus.utils.SoundPlayer;
@@ -342,7 +343,9 @@ public final class ModalChoiceEstimationDlg extends EscapeDialog {
     } catch (IllegalArgumentException failure) {
       panel.showAssignmentMessage(failure.getMessage(), JOptionPane.WARNING_MESSAGE);
     }
-    observations = new LogitCalibrationPanel(ODReader.getValidODTables(project), settings);
+    observations = new LogitCalibrationPanel(
+        ODReader.getValidODTables(project), settings,
+        mode -> TransportNames.modeName(project::getProperty, mode));
     observations.setPreferredVisibleRows(5);
     observations.addReferenceChangeListener(event -> updateFormula());
     readSourceCapabilities();

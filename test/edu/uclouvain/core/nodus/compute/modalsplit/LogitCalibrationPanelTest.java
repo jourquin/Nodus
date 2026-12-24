@@ -37,6 +37,7 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JSpinner;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
@@ -129,6 +130,49 @@ class LogitCalibrationPanelTest {
           table.setValueAt("", 0, 1);
           assertThrows(IllegalArgumentException.class, panel::getTableMapping);
         });
+  }
+
+  @Test
+  void bothSetupsDisplayNamesWhileRetainingNumericModeEdits() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          var settings = new LogitCalibrationSettings(2, Map.of(2, "iww", 4, "rail"));
+          Map<Integer, String> names = Map.of(2, "IWW", 4, "Rail");
+          var estimation = new LogitCalibrationPanel(
+              List.of("iww", "rail"), settings, names::get);
+          var performance = new LogitCalibrationPanel(
+              List.of("iww", "rail"), settings.getTables(), names::get);
+          for (LogitCalibrationPanel panel : List.of(estimation, performance)) {
+            JTable table = find(panel, JTable.class);
+            assertEquals("IWW (2)", modeLabel(table, 0));
+            assertTrue(table.editCellAt(0, 0));
+            JTextField editor = assertInstanceOf(JTextField.class, table.getEditorComponent());
+            assertEquals("2", editor.getText());
+            editor.setText("3");
+            assertEquals(Map.of(3, "iww", 4, "rail"), panel.getTableMapping());
+            assertEquals("3", modeLabel(table, 0));
+          }
+          JSpinner reference = find(estimation, JSpinner.class);
+          JLabel name = findLabel(reference.getParent(), "IWW");
+          reference.setValue(4);
+          assertEquals("Rail", name.getText());
+          assertEquals(4, estimation.getSettings().getReferenceMode());
+          assertFalse(find(performance, JSpinner.class).isVisible());
+        });
+  }
+
+  private static String modeLabel(JTable table, int row) {
+    return assertInstanceOf(
+        JLabel.class, table.prepareRenderer(table.getCellRenderer(row, 0), row, 0)).getText();
+  }
+
+  private static JLabel findLabel(Container parent, String text) {
+    for (Component child : parent.getComponents()) {
+      if (child instanceof JLabel label && text.equals(label.getText())) {
+        return label;
+      }
+    }
+    throw new AssertionError("Missing label " + text);
   }
 
   @Test

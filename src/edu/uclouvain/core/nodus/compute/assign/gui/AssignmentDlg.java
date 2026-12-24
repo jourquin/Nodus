@@ -43,6 +43,7 @@ import edu.uclouvain.core.nodus.compute.od.ODReader;
 import edu.uclouvain.core.nodus.compute.virtual.VirtualNetworkWriter;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.gui.ProjectPreferencesDlg;
+import edu.uclouvain.core.nodus.project.TransportNames;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import edu.uclouvain.core.nodus.utils.HardwareUtils;
 import edu.uclouvain.core.nodus.utils.ModalSplitMethodsLoader;
@@ -64,7 +65,6 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Properties;
 import java.util.Vector;
 import javax.swing.BorderFactory;
@@ -2372,7 +2372,7 @@ public class AssignmentDlg extends EscapeDialog {
 
   private DetourReferenceMode detourReferenceMode(byte id) {
     NodusProject project = nodusMapPanel.getNodusProject();
-    String name = Objects.toString(project.getProperty("mode." + id), "").strip();
+    String name = TransportNames.modeName(project::getProperty, id);
     return new DetourReferenceMode(id, name.isEmpty() ? Byte.toString(id) : name);
   }
 

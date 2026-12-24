@@ -135,10 +135,11 @@ import org.h2.message.DbException;
  * # such as origin-destination tables. This is optional. <br>
  * import.tables= od_road od_iww od_rail <br>
  * <br>
- * # Optional mode names displayed in the network legend. <br>
+ * # Optional transport names for legends, statistics and modal setup. <br>
  * mode.1=Road <br>
  * mode.2=IWW <br>
  * mode.3=Rail <br>
+ * means.2,4=CEMT IV <br>
  * <br>
  * # A pretty name can be given to each layer. Not mandatory. <br>
  * centroids.prettyName = Centroids <br>
@@ -1484,10 +1485,10 @@ public class NodusProject implements ShapeConstants {
    * Returns the value associated to a given key in the project's properties.
    *
    * @param key Key of the property.
-   * @return String value of the property.
+   * @return the property value, or null if the property or project is unavailable
    */
   public String getProperty(String key) {
-    return (String) projectProperties.getProperty(key);
+    return projectProperties == null ? null : projectProperties.getProperty(key);
   }
 
   /**
