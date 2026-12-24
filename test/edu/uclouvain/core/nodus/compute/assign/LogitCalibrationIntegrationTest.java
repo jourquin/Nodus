@@ -684,6 +684,7 @@ class LogitCalibrationIntegrationTest {
           java.nio.file.StandardOpenOption.APPEND);
       parameters.setCostFunctions("model.costs");
       parameters.setModalSplitMethodName("Proportional");
+      project.properties.setProperty("mode.2", "Rail <express> & freight");
       project.panel.prepareRun(2);
       try (LogitCalibration calibration = new LogitCalibration(parameters, settings(parameters))) {
         calibration.setJointCommodityGroups(true);
@@ -698,8 +699,13 @@ class LogitCalibrationIntegrationTest {
       assertEquals(2, project.number(select + "'proportional.costFactor.2.1'"), 2e-4);
       String report = Files.readString(directory.resolve("model_params.html"));
       assertTrue(report.contains("Fixed from the source cost functions"));
+      assertTrue(report.contains("<td>Cost factor, Rail &lt;express&gt; &amp; freight</td>"));
+      assertTrue(report.contains("<td>Cost factor, mode 1</td>"));
+      assertTrue(report.contains("<td>Rail &lt;express&gt; &amp; freight</td>"));
       String elasticities = Files.readString(directory.resolve("model_elasticities.html"));
       assertTrue(elasticities.contains("<h3>All commodity groups</h3>"));
+      assertTrue(elasticities.contains("<th scope='col'>Rail &lt;express&gt; &amp; freight</th>"));
+      assertTrue(elasticities.contains("<th scope='row'>Mode 1</th>"));
       assertTrue(elasticities.contains("Transit-time elasticities"));
       parameters.setCostFunctions("model.costs");
       for (boolean exact : new boolean[] {false, true}) {

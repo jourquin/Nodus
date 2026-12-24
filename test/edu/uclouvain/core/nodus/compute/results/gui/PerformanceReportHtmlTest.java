@@ -51,6 +51,7 @@ class PerformanceReportHtmlTest {
             report(),
             EnumSet.of(Indicator.RMSE),
             (key, fallback) -> "Title".equals(key) ? "Performances d'été" : fallback,
+            mode -> "Route <locale> & fret",
             () -> true);
     assertEquals(destination.toAbsolutePath(), saved);
     String html = Files.readString(saved, StandardCharsets.UTF_8);
@@ -58,6 +59,8 @@ class PerformanceReportHtmlTest {
     assertTrue(html.contains("<meta charset='UTF-8'>"));
     assertTrue(html.contains("<title>Performances d&#39;été</title>"));
     assertTrue(html.contains("référence"));
+    assertTrue(html.contains("Route &lt;locale&gt; &amp; fret: référence"));
+    assertTrue(html.contains("<td>Route &lt;locale&gt; &amp; fret</td>"));
     assertTrue(html.matches("(?s).*Generated at: \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}.*"));
     assertTrue(html.contains("<th>RMSE (quantity units)</th>"));
     assertFalse(html.contains("<th>WAPE (%)</th>"));
@@ -80,6 +83,7 @@ class PerformanceReportHtmlTest {
                 report,
                 EnumSet.of(Indicator.WAPE),
                 (key, fallback) -> fallback,
+                mode -> "",
                 () -> false));
     AtomicInteger checks = new AtomicInteger();
     assertThrows(
@@ -90,6 +94,7 @@ class PerformanceReportHtmlTest {
                 report,
                 EnumSet.of(Indicator.WAPE),
                 (key, fallback) -> fallback,
+                mode -> "",
                 () -> checks.incrementAndGet() < 3));
     assertEquals(3, checks.get());
     assertEquals("Keep this report", Files.readString(destination));
@@ -109,6 +114,7 @@ class PerformanceReportHtmlTest {
                 report,
                 EnumSet.of(Indicator.WAPE),
                 (key, fallback) -> fallback,
+                mode -> "",
                 () -> true));
     assertEquals("Keep this directory", Files.readString(marker));
     assertOnlyReport(directory, destination);
@@ -161,7 +167,7 @@ class PerformanceReportHtmlTest {
               connection, Map.of(1, "<road>&cargo"), "paths<&>_header", false, () -> true);
       String html =
           PerformanceReportHtml.render(
-              report, EnumSet.of(Indicator.RMSE), (key, fallback) -> fallback);
+              report, EnumSet.of(Indicator.RMSE), (key, fallback) -> fallback, mode -> "");
       assertTrue(html.contains("&lt;road&gt;&amp;cargo"));
       assertTrue(html.contains("paths&lt;&amp;&gt;_header"));
       assertFalse(html.contains("<road>"));
@@ -171,7 +177,7 @@ class PerformanceReportHtmlTest {
       assertFalse(html.contains("<h3>Coverage and zero predictions</h3>"));
       String all =
           PerformanceReportHtml.render(
-              report, EnumSet.allOf(Indicator.class), (key, fallback) -> fallback);
+              report, EnumSet.allOf(Indicator.class), (key, fallback) -> fallback, mode -> "");
       assertTrue(all.contains("<h3>Coverage and zero predictions</h3>"));
       assertTrue(all.contains("<th>Median share error (%)</th>"));
       assertTrue(all.contains("<th>Jensen–Shannon divergence</th>"));
@@ -198,15 +204,21 @@ class PerformanceReportHtmlTest {
           PerformanceReportHtml.render(
               report,
               EnumSet.of(Indicator.CROSS_ENTROPY, Indicator.JENSEN_SHANNON),
-              (key, fallback) -> fallback);
+              (key, fallback) -> fallback,
+              mode -> mode == 1 ? "Road & delivery" : "");
       assertTrue(html.contains("∞"));
       assertTrue(html.contains("Why cross-entropy is infinite"));
       assertTrue(html.contains("<th>Affected eligible ODs</th>"));
       assertTrue(html.contains("<th>Assigned OD total</th>"));
+      assertTrue(html.contains("<td>0</td><td>Road &amp; delivery</td><td>1</td>"));
+      assertTrue(html.contains("<li>Mode 2: rail</li>"));
       assertFalse(html.contains("<h3>Coverage and zero predictions</h3>"));
       String jsOnly =
           PerformanceReportHtml.render(
-              report, EnumSet.of(Indicator.JENSEN_SHANNON), (key, fallback) -> fallback);
+              report,
+              EnumSet.of(Indicator.JENSEN_SHANNON),
+              (key, fallback) -> fallback,
+              mode -> "");
       assertFalse(jsOnly.contains("∞"));
       assertFalse(jsOnly.contains("Why cross-entropy is infinite"));
       assertTrue(jsOnly.contains("ranges from 0 (matching shares) to 1 (disjoint shares)"));
@@ -216,7 +228,7 @@ class PerformanceReportHtmlTest {
               connection, Map.of(1, "road", 2, "rail"), "paths_header", true, () -> true);
       html =
           PerformanceReportHtml.render(
-              report, EnumSet.allOf(Indicator.class), (key, fallback) -> fallback);
+              report, EnumSet.allOf(Indicator.class), (key, fallback) -> fallback, mode -> "");
       assertTrue(html.contains("Undefined"));
       assertTrue(html.contains("Observed ODs without assigned flow:"));
       assertFalse(html.contains("NaN"));

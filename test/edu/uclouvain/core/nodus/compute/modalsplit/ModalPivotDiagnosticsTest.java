@@ -26,6 +26,8 @@ import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
 class ModalPivotDiagnosticsTest {
+  private final ModalEstimationReport reportRenderer = new ModalEstimationReport(id -> "");
+
   private static LogCostChoiceEstimate behavior() {
     return new LogCostChoiceEstimate(new double[] {0, -1}, new double[] {1, 1},
         0, -1, -1, 1, 1, 1, false);
@@ -66,7 +68,7 @@ class ModalPivotDiagnosticsTest {
     assertFalse(group.distributions.containsKey(1));
     assertFalse(parameters.containsKey(ModalParameterTable.pivotKey(2, 3, 99, 7)));
     assertFalse(parameters.containsKey(ModalParameterTable.pivotKey(2, 4, 99, 7)));
-    String html = ModalEstimationReport.pivots(group);
+    String html = reportRenderer.pivots(group);
     assertTrue(html.contains("Pivot-constant distribution"));
     assertTrue(html.contains("Weighted by observed modal quantity"));
     assertTrue(html.contains("<th>% at −2.0</th>"));
@@ -96,7 +98,7 @@ class ModalPivotDiagnosticsTest {
     ModalPivotEstimator.Distribution distribution = result.groups.get(7).distributions.get(2);
     assertTrue(Double.isNaN(distribution.median(true)));
     assertTrue(Double.isNaN(distribution.boundPercentage(false, true)));
-    assertTrue(ModalEstimationReport.pivots(result.groups.get(7)).contains("<td>N/A</td>"));
+    assertTrue(reportRenderer.pivots(result.groups.get(7)).contains("<td>N/A</td>"));
   }
 
   @Test

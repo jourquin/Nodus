@@ -25,7 +25,9 @@ import com.bbn.openmap.Environment;
 import com.bbn.openmap.util.I18n;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
+import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
+import edu.uclouvain.core.nodus.project.TransportNames;
 import edu.uclouvain.core.nodus.services.ServiceHandler;
 import edu.uclouvain.core.nodus.services.TransportService;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
@@ -47,6 +49,8 @@ import java.text.DecimalFormat;
 import java.text.MessageFormat;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.IntFunction;
 import javax.swing.AbstractAction;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -59,6 +63,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
+import javax.swing.ListCellRenderer;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -217,6 +222,10 @@ public class ServicesDlg extends EscapeDialog {
         false);
     this.serviceHandler = serviceHandler;
     nodusMapPanel = serviceHandler.getNodusMapPanel();
+    installModeMeansRenderers(modeField, meansField, key -> {
+      NodusProject project = nodusMapPanel.getNodusProject();
+      return project == null ? null : project.getProperty(key);
+    });
     setModalExclusionType(ModalExclusionType.APPLICATION_EXCLUDE);
     initialize();
   }
@@ -356,7 +365,7 @@ public class ServicesDlg extends EscapeDialog {
   }
 
   /** Parses an editor value without leaking transient Swing field states as exceptions. */
-  private int getIntegerOrMinimum(String value) {
+  private static int getIntegerOrMinimum(String value) {
     if (value == null || value.isBlank()) {
       return Integer.MIN_VALUE;
     }
@@ -393,13 +402,36 @@ public class ServicesDlg extends EscapeDialog {
     return value == null ? "" : value.toString();
   }
 
-  /** Gives compact mode/means controls enough room for their editor and arrows. */
+  /** Applies project names to the rendered choices while keeping the original combo values. */
+  static void installModeMeansRenderers(
+      JComboBox<String> modes, JComboBox<String> means, Function<String, String> property) {
+    renderTransportNames(modes, mode -> TransportNames.modeName(property, mode));
+    renderTransportNames(means, meansId -> {
+      int mode = getIntegerOrMinimum((String) modes.getSelectedItem());
+      return mode > 0 ? TransportNames.meansName(property, mode, meansId) : "";
+    });
+  }
+
+  private static void renderTransportNames(JComboBox<String> choices, IntFunction<String> names) {
+    ListCellRenderer<? super String> renderer = choices.getRenderer();
+    if (renderer instanceof JComponent component) {
+      component.putClientProperty("html.disable", Boolean.TRUE);
+    }
+    choices.setRenderer((list, value, index, selected, focused) -> {
+      int id = getIntegerOrMinimum(value);
+      String name = id > 0 ? names.apply(id) : "";
+      return renderer.getListCellRendererComponent(
+          list, name.isEmpty() ? value : name, index, selected, focused);
+    });
+  }
+
+  /** Reserves room for transport names and dropdown arrows. */
   private void setModeMeansControlSizes() {
-    Dimension modeSize = new Dimension(100, modeField.getPreferredSize().height);
+    Dimension modeSize = new Dimension(150, modeField.getPreferredSize().height);
     modeField.setPreferredSize(modeSize);
     modeField.setMinimumSize(modeSize);
 
-    Dimension meansSize = new Dimension(110, meansField.getPreferredSize().height);
+    Dimension meansSize = new Dimension(160, meansField.getPreferredSize().height);
     meansField.setPreferredSize(meansSize);
     meansField.setMinimumSize(meansSize);
 

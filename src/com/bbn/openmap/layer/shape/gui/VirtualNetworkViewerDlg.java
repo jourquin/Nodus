@@ -420,7 +420,7 @@ public class VirtualNetworkViewerDlg extends EscapeDialog implements ShapeConsta
       return;
     }
     VirtualNetworkGraphViewerDlg dialog =
-        new VirtualNetworkGraphViewerDlg(this, nodes, links, isNode);
+        new VirtualNetworkGraphViewerDlg(this, nodes, links, isNode, nodusProject::getProperty);
     dialog.setVisible(true);
   }
 

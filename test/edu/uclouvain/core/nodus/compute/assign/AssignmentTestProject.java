@@ -284,6 +284,11 @@ public class AssignmentTestProject extends NodusProject implements AutoCloseable
   }
 
   @Override
+  public String getProperty(String key) {
+    return properties.getProperty(key);
+  }
+
+  @Override
   public String getLocalProperty(String key) {
     return properties.getProperty(key);
   }

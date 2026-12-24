@@ -140,6 +140,8 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
   /** the visual component and renderer for the graph. */
   private VisualizationViewer<String, String> visualizationViewer;
 
+  private final VirtualNetworkTooltips tooltips;
+
   /** . */
   private Color transparentColor = new Color(255, 255, 255, 255);
 
@@ -240,53 +242,15 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
         }
       };
 
-  /** Creates a "popup" label, with more info that the regular label displayed. */
-  private Function<String, String> edgePopupLabel =
-      new Function<String, String>() {
-        @Override
-        public String apply(String string) {
-          // Use the right time period
-          String s = string += "#" + currentTime.getSeconds();
-
-          JungVirtualLink jvl = null;
-          Iterator<JungVirtualLink> it = linksList.iterator();
-          while (it.hasNext()) {
-            JungVirtualLink element = it.next();
-            if (element.toString().equals(s)) {
-              jvl = element;
-              break;
-            }
-          }
-
-          if (jvl == null) {
-            return "";
-          }
-
-          String label =
-              "<html>"
-                  + "From&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: "
-                  + jvl.getOriginJungVirtualNode().toString()
-                  + "<br>"
-                  + ""
-                  + "To&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: "
-                  + jvl.getDestinationJungVirtualNode().toString()
-                  + "<br>"
-                  + ""
-                  + "Quantity&nbsp;&nbsp;: "
-                  + Math.round(jvl.getQuantity())
-                  + "<br>"
-                  + ""
-                  + "Vehicles&nbsp;&nbsp;: "
-                  + Math.round(jvl.getVehicles())
-                  + "<br>"
-                  + ""
-                  + "Unit cost&nbsp;: "
-                  + (Double.isNaN(jvl.getUnitCost()) ? "—" : jvl.getUnitCost())
-                  + "<br>"
-                  + "</html>";
-          return label;
-        }
-      };
+  private String edgeTooltip(String edge) {
+    String key = edge + "#" + currentTime.getSeconds();
+    for (JungVirtualLink link : linksList) {
+      if (link.toString().equals(key)) {
+        return tooltips.edge(link);
+      }
+    }
+    return "";
+  }
 
   /** Assigns a stroke to an edge, based on its type. */
   private Function<String, Stroke> edgeStroke =
@@ -359,54 +323,6 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
         }
       };
 
-  /**
-   * Creates a "popup" label for a vertex, with more info than the regular label that is displayed.
-   */
-  private Function<String, String> vertexPopupLabel =
-      new Function<String, String>() {
-        @Override
-        public String apply(String s) {
-          StringTokenizer stringTokenizer = new StringTokenizer(s, ":");
-          int node = Integer.parseInt(stringTokenizer.nextElement().toString());
-          int link = Integer.parseInt(stringTokenizer.nextElement().toString());
-          int mode = Integer.parseInt(stringTokenizer.nextElement().toString());
-          int means = Integer.parseInt(stringTokenizer.nextElement().toString());
-          int service = 0;
-          if (stringTokenizer.hasMoreElements()) {
-            service = Integer.parseInt(stringTokenizer.nextElement().toString());
-          }
-
-          String label;
-          if (service != 0) {
-            label =
-                "<html>Node&nbsp;&nbsp;&nbsp;&nbsp;: "
-                    + node
-                    + "<br>Link&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: "
-                    + link
-                    + "<br> Mode&nbsp;&nbsp;&nbsp;&nbsp;: "
-                    + mode
-                    + "<br>Means&nbsp;&nbsp;&nbsp;: "
-                    + means
-                    + "<br>TransportService&nbsp;: "
-                    + service
-                    + "<br></html>";
-          } else {
-            label =
-                "<html>Node&nbsp;&nbsp;: "
-                    + node
-                    + "<br>Link&nbsp;&nbsp;&nbsp;: "
-                    + link
-                    + "<br> Mode&nbsp;&nbsp;: "
-                    + mode
-                    + "<br>Means&nbsp;: "
-                    + means
-                    + "<br></html>";
-          }
-
-          return label;
-        }
-      };
-
   /** Assigns a size to a vertex, based on its type. */
   private Function<String, Shape> vertexSize =
       new Function<String, Shape>() {
@@ -427,8 +343,7 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
    * Creates a new virtual network graph viewer dialog.
    *
    * @param parent The parent JDialog.
-   * @param nodeList The list of JungVirtualNodes to display.Box controls =
-   *     Box.createHorizontalBox();
+   * @param nodeList The list of JungVirtualNodes to display.
    * @param linkList The list of JungVirtualLinks to display.
    * @param isNode True if the virtual nodes and virtual links are generated from a real node.
    */
@@ -437,10 +352,29 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
       List<JungVirtualNode> nodeList,
       List<JungVirtualLink> linkList,
       boolean isNode) {
+    this(parent, nodeList, linkList, isNode, key -> null);
+  }
+
+  /**
+   * Creates a new virtual network graph viewer dialog with project-defined transport names.
+   *
+   * @param parent The parent JDialog.
+   * @param nodeList The list of JungVirtualNodes to display.
+   * @param linkList The list of JungVirtualLinks to display.
+   * @param isNode True if the virtual nodes and virtual links are generated from a real node.
+   * @param projectProperty Looks up mode and means names in the project properties.
+   */
+  public VirtualNetworkGraphViewerDlg(
+      JDialog parent,
+      List<JungVirtualNode> nodeList,
+      List<JungVirtualLink> linkList,
+      boolean isNode,
+      java.util.function.Function<String, String> projectProperty) {
     super(parent, "", true);
     this.nodesList = nodeList;
     this.linksList = linkList;
     this.isNode = isNode;
+    this.tooltips = new VirtualNetworkTooltips(projectProperty);
 
     Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
     frameSize = screenSize.width;
@@ -930,14 +864,14 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
         .getRenderer()
         .getVertexLabelRenderer()
         .setPosition(Renderer.VertexLabel.Position.AUTO);
-    visualizationViewer.setVertexToolTipTransformer(vertexPopupLabel);
+    visualizationViewer.setVertexToolTipTransformer(tooltips::vertex);
 
     visualizationViewer.getRenderContext().setArrowFillPaintTransformer(arrowFillPaint);
     visualizationViewer.getRenderContext().setEdgeDrawPaintTransformer(edgePaint);
     visualizationViewer.getRenderContext().setEdgeStrokeTransformer(edgeStroke);
     visualizationViewer.getRenderContext().setEdgeLabelTransformer(edgeLabel);
     visualizationViewer.getRenderContext().getEdgeLabelRenderer().setRotateEdgeLabels(true);
-    visualizationViewer.setEdgeToolTipTransformer(edgePopupLabel);
+    visualizationViewer.setEdgeToolTipTransformer(this::edgeTooltip);
 
     // Add legend
     JPanel legend = new JPanel();

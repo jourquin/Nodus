@@ -30,6 +30,8 @@ import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
 class ModeSpecificChoiceEstimatorTest {
+  private final ModalEstimationReport reportRenderer = new ModalEstimationReport(id -> "");
+
   private static final double[][] COSTS = {
     {10, 20, 30},
     {30, 15, 25},
@@ -191,7 +193,7 @@ class ModeSpecificChoiceEstimatorTest {
     assertEquals(0, fit.getTimeValues()[0]);
     assertEquals(-1.5, fit.getCostCoefficient(), 1e-6);
     assertEquals(fit.costsOnlyLikelihood, fit.getLogLikelihood(), 1e-10);
-    String report = ModalEstimationReport.group(0, "MNL", new int[] {1, 2}, 1, fit);
+    String report = reportRenderer.group(0, "MNL", new int[] {1, 2}, 1, fit);
     assertTrue(report.contains("At zero lower bound"));
     assertTrue(report.contains("cost units per second"));
   }
@@ -394,7 +396,7 @@ class ModeSpecificChoiceEstimatorTest {
     assertEquals(timeLambda, result.getTimeLambda(), 0.003);
     assertEquals(-0.09, result.getCostCoefficient(), 0.001);
     assertArrayEquals(new double[] {-0.6, -0.8}, result.getTimeCoefficients(), 0.004);
-    String report = ModalEstimationReport.group(3, "MNL", new int[] {1, 2}, 1, result);
+    String report = reportRenderer.group(3, "MNL", new int[] {1, 2}, 1, result);
     String parameterTable = report.substring(report.indexOf("<th>Parameter</th>"));
     assertTrue(parameterTable.contains(String.format(java.util.Locale.ROOT,
         "Cost Box–Cox lambda (λ)</td><td>%.8g</td>", result.getCostLambda())));

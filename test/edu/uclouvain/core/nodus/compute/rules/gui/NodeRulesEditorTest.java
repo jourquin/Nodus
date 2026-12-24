@@ -5,17 +5,76 @@
 
 package edu.uclouvain.core.nodus.compute.rules.gui;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.bbn.openmap.Environment;
 import java.util.List;
+import java.util.Map;
 import javax.swing.JSpinner;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /** Filtering and Swing control events must preserve every rule in the underlying model. */
 class NodeRulesEditorTest {
+  @Test
+  void transportNamesFollowEachSideOfTheRuleAndPreserveNumericValues() throws Exception {
+    SwingUtilities.invokeAndWait(
+        () -> {
+          NodeRulesEditor editor = editor();
+          editor.setTransportNames(
+              Map.of(
+                      "mode.1", "Road",
+                      "mode.2", "Waterway",
+                      "mode.0", "Ignored",
+                      "mode.-1", "Ignored",
+                      "means.1,4", "Truck",
+                      "means.2,4", "CEMT IV",
+                      "means.0,0", "Ignored",
+                      "means.-1,-1", "Ignored")
+                  ::get);
+          editor.model.addRow(row(7, 0, 1, 4, 2, 4, false, 1020201));
+          editor.model.addRow(row(7, 0, 0, 0, -1, -1, false, 1020201));
+          editor.table.setRowSelectionInterval(0, 0);
+
+          assertEquals("Road", spinnerText(editor.mode1));
+          assertEquals("Truck", spinnerText(editor.means1));
+          assertEquals("Waterway", spinnerText(editor.mode2));
+          assertEquals("CEMT IV", spinnerText(editor.means2));
+          assertEquals("Road", editor.displayRuleValue(0, 2, "1"));
+          assertEquals("CEMT IV", editor.displayRuleValue(0, 5, "4"));
+          assertEquals("invalid", editor.displayRuleValue(0, 5, "invalid"));
+          assertDoesNotThrow(editor.means2::commitEdit);
+          assertEquals(4, editor.means2.getValue());
+          assertEquals("4", editor.model.getValueAt(0, 5));
+
+          editor.mode1.setValue(2);
+          assertEquals("CEMT IV", spinnerText(editor.means1));
+          assertEquals("4", editor.model.getValueAt(0, 3));
+          editor.mode1.setValue(3);
+          assertEquals("3", spinnerText(editor.mode1));
+          assertEquals("4", spinnerText(editor.means1));
+          assertEquals("3", editor.model.getValueAt(0, 2));
+          assertEquals("4", editor.displayRuleValue(0, 3, "4"));
+
+          editor.table.setRowSelectionInterval(1, 1);
+          assertEquals("0", spinnerText(editor.mode1));
+          assertEquals("0", spinnerText(editor.means1));
+          assertEquals("0", editor.displayRuleValue(1, 2, "0"));
+          assertEquals("0", editor.displayRuleValue(1, 3, "0"));
+          assertEquals(
+              Environment.getI18n().get(NodeRulesDlg.class, "Any_mode", "Any mode"),
+              spinnerText(editor.mode2));
+          assertEquals(
+              Environment.getI18n().get(NodeRulesDlg.class, "Any_means", "Any means"),
+              editor.displayRuleValue(1, 5, "-1"));
+          assertEquals("-1", editor.model.getValueAt(1, 4));
+          assertEquals("-1", editor.model.getValueAt(1, 5));
+        });
+  }
+
   @Test
   void currentScenarioFilterKeepsGenericRulesAndDoesNotChangeStoredRows() throws Exception {
     SwingUtilities.invokeAndWait(
@@ -278,6 +337,10 @@ class NodeRulesEditorTest {
     NodeRulesEditor editor = new NodeRulesEditor();
     editor.configure(1020201, 7, () -> {});
     return editor;
+  }
+
+  private static String spinnerText(JSpinner spinner) {
+    return ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField().getText();
   }
 
   private static void assertDisabled(NodeRulesEditor editor) {

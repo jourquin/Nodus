@@ -5,9 +5,15 @@
 
 package edu.uclouvain.core.nodus.compute.rules.gui;
 
+import com.bbn.openmap.Environment;
 import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.project.TransportNames;
+import java.text.ParseException;
+import java.util.function.Function;
+import java.util.function.IntFunction;
 import javax.swing.ButtonGroup;
 import javax.swing.JCheckBox;
+import javax.swing.JFormattedTextField;
 import javax.swing.JRadioButton;
 import javax.swing.JSpinner;
 import javax.swing.JTable;
@@ -16,6 +22,7 @@ import javax.swing.RowFilter;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
+import javax.swing.text.DefaultFormatterFactory;
 
 /** Selection and editing behavior shared by the dialog and headless Swing regression tests. */
 final class NodeRulesEditor {
@@ -44,6 +51,11 @@ final class NodeRulesEditor {
   private final TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(model);
   private final ButtonGroup scopes = new ButtonGroup();
   private final ButtonGroup polarities = new ButtonGroup();
+  private final String anyMode =
+      Environment.getI18n().get(NodeRulesDlg.class, "Any_mode", "Any mode");
+  private final String anyMeans =
+      Environment.getI18n().get(NodeRulesDlg.class, "Any_means", "Any means");
+  private Function<String, String> projectProperty = key -> null;
   private int node;
   private int currentScenario;
   private boolean updatingControls;
@@ -89,6 +101,8 @@ final class NodeRulesEditor {
     bind(means1, 3);
     bind(mode2, 4);
     bind(means2, 5);
+    formatTransportPair(mode1, means1);
+    formatTransportPair(mode2, means2);
     symmetry.addActionListener(
         event ->
             updateCell(
@@ -103,6 +117,84 @@ final class NodeRulesEditor {
     this.node = Math.abs(node);
     this.currentScenario = currentScenario;
     this.changed = changed;
+  }
+
+  void setTransportNames(Function<String, String> projectProperty) {
+    this.projectProperty = projectProperty;
+    for (JSpinner spinner : new JSpinner[] {mode1, means1, mode2, means2}) {
+      transportField(spinner).setValue(spinner.getValue());
+    }
+    table.repaint();
+  }
+
+  Object displayRuleValue(int row, int column, Object value) {
+    try {
+      return switch (column) {
+        case 2, 4 -> modeLabel(Integer.parseInt(String.valueOf(value)));
+        case 3, 5 -> meansLabel(number(row, column - 1), Integer.parseInt(String.valueOf(value)));
+        default -> value;
+      };
+    } catch (NumberFormatException invalid) {
+      return value;
+    }
+  }
+
+  private String modeLabel(int mode) {
+    if (mode == -1) {
+      return anyMode;
+    }
+    String name = mode > 0 ? TransportNames.modeName(projectProperty, mode) : "";
+    return name.isEmpty() ? Integer.toString(mode) : name;
+  }
+
+  private String meansLabel(int mode, int means) {
+    if (means == -1) {
+      return anyMeans;
+    }
+    String name =
+        mode > 0 && means > 0 ? TransportNames.meansName(projectProperty, mode, means) : "";
+    return name.isEmpty() ? Integer.toString(means) : name;
+  }
+
+  private void formatTransportPair(JSpinner mode, JSpinner means) {
+    formatTransportSpinner(mode, this::modeLabel);
+    JFormattedTextField meansField =
+        formatTransportSpinner(means, id -> meansLabel((Integer) mode.getValue(), id));
+    mode.addChangeListener(event -> meansField.setValue(means.getValue()));
+  }
+
+  private static JFormattedTextField transportField(JSpinner spinner) {
+    return ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+  }
+
+  private static JFormattedTextField formatTransportSpinner(
+      JSpinner spinner, IntFunction<String> label) {
+    JFormattedTextField field = transportField(spinner);
+    field.setColumns(12);
+    field.setFormatterFactory(
+        new DefaultFormatterFactory(
+            new JFormattedTextField.AbstractFormatter() {
+              private static final long serialVersionUID = 1L;
+
+              @Override
+              public Object stringToValue(String text) throws ParseException {
+                Integer current = (Integer) spinner.getValue();
+                if (text.equals(label.apply(current))) {
+                  return current;
+                }
+                try {
+                  return Integer.valueOf(text);
+                } catch (NumberFormatException invalid) {
+                  throw new ParseException(text, 0);
+                }
+              }
+
+              @Override
+              public String valueToString(Object value) {
+                return value == null ? "" : label.apply((Integer) value);
+              }
+            }));
+    return field;
   }
 
   private static JSpinner spinner() {

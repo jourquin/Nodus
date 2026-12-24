@@ -200,6 +200,7 @@ public class NodeRulesDlg extends EscapeDialog {
     this.nodeNum = nodeNum;
     int currentScenario = nodusProject.getLocalProperty(NodusC.PROP_SCENARIO, 0);
     editor.configure(nodeNum, currentScenario, this::setButtonsState);
+    editor.setTransportNames(nodusProject::getProperty);
 
     // Latest rule used becomes default
     defaultExclusionRule =
@@ -274,9 +275,12 @@ public class NodeRulesDlg extends EscapeDialog {
           @Override
           public Component getTableCellRendererComponent(
               JTable table, Object value, boolean isSelected, boolean hasFocus, int row, int col) {
-            super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, col);
-
             int modelRow = table.convertRowIndexToModel(row);
+            int modelColumn = table.convertColumnIndexToModel(col);
+            Object display = editor.displayRuleValue(modelRow, modelColumn, value);
+            putClientProperty("html.disable", Boolean.TRUE);
+            super.getTableCellRendererComponent(table, display, isSelected, hasFocus, row, col);
+
             if (!isValidRule(modelRow)) {
               setForeground(errorColor);
               return this;

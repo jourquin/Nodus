@@ -26,10 +26,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.IntFunction;
 
 /** Standalone HTML presentation of behavioral estimates and workflow diagnostics. */
 final class ModalEstimationReport {
-  private ModalEstimationReport() {}
+  private final IntFunction<String> modeNames;
+
+  ModalEstimationReport(IntFunction<String> modeNames) {
+    this.modeNames = modeNames;
+  }
 
   static String document(String groups, String diagnostics) {
     return document(groups, diagnostics, NodusC.includeEstimationWorkflowDiagnostics);
@@ -80,7 +85,7 @@ final class ModalEstimationReport {
         + body + "</body></html>";
   }
 
-  static String elasticities(int[] modes, Map<Integer, ModalElasticities.Result> groups,
+  String elasticities(int[] modes, Map<Integer, ModalElasticities.Result> groups,
       boolean withTime, ModalTransitTime transitTime, boolean withPivots) {
     StringBuilder html = new StringBuilder("<section id='elasticities'><h2>Modal elasticities</h2>")
         .append("<p>Each value is the approximate percent change in predicted quantity for the")
@@ -114,18 +119,19 @@ final class ModalEstimationReport {
     return html.append("</section>").toString();
   }
 
-  private static void elasticityMatrices(StringBuilder html, int[] modes,
+  private void elasticityMatrices(StringBuilder html, int[] modes,
       ModalElasticities.Result values) {
     for (boolean time : new boolean[] {false, true}) {
       html.append("<table><caption>")
           .append(time ? "Transit-time elasticities" : "Monetary cost elasticities")
           .append("</caption><thead><tr><th scope='col'>Responding mode</th>");
       for (int mode : modes) {
-        html.append("<th scope='col'>Mode ").append(mode).append("</th>");
+        html.append("<th scope='col'>").append(escape(modeLabel(mode, "Mode "))).append("</th>");
       }
       html.append("</tr></thead><tbody>");
       for (int row = 0; row < modes.length; row++) {
-        html.append("<tr><th scope='row'>Mode ").append(modes[row]).append("</th>");
+        html.append("<tr><th scope='row'>")
+            .append(escape(modeLabel(modes[row], "Mode "))).append("</th>");
         for (int column = 0; column < modes.length; column++) {
           double value = values.elasticity(row, column, time);
           html.append(row == column ? "<td class='own-elasticity'>" : "<td>")
@@ -199,24 +205,13 @@ final class ModalEstimationReport {
     return count;
   }
 
-  static String group(int group, String method, int[] modes, int reference,
+  String group(int group, String method, int[] modes, int reference,
       LogCostChoiceEstimate estimate) {
     return group(group, method, modes, reference, estimate, ModalTransitTime.COMPLETE_SECONDS,
-        BoxCoxProfile.DEFAULT_LIMIT);
+        BoxCoxProfile.DEFAULT_LIMIT, false, false);
   }
 
-  static String group(int group, String method, int[] modes, int reference,
-      LogCostChoiceEstimate estimate, ModalTransitTime transitTime, int boxCoxLimit) {
-    return group(group, method, modes, reference, estimate, transitTime, boxCoxLimit, false);
-  }
-
-  static String group(int group, String method, int[] modes, int reference,
-      LogCostChoiceEstimate estimate, ModalTransitTime transitTime, int boxCoxLimit,
-      boolean joint) {
-    return group(group, method, modes, reference, estimate, transitTime, boxCoxLimit, joint, false);
-  }
-
-  static String group(int group, String method, int[] modes, int reference,
+  String group(int group, String method, int[] modes, int reference,
       LogCostChoiceEstimate estimate, ModalTransitTime transitTime, int boxCoxLimit,
       boolean joint, boolean fixedVot) {
     final boolean proportional = estimate instanceof ProportionalEstimator.Result;
@@ -309,7 +304,7 @@ final class ModalEstimationReport {
             ? ((ProportionalEstimator.Result) estimate).getCostFactorStandardErrors()
             : estimate.getInterceptStandardErrors();
     for (int i = 0; i < modes.length; i++) {
-      parameter(html, (proportional ? "Cost factor, mode " : "Intercept, mode ") + modes[i],
+      parameter(html, interceptName(proportional, modes[i]),
           values[i], errors[i], modes[i] == reference ? "Fixed reference" : "Estimated",
           !proportional && modes[i] != reference);
     }
@@ -336,7 +331,8 @@ final class ModalEstimationReport {
               ? "Unidentified: no independent transit-time variation"
           : timeValues[i] == 0 ? "At zero lower bound" : "Profiled";
       String name = "Value of time θ (" + transitTime.timeValueUnits() + ")";
-      parameter(html, generalized.isTimeValueShared() ? name : name + ", mode " + modes[i],
+      parameter(html, generalized.isTimeValueShared() ? name : name + ", "
+              + modeLabel(modes[i], "mode "),
           timeValues[i], Double.NaN, status, false);
     }
     lambda(html, composite ? "Generalized-cost Box–Cox lambda (λ)"
@@ -375,7 +371,7 @@ final class ModalEstimationReport {
   }
 
   /** Pivot diagnostics belong to the commodity group immediately preceding this section. */
-  static String pivots(ModalPivotEstimator.GroupDiagnostics diagnostics) {
+  String pivots(ModalPivotEstimator.GroupDiagnostics diagnostics) {
     StringBuilder html = new StringBuilder("<h4>Pivot-constant distribution</h4><p>");
     html.append("Mode–OD–commodity-group cells; implicit zero corrections and unavailable "
         + "alternatives are included in the unweighted distribution. Available cells and stored "
@@ -392,7 +388,7 @@ final class ModalEstimationReport {
         + "</tr><tr>" + distributionHeadings + distributionHeadings + "</tr>");
     for (var entry : diagnostics.distributions.entrySet()) {
       ModalPivotEstimator.Distribution distribution = entry.getValue();
-      html.append("<tr><td>").append(entry.getKey()).append("</td><td>")
+      html.append("<tr><td>").append(escape(modeLabel(entry.getKey(), ""))).append("</td><td>")
           .append(distribution.values.size()).append("</td><td>")
           .append(distribution.available).append("</td><td>").append(distribution.stored)
           .append("</td>");
@@ -450,7 +446,16 @@ final class ModalEstimationReport {
     return Double.isFinite(value) ? number(value) : "N/A";
   }
 
-  private static String costName(LogCostChoiceEstimate estimate, int mode, boolean composite) {
+  private String modeLabel(int mode, String fallbackPrefix) {
+    String name = modeNames.apply(mode);
+    return name.isEmpty() ? fallbackPrefix + mode : name;
+  }
+
+  private String interceptName(boolean proportional, int mode) {
+    return (proportional ? "Cost factor, " : "Intercept, ") + modeLabel(mode, "mode ");
+  }
+
+  private String costName(LogCostChoiceEstimate estimate, int mode, boolean composite) {
     String variable = estimate instanceof GeneralizedCostEstimate
         ? ((GeneralizedCostEstimate) estimate).coefficientLabel()
         : composite ? "Transformed generalized cost"
@@ -458,7 +463,7 @@ final class ModalEstimationReport {
         : estimate.isLogCost() ? "Log-cost" : "Cost";
     return estimate.isConditional()
         ? "Common " + variable.toLowerCase(java.util.Locale.ROOT) + " coef."
-        : variable + " coef., mode " + mode;
+        : variable + " coef., " + modeLabel(mode, "mode ");
   }
 
   private static String generalizedCostVariable(LogCostChoiceEstimate estimate) {
@@ -467,14 +472,15 @@ final class ModalEstimationReport {
         : estimate.isLogCost() ? "ln(" + cost + ")" : cost;
   }
 
-  private static String timeName(LogCostChoiceEstimate estimate, int mode) {
+  private String timeName(LogCostChoiceEstimate estimate, int mode) {
     String variable = estimate.getTimeLambda() != null ? "Box–Cox transit-time coef."
         : estimate.isLogTransitTime() ? "log transit-time coef." : "transit-time coef.";
-    return estimate.isConditionalTime() ? "Common " + variable : variable + ", mode " + mode;
+    return estimate.isConditionalTime() ? "Common " + variable
+        : variable + ", " + modeLabel(mode, "mode ");
   }
 
   /** Lists each distinct pair once; fixed reference and fixed cost parameters are omitted. */
-  private static void appendCorrelations(
+  private void appendCorrelations(
       StringBuilder html, int[] modes, int reference, LogCostChoiceEstimate estimate,
       boolean composite) {
     boolean proportional = estimate instanceof ProportionalEstimator.Result;
@@ -503,7 +509,7 @@ final class ModalEstimationReport {
         : estimate.getInterceptStandardErrors();
     for (int mode = 0; mode < modes.length; mode++) {
       if (modes[mode] != reference) {
-        names.add((proportional ? "Cost factor, mode " : "Intercept, mode ") + modes[mode]);
+        names.add(interceptName(proportional, modes[mode]));
         indexes.add(mode);
         errors.add(interceptErrors[mode]);
         boundaries.add(false);

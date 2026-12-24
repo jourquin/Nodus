@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
 class ModalEstimationReportTest {
+  private final ModalEstimationReport reportRenderer = new ModalEstimationReport(id -> "");
+
   @Test
   void reportLinksUseEncodedSiblingFileNames() {
     Path parameters = Path.of("output", "Test #1 & rail_params.html");
@@ -40,7 +42,7 @@ class ModalEstimationReportTest {
   void formatsFitStatisticsAndEscapesDiagnosticsWithoutTestingFixedParameters() {
     LogCostChoiceEstimate result = new LogCostChoiceEstimate(
         new double[] {2, -1}, new double[] {.5, .25}, 0, -80, -100, 200, 20, 7, false);
-    String group = ModalEstimationReport.group(5, "MNL", new int[] {1, 2}, 1, result);
+    String group = reportRenderer.group(5, "MNL", new int[] {1, 2}, 1, result);
     assertTrue(group.contains("<td>164</td>")); // AIC: 2*2 - 2*(-80).
     assertTrue(group.contains("0.20000000")); // Rho-square.
     assertTrue(group.contains("<td>4</td>")); // Nonreference intercept t-statistic.
@@ -54,7 +56,7 @@ class ModalEstimationReportTest {
   void boundaryCoefficientDoesNotReceiveAnOrdinaryTStatistic() {
     LogCostChoiceEstimate result = new LogCostChoiceEstimate(
         new double[] {2, 0}, new double[] {.5, .25}, 0, -80, -100, 200, 20, 7, false);
-    String html = ModalEstimationReport.group(5, "MNL", new int[] {1, 2}, 1, result);
+    String html = reportRenderer.group(5, "MNL", new int[] {1, 2}, 1, result);
     assertTrue(html.contains("<td>—</td><td>At zero upper bound; curvature SE only"));
   }
 
@@ -62,7 +64,7 @@ class ModalEstimationReportTest {
   void reportsEachEstimatedPairOnceWithConventionalCovariance() {
     LogCostChoiceEstimate result = LogCostLogitEstimator.estimate(
         new double[][] {{1, 1}, {1, 2}}, new double[][] {{2, 3}, {8, 3}});
-    String html = ModalEstimationReport.group(5, "MNL", new int[] {1, 2}, 1, result);
+    String html = reportRenderer.group(5, "MNL", new int[] {1, 2}, 1, result);
     String correlations = html.substring(html.indexOf("<h4>Correlation of coefficients"));
     assertTrue(correlations.contains("<th>Covariance</th><th>Correlation</th>"));
     assertTrue(correlations.contains("<td>-1.2022459</td><td>-0.80321933</td>"));
@@ -76,11 +78,11 @@ class ModalEstimationReportTest {
   void flagsBoundaryPairsAndReportsProportionalFactors() {
     LogCostChoiceEstimate boundary = LogCostLogitEstimator.estimate(
         new double[][] {{1, 1}, {1, 2}}, new double[][] {{1, 1}, {1, 2}});
-    String html = ModalEstimationReport.group(1, "MNL", new int[] {1, 2}, 1, boundary);
+    String html = reportRenderer.group(1, "MNL", new int[] {1, 2}, 1, boundary);
     assertTrue(html.contains("Includes coefficient at zero upper bound; curvature only"));
     ProportionalEstimator.Result factors = ProportionalEstimator.estimate(
         new double[][] {{10, 10, 10}}, new double[][] {{40, 20, 10}});
-    html = ModalEstimationReport.group(1, "Proportional", new int[] {1, 2, 3}, 1, factors);
+    html = reportRenderer.group(1, "Proportional", new int[] {1, 2, 3}, 1, factors);
     String correlations = html.substring(html.indexOf("<h4>Correlation of coefficients"));
     assertTrue(correlations.contains("<td>Cost factor, mode 2</td><td>Cost factor, mode 3</td>"));
     assertTrue(correlations.contains("<td>0.20000000</td><td>0.25819889</td>"));

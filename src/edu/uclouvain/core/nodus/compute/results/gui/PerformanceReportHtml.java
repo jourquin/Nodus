@@ -37,21 +37,26 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntFunction;
 
 /** Escaped, localized HTML reports comparing saved assignments with reference matrices. */
 final class PerformanceReportHtml {
   private final BiFunction<String, String, String> labels;
+  private final IntFunction<String> modeNames;
   private final NumberFormat numbers = NumberFormat.getNumberInstance();
   private final StringBuilder html = new StringBuilder();
 
-  private PerformanceReportHtml(BiFunction<String, String, String> labels) {
+  private PerformanceReportHtml(
+      BiFunction<String, String, String> labels, IntFunction<String> modeNames) {
     this.labels = labels;
+    this.modeNames = modeNames;
     numbers.setMaximumFractionDigits(4);
   }
 
   static String render(
-      Report report, Set<Indicator> selected, BiFunction<String, String, String> labels) {
-    PerformanceReportHtml renderer = new PerformanceReportHtml(labels);
+      Report report, Set<Indicator> selected, BiFunction<String, String, String> labels,
+      IntFunction<String> modeNames) {
+    PerformanceReportHtml renderer = new PerformanceReportHtml(labels, modeNames);
     return renderer.render(report, selected);
   }
 
@@ -285,10 +290,11 @@ final class PerformanceReportHtml {
       Report report,
       Set<Indicator> selected,
       BiFunction<String, String, String> labels,
+      IntFunction<String> modeNames,
       BooleanSupplier proceed)
       throws IOException {
     checkCancelled(proceed);
-    String contents = render(report, selected, labels);
+    String contents = render(report, selected, labels, modeNames);
     checkCancelled(proceed);
     Path destination = reportPath(directory, report.pathTable);
     Path temporary = Files.createTempFile(directory, ".nodus-performance-", ".html");
@@ -417,7 +423,7 @@ final class PerformanceReportHtml {
       row(
           List.of(
               Integer.toString(cell.group),
-              Integer.toString(cell.mode),
+              modeLabel(cell.mode),
               Long.toString(cell.origin),
               Long.toString(cell.destination),
               value(cell.observed),
@@ -485,7 +491,8 @@ final class PerformanceReportHtml {
   }
 
   private String modeLabel(int mode) {
-    return labels.apply("Mode", "Mode") + " " + mode;
+    String name = modeNames.apply(mode);
+    return name.isEmpty() ? labels.apply("Mode", "Mode") + " " + mode : name;
   }
 
   private String groupLabel(int group) {

@@ -28,6 +28,7 @@ import edu.uclouvain.core.nodus.compute.costs.CostParser;
 import edu.uclouvain.core.nodus.compute.modalsplit.gui.ModalChoiceEstimationDlg;
 import edu.uclouvain.core.nodus.compute.od.ODCell;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
+import edu.uclouvain.core.nodus.project.TransportNames;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -108,6 +109,7 @@ public final class LogitCalibration implements AutoCloseable {
 
   private final AssignmentParameters parameters;
   private final LogitCalibrationSettings settings;
+  private final ModalEstimationReport reportRenderer;
   private final Connection connection;
   private final Map<String, Observation> observations = new LinkedHashMap<>();
   private final int[] modes;
@@ -297,6 +299,8 @@ public final class LogitCalibration implements AutoCloseable {
     method = parameters.getModalSplitMethodName();
     costTransform = ModalTransform.fromLog(!"Proportional".equals(method));
     this.settings = settings;
+    reportRenderer = new ModalEstimationReport(
+        mode -> TransportNames.modeName(parameters.getNodusProject()::getProperty, mode));
     connection = parameters.getNodusProject().getMainJDBCConnection();
     modes = settings.getTables().keySet().stream().mapToInt(Integer::intValue).toArray();
   }
@@ -513,7 +517,7 @@ public final class LogitCalibration implements AutoCloseable {
       if (computeElasticities) {
         Map<Integer, ModalElasticities.Result> byGroup = new TreeMap<>();
         results.forEach((group, fit) -> byGroup.put(group, fit.elasticities));
-        elasticityTables = ModalEstimationReport.elasticities(modes, byGroup, usesTransitTime(),
+        elasticityTables = reportRenderer.elasticities(modes, byGroup, usesTransitTime(),
             transitTime, outputTable != null && estimatePivots);
       }
       checkCancelled("Saving " + method + " coefficients");
@@ -940,7 +944,7 @@ public final class LogitCalibration implements AutoCloseable {
                 fitted,
                 proceed);
         pivots = pivotResult.saved;
-        pivotHtml = ModalEstimationReport.pivots(pivotResult.groups.get(group));
+        pivotHtml = reportRenderer.pivots(pivotResult.groups.get(group));
       }
       ModalElasticities.Result elasticities = computeElasticities
           ? calculateElasticities(rows, behavioral, withPivots ? fitted : null, proceed) : null;
@@ -949,7 +953,7 @@ public final class LogitCalibration implements AutoCloseable {
           behavioral,
           groupReport.toString(),
           pivots,
-          ModalEstimationReport.group(
+          reportRenderer.group(
               group, method, modes, settings.getReferenceMode(), behavioral,
               transitTime, boxCoxLimit, jointCommodityGroups, exogenousVot),
           pivotHtml,
