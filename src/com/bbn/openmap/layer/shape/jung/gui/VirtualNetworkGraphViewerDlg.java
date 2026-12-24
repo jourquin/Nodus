@@ -140,6 +140,7 @@ public class VirtualNetworkGraphViewerDlg extends EscapeDialog {
   /** the visual component and renderer for the graph. */
   private VisualizationViewer<String, String> visualizationViewer;
 
+  /** Formats node and edge hover details with the project's transport names. */
   private final VirtualNetworkTooltips tooltips;
 
   /** . */
