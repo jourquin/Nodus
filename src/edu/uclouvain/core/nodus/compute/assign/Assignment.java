@@ -900,11 +900,7 @@ public abstract class Assignment implements Runnable {
 
   /** Get the maxDetourReferenceMode, if any. */
   protected void getMaxDetourReferenceMode() {
-    Properties costFunctions = assignmentParameters.getCostFunctions();
-
-    byte maxDetourReferenceMode =
-        Byte.parseByte(costFunctions.getProperty(NodusC.VARNAME_MAX_DETOUR_REF_MODE, "-1"));
-    assignmentParameters.setMaxDetourReferenceMode(maxDetourReferenceMode);
+    byte maxDetourReferenceMode = assignmentParameters.resolveMaxDetourReferenceMode();
 
     if (maxDetourReferenceMode != -1 && assignmentParameters.getCalibrationMethod() == null) {
       System.out.println("Max detour reference mode: " + maxDetourReferenceMode);

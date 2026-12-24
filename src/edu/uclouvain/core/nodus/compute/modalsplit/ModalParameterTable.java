@@ -165,7 +165,13 @@ public final class ModalParameterTable {
    */
   public static String methodForProjectCostFile(NodusProject project, Path costFile)
       throws IOException, SQLException {
-    String table = linkedTable(costFile);
+    return methodForProjectCosts(project, readCostFile(costFile));
+  }
+
+  /** Resolves the linked modal method from an already loaded snapshot of the cost file. */
+  public static String methodForProjectCosts(NodusProject project, Properties costs)
+      throws SQLException {
+    String table = linkedTable(costs);
     if (table == null) {
       return null;
     }
@@ -189,15 +195,19 @@ public final class ModalParameterTable {
    */
   public static String methodForCostFile(Connection connection, Path costFile)
       throws IOException, SQLException {
-    String table = linkedTable(costFile);
+    String table = linkedTable(readCostFile(costFile));
     return table == null ? null : methodForTable(connection, table);
   }
 
-  private static String linkedTable(Path costFile) throws IOException {
+  private static Properties readCostFile(Path costFile) throws IOException {
     Properties costs = new Properties();
     try (InputStream input = Files.newInputStream(costFile)) {
       costs.load(input);
     }
+    return costs;
+  }
+
+  private static String linkedTable(Properties costs) {
     String table = costs.getProperty(POINTER);
     return table == null || table.isBlank() ? null : table;
   }

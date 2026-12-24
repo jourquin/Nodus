@@ -410,6 +410,7 @@ class ProjectScenariosSafetyTest {
       f.createScenario(9);
       f.properties.setProperty(NodusC.PROP_OD_TABLE, "global_od");
       f.properties.setProperty(NodusC.PROP_PATH_QUERY + "1", "SELECT * FROM custom_paths");
+      f.properties.setProperty(NodusC.PROP_MAX_DETOUR_REFERENCE_MODE + "1", "3");
       // An underscore in a table name must not behave like a metadata LIKE wildcard.
       final String unrelated = f.tables(2)[0].replace('_', 'x');
       f.createTable(unrelated, 900);
@@ -426,6 +427,8 @@ class ProjectScenariosSafetyTest {
       assertNull(f.project.getLocalProperty(NodusC.PROP_PATH_QUERY + "1"));
       assertEquals(
           "SELECT * FROM custom_paths", f.project.getLocalProperty(NodusC.PROP_PATH_QUERY + "2"));
+      assertNull(f.project.getLocalProperty(NodusC.PROP_MAX_DETOUR_REFERENCE_MODE + "1"));
+      assertEquals("3", f.project.getLocalProperty(NodusC.PROP_MAX_DETOUR_REFERENCE_MODE + "2"));
       assertEquals("nine.costs", f.project.getLocalProperty(NodusC.PROP_COST_FUNCTIONS + "9"));
       assertEquals(2, f.project.getCurrentScenario());
       assertEquals(1, f.refreshed.get());
@@ -436,6 +439,7 @@ class ProjectScenariosSafetyTest {
       assertEquals(900, f.marker(unrelated));
       assertNull(f.project.getLocalProperty(NodusC.PROP_COST_FUNCTIONS + "2"));
       assertNull(f.project.getLocalProperty(NodusC.PROP_PATH_QUERY + "2"));
+      assertNull(f.project.getLocalProperty(NodusC.PROP_MAX_DETOUR_REFERENCE_MODE + "2"));
       assertEquals("nine.costs", f.project.getLocalProperty(NodusC.PROP_COST_FUNCTIONS + "9"));
       assertEquals(2, f.refreshed.get());
     }

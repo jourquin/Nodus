@@ -56,12 +56,16 @@ import java.awt.event.ActionListener;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.FileFilter;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Properties;
 import java.util.Vector;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
@@ -96,6 +100,13 @@ import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
  * @author Bart Jourquin
  */
 public class AssignmentDlg extends EscapeDialog {
+
+  private record DetourReferenceMode(byte id, String label) {
+    @Override
+    public String toString() {
+      return label;
+    }
+  }
 
   private class ModalSplitMethodName {
     private String name;
@@ -209,6 +220,13 @@ public class AssignmentDlg extends EscapeDialog {
 
   /** . */
   private JSpinner maxDetourSpinner = null;
+
+  private final JLabel detourReferenceModeLabel = new JLabel();
+  private final JComboBox<DetourReferenceMode> detourReferenceModeComboBox = new JComboBox<>();
+  private byte manualDetourReferenceMode = -1;
+  private boolean detourReferenceModeLocked;
+  private boolean detourReferenceModeValid = true;
+  private DetourReferenceMode unavailableLegacyMode;
 
   /** . */
   private JLabel methodLabel = new JLabel();
@@ -385,7 +403,7 @@ public class AssignmentDlg extends EscapeDialog {
    */
   private void assignButton_actionPerformed(ActionEvent e) {
 
-    updateModalSplitMethodFromCostFile();
+    updateOptionsFromCostFile();
     if (!assignButton.isEnabled()) {
       return;
     }
@@ -426,6 +444,7 @@ public class AssignmentDlg extends EscapeDialog {
     ap.setDetailedPaths(detailedPathCheckBox.isSelected());
     ap.setCostMarkup(Float.parseFloat(costMarkupSpinner.getValue().toString()));
     ap.setMaxDetourRatio(Float.parseFloat(maxDetourSpinner.getValue().toString()));
+    ap.setMaxDetourReferenceMode(chosenDetourReferenceMode());
     ap.setRunPostAssignmentScript(postAssignScriptChekbox.isSelected());
     ap.setPostAssignmentScript(postAssignmentScriptTextField.getText());
     ap.setKeepOnlyCheapestIntermodalPath(keepCheapestOnlyCheckBox.isSelected());
@@ -712,8 +731,8 @@ public class AssignmentDlg extends EscapeDialog {
     return null;
   }
 
-  /** Selects and locks the method declared by the selected cost file's parameter table. */
-  private void updateModalSplitMethodFromCostFile() {
+  /** Applies the modal method and detour reference fixed by the selected cost file, if any. */
+  private void updateOptionsFromCostFile() {
     boolean wasLocked = !modalSplitMethodComboBox.isEnabled();
     if (!wasLocked) {
       manualModalSplitMethod = (ModalSplitMethodName) modalSplitMethodComboBox.getSelectedItem();
@@ -727,13 +746,16 @@ public class AssignmentDlg extends EscapeDialog {
             "tooltip.modalSplitMethodComboBox",
             "Choose the method used to split demand between transport modes.");
     Object selectedFile = costFunctionsComboBox.getSelectedItem();
+    Properties costs = new Properties();
     if (selectedFile != null) {
       try {
         NodusProject project = nodusMapPanel.getNodusProject();
         Path path =
             Path.of(project.getLocalProperty(NodusC.PROP_PROJECT_DOTPATH), selectedFile.toString());
-        String method =
-            ModalParameterTable.methodForProjectCostFile(project, path);
+        try (InputStream input = Files.newInputStream(path)) {
+          costs.load(input);
+        }
+        String method = ModalParameterTable.methodForProjectCosts(project, costs);
         if (method != null) {
           linked = true;
           linkedMethod = getModalSplitPrettyName(method);
@@ -768,6 +790,7 @@ public class AssignmentDlg extends EscapeDialog {
     }
     modalSplitMethodComboBox.setToolTipText(tooltip);
     modalSplitMethodLabel.setToolTipText(tooltip);
+    updateDetourReferenceModeFromCosts(costs);
     updateAssignmentSelection();
   }
 
@@ -1027,7 +1050,7 @@ public class AssignmentDlg extends EscapeDialog {
     GridBagConstraints maxDetourLabelConstraints = new GridBagConstraints();
     maxDetourLabelConstraints.gridx = 1;
     maxDetourLabelConstraints.insets = new Insets(5, 5, 5, 0);
-    maxDetourLabelConstraints.anchor = GridBagConstraints.EAST;
+    maxDetourLabelConstraints.anchor = GridBagConstraints.WEST;
     maxDetourLabelConstraints.gridy = 4;
     maxDetourLabel = new JLabel();
     maxDetourLabel.setText(i18n.get(AssignmentDlg.class, "Max_detour", "Max detour"));
@@ -1315,7 +1338,6 @@ public class AssignmentDlg extends EscapeDialog {
           }
         });
 
-    costFunctionsComboBox.addActionListener(event -> updateModalSplitMethodFromCostFile());
     odTablesComboBox.addActionListener(
         new ActionListener() {
           @Override
@@ -1547,7 +1569,7 @@ public class AssignmentDlg extends EscapeDialog {
     saveButton.addActionListener(
         new ActionListener() {
           public void actionPerformed(ActionEvent e) {
-            updateModalSplitMethodFromCostFile();
+            updateOptionsFromCostFile();
             if (!saveButton.isEnabled()) {
               return;
             }
@@ -1615,6 +1637,16 @@ public class AssignmentDlg extends EscapeDialog {
     multiflowTab.add(getKeepCheapestOnlyCheckBox(), keepCheapestOnlyCheckBoxConstraints);
     multiflowTab.add(maxDetourLabel, maxDetourLabelConstraints);
     multiflowTab.add(getMaxDetourSpinner(), maxDetourSpinnerConstraints);
+
+    initializeDetourReferenceModes();
+    GridBagConstraints referenceLabelConstraints =
+        (GridBagConstraints) maxDetourLabelConstraints.clone();
+    referenceLabelConstraints.gridy++;
+    GridBagConstraints referenceModeConstraints =
+        (GridBagConstraints) maxDetourSpinnerConstraints.clone();
+    referenceModeConstraints.gridy++;
+    multiflowTab.add(detourReferenceModeLabel, referenceLabelConstraints);
+    multiflowTab.add(detourReferenceModeComboBox, referenceModeConstraints);
 
     multiflowTab.add(modalSplitMethodLabel, modalSplitMethodLabelgridBagConstraints);
     multiflowTab.add(getModalSplitMethodComboBox(), modalSplitMethodgridBagConstraints);
@@ -1717,6 +1749,11 @@ public class AssignmentDlg extends EscapeDialog {
     precisionSpinner.setModel(precisionSpinnerModel);
     costMarkupSpinner.setModel(costMarkUpSpinnerModel);
     maxDetourSpinner.setModel(maxDetourSpinnerModel);
+    maxDetourSpinner.addChangeListener(event -> updateDetourReferenceModeEnabled());
+    maxDetourSpinner.addPropertyChangeListener(
+        "enabled", event -> updateDetourReferenceModeEnabled());
+    updateDetourReferenceModeEnabled();
+    costFunctionsComboBox.addActionListener(event -> updateOptionsFromCostFile());
 
     assignmentButtonGroup.add(allOrNothingRadioButton);
     assignmentButtonGroup.add(msaRadioButton);
@@ -1869,15 +1906,25 @@ public class AssignmentDlg extends EscapeDialog {
     }
     setSpinnerDoubleValue(costMarkupSpinner, doubleValue);
 
-    // Max detour
-    doubleValue =
-        nodusMapPanel
-            .getNodusProject()
-            .getLocalProperty(NodusC.PROP_MAX_DETOUR + scenarioSuffix, -1.0);
+    // Max detour and its reference mode
+    NodusProject project = nodusMapPanel.getNodusProject();
+    doubleValue = project.getLocalProperty(NodusC.PROP_MAX_DETOUR + scenarioSuffix, -1.0);
     if (doubleValue == -1.0) {
-      nodusMapPanel.getNodusProject().getLocalProperty(NodusC.PROP_MAX_DETOUR, 0.00);
+      doubleValue = project.getLocalProperty(NodusC.PROP_MAX_DETOUR, 0.0);
     }
-    setSpinnerDoubleValue(maxDetourSpinner, doubleValue);
+    if (!setSpinnerDoubleValue(maxDetourSpinner, doubleValue)) {
+      setSpinnerDoubleValue(maxDetourSpinner, 0.0);
+    }
+    int savedMode =
+        project.getLocalProperty(
+            NodusC.PROP_MAX_DETOUR_REFERENCE_MODE + scenarioSuffix,
+            project.getLocalProperty(NodusC.PROP_MAX_DETOUR_REFERENCE_MODE, -1));
+    int savedIndex = detourReferenceModeIndex(savedMode);
+    DetourReferenceMode manualMode = detourReferenceModeComboBox.getItemAt(Math.max(0, savedIndex));
+    manualDetourReferenceMode = manualMode == unavailableLegacyMode ? -1 : manualMode.id();
+    if (!detourReferenceModeLocked) {
+      detourReferenceModeComboBox.setSelectedItem(manualMode);
+    }
 
     // Modal split method
     String stringValue =
@@ -2044,7 +2091,7 @@ public class AssignmentDlg extends EscapeDialog {
     sqlLabel.setText("SELECT * FROM " + odTableName + " WHERE");
     sqlTextArea.setText(queryString);
 
-    updateModalSplitMethodFromCostFile();
+    updateOptionsFromCostFile();
     updateOptions();
   }
 
@@ -2127,6 +2174,13 @@ public class AssignmentDlg extends EscapeDialog {
         .getNodusProject()
         .setLocalProperty(
             NodusC.PROP_MAX_DETOUR + scenarioSuffix, maxDetourSpinner.getValue().toString());
+    int referenceMode = chosenDetourReferenceMode();
+    nodusMapPanel
+        .getNodusProject()
+        .setLocalProperty(NodusC.PROP_MAX_DETOUR_REFERENCE_MODE, referenceMode);
+    nodusMapPanel
+        .getNodusProject()
+        .setLocalProperty(NodusC.PROP_MAX_DETOUR_REFERENCE_MODE + scenarioSuffix, referenceMode);
 
     nodusMapPanel
         .getNodusProject()
@@ -2299,6 +2353,90 @@ public class AssignmentDlg extends EscapeDialog {
     return false;
   }
 
+  private void initializeDetourReferenceModes() {
+    detourReferenceModeLabel.setText(i18n.get(AssignmentDlg.class, "Ref_mode", "Ref. mode:"));
+    detourReferenceModeLabel.setLabelFor(detourReferenceModeComboBox);
+    detourReferenceModeComboBox.addItem(
+        new DetourReferenceMode((byte) -1, i18n.get(AssignmentDlg.class, "Cheapest", "Cheapest")));
+    NodusProject project = nodusMapPanel.getNodusProject();
+    for (int id : project.getServiceHandler().getAvailableServiceModes()) {
+      detourReferenceModeComboBox.addItem(detourReferenceMode((byte) id));
+    }
+  }
+
+  private DetourReferenceMode detourReferenceMode(byte id) {
+    NodusProject project = nodusMapPanel.getNodusProject();
+    String name = Objects.toString(project.getProperty("mode." + id), "").strip();
+    return new DetourReferenceMode(id, name.isEmpty() ? Byte.toString(id) : name);
+  }
+
+  private int detourReferenceModeIndex(int id) {
+    for (int i = 0; i < detourReferenceModeComboBox.getItemCount(); i++) {
+      if (detourReferenceModeComboBox.getItemAt(i).id() == id) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  private byte chosenDetourReferenceMode() {
+    return detourReferenceModeLocked
+        ? manualDetourReferenceMode
+        : ((DetourReferenceMode) detourReferenceModeComboBox.getSelectedItem()).id();
+  }
+
+  private void updateDetourReferenceModeFromCosts(Properties costs) {
+    manualDetourReferenceMode = chosenDetourReferenceMode();
+    if (unavailableLegacyMode != null) {
+      detourReferenceModeComboBox.removeItem(unavailableLegacyMode);
+      unavailableLegacyMode = null;
+    }
+    detourReferenceModeValid = true;
+    detourReferenceModeLocked = costs.containsKey(NodusC.VARNAME_MAX_DETOUR_REF_MODE);
+    String tooltip = i18n.get(
+        AssignmentDlg.class,
+        "Detour_reference_mode_tooltip",
+        "Choose which mode supplies the reference route length for the maximum detour.");
+    try {
+      Byte legacyMode = AssignmentParameters.legacyMaxDetourReferenceMode(costs);
+      if (legacyMode == null) {
+        detourReferenceModeComboBox.setSelectedIndex(
+            Math.max(0, detourReferenceModeIndex(manualDetourReferenceMode)));
+      } else {
+        tooltip = i18n.get(
+            AssignmentDlg.class,
+            "Detour_reference_mode_locked_tooltip",
+            "MAX_DETOUR_REF_MODE in the selected cost file sets the reference mode.");
+        int index = detourReferenceModeIndex(legacyMode);
+        if (index < 0) {
+          unavailableLegacyMode = detourReferenceMode(legacyMode);
+          detourReferenceModeComboBox.addItem(unavailableLegacyMode);
+          index = detourReferenceModeComboBox.getItemCount() - 1;
+        }
+        detourReferenceModeComboBox.setSelectedIndex(index);
+      }
+    } catch (NumberFormatException failure) {
+      detourReferenceModeValid = false;
+      detourReferenceModeComboBox.setSelectedIndex(-1);
+      tooltip = i18n.get(
+          AssignmentDlg.class,
+          "Detour_reference_mode_invalid_tooltip",
+          "The selected cost file contains an invalid MAX_DETOUR_REF_MODE.");
+    }
+    detourReferenceModeComboBox.setToolTipText(tooltip);
+    detourReferenceModeLabel.setToolTipText(tooltip);
+    updateDetourReferenceModeEnabled();
+  }
+
+  private void updateDetourReferenceModeEnabled() {
+    boolean enabled =
+        !detourReferenceModeLocked
+            && maxDetourSpinner.isEnabled()
+            && Double.parseDouble(maxDetourSpinner.getValue().toString()) > 0;
+    detourReferenceModeLabel.setEnabled(enabled);
+    detourReferenceModeComboBox.setEnabled(enabled);
+  }
+
   /**
    * Enables the GUI components relevant for the time dependent assignment methods.
    *
@@ -2313,7 +2451,7 @@ public class AssignmentDlg extends EscapeDialog {
     boolean ready =
         costFunctionsComboBox.getSelectedIndex() != -1
             && odTablesComboBox.getSelectedIndex() != -1
-            && (modalSplitMethodAvailable
+            && ((modalSplitMethodAvailable && detourReferenceModeValid)
                 || !(fastMFRadioButton.isSelected() || exactMFRadioButton.isSelected()));
     assignButton.setEnabled(ready);
     saveButton.setEnabled(ready);

@@ -153,11 +153,13 @@ public class AssignmentParameters {
   private boolean withDurationFunction = false;
 
   /**
-   * If -1 (default), maxDetour is computed considering the shortest path, all modes includes.
-   * Otherwise, the value corresponds to the ID of a "reference" mode, to which the other modes must
-   * be compared. The value can be set in the .costs file, using the MAX_DETOUR_REF_MODE variable.
+   * Mode whose cheapest unimodal route provides the reference length, or -1 for the cheapest route
+   * across all modes.
    */
   private byte maxDetourReferenceMode = -1;
+
+  /** Reference selected by the caller for use with cost files without a legacy setting. */
+  private byte chosenMaxDetourReferenceMode = -1;
 
   /**
    * Initializes the assignment parameters.
@@ -615,11 +617,25 @@ public class AssignmentParameters {
   }
 
   /**
-   * Set the maxDetourReferenceMode .
+   * Sets the reference mode for the detour limit when the cost file has no legacy setting.
    *
-   * @param maxDetourReferenceMode byte
+   * @param maxDetourReferenceMode mode ID, or -1 for the cheapest route across all modes
    */
   public void setMaxDetourReferenceMode(byte maxDetourReferenceMode) {
     this.maxDetourReferenceMode = maxDetourReferenceMode;
+    chosenMaxDetourReferenceMode = maxDetourReferenceMode;
+  }
+
+  /** Reads the legacy reference, or returns null when the cost file leaves it unspecified. */
+  public static Byte legacyMaxDetourReferenceMode(Properties costs) {
+    String mode = costs.getProperty(NodusC.VARNAME_MAX_DETOUR_REF_MODE);
+    return mode == null ? null : Byte.valueOf(mode.strip());
+  }
+
+  /** Uses the reference specified by a legacy cost file before considering the chosen mode. */
+  byte resolveMaxDetourReferenceMode() {
+    Byte legacyMode = legacyMaxDetourReferenceMode(costFunctions);
+    maxDetourReferenceMode = legacyMode != null ? legacyMode : chosenMaxDetourReferenceMode;
+    return maxDetourReferenceMode;
   }
 }

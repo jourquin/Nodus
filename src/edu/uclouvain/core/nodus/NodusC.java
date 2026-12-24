@@ -1294,6 +1294,9 @@ public class NodusC {
    */
   public static final String PROP_MAX_DETOUR = "maxdetour";
 
+  /** Mode ID used as the maximum detour reference, or -1 for the cheapest route. */
+  public static final String PROP_MAX_DETOUR_REFERENCE_MODE = "maxdetourrefmode";
+
   /**
    * Properties strings used in project and/or project local properties.
    *

@@ -99,6 +99,40 @@ class MultiFlowPathAdmissionIntegrationTest {
   }
 
   @TestFactory
+  Stream<DynamicTest> chosenDetourReferenceAppliesWithNoLegacySetting() {
+    return Stream.of(false, true)
+        .flatMap(exact -> Stream.of(-1, 2).map(reference -> dynamicTest(
+            "exact=" + exact + ", explicit reference=" + reference,
+            () -> {
+              try (AssignmentTestProject project = parallelProject(true)) {
+                AssignmentParameters parameters = parameters(project, 4, 4);
+                parameters.setMaxDetourRatio(1);
+                parameters.setMaxDetourReferenceMode(reference.byteValue());
+                project.run(assignment(parameters, exact), 2);
+                assertParallelRoutes(project, reference == 2);
+              }
+            })));
+  }
+
+  @TestFactory
+  Stream<DynamicTest> legacyCostFileReferenceTakesPrecedenceIncludingCheapest() {
+    return Stream.of(false, true)
+        .flatMap(exact -> Stream.of(-1, 2).map(legacy -> dynamicTest(
+            "exact=" + exact + ", legacy reference=" + legacy,
+            () -> {
+              try (AssignmentTestProject project = parallelProject(true)) {
+                AssignmentParameters parameters = parameters(project, 4, 4);
+                parameters.setMaxDetourRatio(1);
+                parameters.setMaxDetourReferenceMode((byte) (legacy == 2 ? -1 : 2));
+                parameters.getCostFunctions().setProperty(
+                    NodusC.VARNAME_MAX_DETOUR_REF_MODE, legacy.toString());
+                project.run(assignment(parameters, exact), 2);
+                assertParallelRoutes(project, legacy == 2);
+              }
+            })));
+  }
+
+  @TestFactory
   Stream<DynamicTest> duplicateSearchesDoNotDuplicateHeadersOrChangeDemandAllocation() {
     return Stream.of(false, true)
         .flatMap(
