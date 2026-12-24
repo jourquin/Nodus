@@ -3,6 +3,7 @@
  * This file is part of Nodus, distributed under the GNU General Public License, version 3
  * or later. See http://www.gnu.org/licenses/.
  */
+
 package edu.uclouvain.core.nodus.gui;
 
 import com.bbn.openmap.Environment;
@@ -34,7 +35,7 @@ import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
-/** Monitors retained heap after garbage collections and offers a larger heap for the next launch. */
+/** Monitors retained heap after garbage collection and offers a larger heap for the next launch. */
 public final class HeapMemoryMonitor implements AutoCloseable {
   private static final I18n i18n = Environment.getI18n();
   private final NodusMapPanel panel;
@@ -52,6 +53,11 @@ public final class HeapMemoryMonitor implements AutoCloseable {
   };
   private JDialog warning;
 
+  /**
+   * Registers listeners for garbage collection events.
+   *
+   * @param panel map panel that owns the memory warning
+   */
   public HeapMemoryMonitor(NodusMapPanel panel) {
     this.panel = panel;
     for (MemoryPoolMXBean pool : ManagementFactory.getMemoryPoolMXBeans()) {
@@ -92,7 +98,7 @@ public final class HeapMemoryMonitor implements AutoCloseable {
     }
   }
 
-  /** A sustained high retained heap, rather than a transient allocation spike, triggers one warning. */
+  /** Triggers one warning when retained heap usage stays high after repeated collections. */
   static final class Pressure {
     private int consecutive;
     private long firstHigh;
@@ -137,7 +143,6 @@ public final class HeapMemoryMonitor implements AutoCloseable {
   private static Advice advice(boolean heapExhausted, String reason) {
     long current = Runtime.getRuntime().maxMemory() / SetJVMArgs.MIB;
     long ram = SetJVMArgs.getTotalMemory() / SetJVMArgs.MIB;
-    long automatic = SetJVMArgs.automaticHeapMiB();
     String message = heapExhausted
         ? text("Exhausted", "Nodus ran out of Java heap memory.")
         : text("Pressure", "The Java heap remains almost full after repeated garbage collections.");
@@ -156,6 +161,7 @@ public final class HeapMemoryMonitor implements AutoCloseable {
       return new Advice(message + "\n\n" + text("Pending_restart",
           "A larger heap is already configured. Restart Nodus to apply it."), false, false, 0);
     }
+    long automatic = SetJVMArgs.automaticHeapMiB();
     long recommended = recommendedMaximum(current, ram, automatic);
     if ("32".equals(System.getProperty("sun.arch.data.model"))) {
       recommended = Math.min(recommended, 1433);
@@ -198,8 +204,11 @@ public final class HeapMemoryMonitor implements AutoCloseable {
       JOptionPane.showMessageDialog(parent, text("Saved",
           "Heap settings saved. Restart Nodus to apply them."));
     } catch (IOException | IllegalArgumentException failure) {
-      JOptionPane.showMessageDialog(parent, text("Save_failed", "Unable to save heap settings:")
-          + " " + failure.getMessage(), text("Title", "Java heap memory"), JOptionPane.ERROR_MESSAGE);
+      JOptionPane.showMessageDialog(
+          parent,
+          text("Save_failed", "Unable to save heap settings:") + " " + failure.getMessage(),
+          text("Title", "Java heap memory"),
+          JOptionPane.ERROR_MESSAGE);
     }
   }
 
@@ -253,7 +262,8 @@ public final class HeapMemoryMonitor implements AutoCloseable {
       String dismiss = text("Dismiss", "Dismiss");
       if (advice.canUpdate()) {
         int selected = JOptionPane.showOptionDialog(parent, advice.message(),
-            text("Title", "Java heap memory"), JOptionPane.DEFAULT_OPTION, JOptionPane.ERROR_MESSAGE,
+            text("Title", "Java heap memory"),
+            JOptionPane.DEFAULT_OPTION, JOptionPane.ERROR_MESSAGE,
             null, new Object[] {text("Update", "Update configuration"), dismiss}, dismiss);
         if (selected == 0) {
           apply(parent, advice);

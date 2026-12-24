@@ -3,6 +3,7 @@
  * This file is part of Nodus, distributed under the GNU General Public License, version 3
  * or later. See http://www.gnu.org/licenses/.
  */
+
 package edu.uclouvain.core.nodus.gui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

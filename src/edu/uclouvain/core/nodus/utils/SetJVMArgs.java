@@ -164,7 +164,8 @@ public class SetJVMArgs {
     if (!Files.exists(backup)) {
       Files.copy(scriptFile, backup);
     }
-    Path staged = Files.createTempFile(scriptFile.toAbsolutePath().getParent(), ".jvmargs-", ".tmp");
+    Path staged =
+        Files.createTempFile(scriptFile.toAbsolutePath().getParent(), ".jvmargs-", ".tmp");
     try {
       createScript(staged, parameters, windows);
       try {
@@ -247,7 +248,8 @@ public class SetJVMArgs {
     String normalized = contents.replace("\r\n", "\n");
     if (!contents.equals(firstLine)
         && !normalized.equals(renderScript(parameters, windows, true).strip().replace("\r\n", "\n"))
-        && !normalized.equals(renderScript(parameters, windows, false).strip().replace("\r\n", "\n"))) {
+        && !normalized.equals(
+            renderScript(parameters, windows, false).strip().replace("\r\n", "\n"))) {
       return null;
     }
     // Argument files and flag files can contain additional heap options invisible to this editor.
@@ -267,9 +269,10 @@ public class SetJVMArgs {
   private static boolean isHeapArgument(String argument) {
     argument = unquoteArgument(argument);
     return argument.startsWith("-Xmx") || argument.startsWith("-Xms")
-        || argument.matches("-XX:(?:MaxHeapSize|MinHeapSize|InitialHeapSize|SoftMaxHeapSize|MaxRAM|MaxRAMPercentage|"
-            + "MinRAMPercentage|InitialRAMPercentage|MaxRAMFraction|MinRAMFraction|InitialRAMFraction)="
-            + ".+");
+        || argument.matches(
+            "-XX:(?:MaxHeapSize|MinHeapSize|InitialHeapSize|SoftMaxHeapSize|MaxRAM|"
+                + "MaxRAMPercentage|MinRAMPercentage|InitialRAMPercentage|"
+                + "MaxRAMFraction|MinRAMFraction|InitialRAMFraction)=.+");
   }
 
   private static String unquoteArgument(String argument) {
@@ -329,7 +332,8 @@ public class SetJVMArgs {
     for (String token : heap) {
       String argument = unquoteArgument(token);
       if (argument.startsWith("-Xmx") || argument.startsWith("-XX:MaxHeapSize=")) {
-        String size = argument.substring(argument.startsWith("-Xmx") ? 4 : "-XX:MaxHeapSize=".length());
+        String size =
+            argument.substring(argument.startsWith("-Xmx") ? 4 : "-XX:MaxHeapSize=".length());
         try {
           maximum = parseHeapMiB(size);
         } catch (IllegalArgumentException ignored) {
@@ -376,7 +380,7 @@ public class SetJVMArgs {
     }
   }
 
-  /** Changes the heap options for the next launch, preserving other options and the first backup. */
+  /** Changes the heap options for the next launch and preserves the other options and backup. */
   public static void writeHeapSettings(boolean automatic, long maximumMiB) throws IOException {
     writeHeapSettings(getScriptPath(), isRunningOnWindows(), automatic, maximumMiB);
   }

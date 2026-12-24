@@ -207,7 +207,7 @@ class SetJVMArgsTest {
       Path script = directory.resolve(windows ? "jvmargs.bat" : "jvmargs.sh");
       String custom = "-Dfile.encoding=UTF-8 -Dcustom=42 -XX:+UseG1GC";
       SetJVMArgs.createScript(script, "-Xmx6144m -Xms2048m " + custom, windows);
-      String original = read(script);
+      final String original = read(script);
       SetJVMArgs.migrateDefaultHeap(script, windows, 64L * 1024 * SetJVMArgs.MIB, false);
       String migrated = read(script);
       assertTrue(migrated.lines().findFirst().orElseThrow().contains(

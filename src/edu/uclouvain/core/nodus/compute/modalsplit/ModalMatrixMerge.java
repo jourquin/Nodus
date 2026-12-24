@@ -84,8 +84,9 @@ final class ModalMatrixMerge {
     }
 
     String dropSql() {
-      return (dialect == Dialect.MYSQL ? "DROP TEMPORARY TABLE IF EXISTS " : "DROP TABLE IF EXISTS ")
-          + table();
+      String drop =
+          dialect == Dialect.MYSQL ? "DROP TEMPORARY TABLE IF EXISTS " : "DROP TABLE IF EXISTS ";
+      return drop + table();
     }
 
     String upsert(String source, boolean values) {

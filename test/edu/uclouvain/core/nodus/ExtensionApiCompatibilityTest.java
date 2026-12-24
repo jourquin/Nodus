@@ -77,7 +77,8 @@ class ExtensionApiCompatibilityTest {
                 + "edu.uclouvain.core.nodus.NodusProject.getLegendLayer()"));
     // Multi-phase computations can track cancellation through report completion.
     assertTrue(
-        current.remove("public void edu.uclouvain.core.nodus.NodusMapPanel.beginCancellableTask()"));
+        current.remove(
+            "public void edu.uclouvain.core.nodus.NodusMapPanel.beginCancellableTask()"));
     assertTrue(
         current.remove("public void edu.uclouvain.core.nodus.NodusMapPanel.endCancellableTask()"));
     assertTrue(
