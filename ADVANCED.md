@@ -213,7 +213,21 @@ application startup because H2 caches this setting.
 To use another DBMS, copy its JDBC JAR and any required dependency JARs into the
 Nodus installation's `jdbcDrivers/` directory, then restart Nodus. Set the
 vendor's driver class in `jdbc.driver` and its connection URL in `jdbc.url`.
-Use `jdbc.user` and `jdbc.password` for credentials.
+Set `jdbc.user` to the database account. When Nodus prompts for the password, select
+**Remember password in the system credential store** to use macOS Keychain, Windows
+Credential Manager, or Linux Secret Service. If the store is unavailable, you can
+enter the password for the current session. Set `jdbc.password.store=system` to request
+the credential explicitly, including for custom drivers that report authentication
+failures without a standard SQL state. Projects with an empty password can continue
+to open without a prompt.
+
+When a project uses a nonempty `jdbc.password` entry, Nodus offers to migrate it after
+connecting. It verifies the saved credential before removing the entry from the `.nodus`
+file and its `.nodus.local` sidecar. The database password stays the same. A moved or
+shared project can ask for the password again because the saved credential is scoped to
+the original project path, JDBC driver, connection, and account. Enter credentials
+separately from the JDBC URL. Migration applies to `jdbc.password` entries in the current
+project files. Copies and backups may still contain the original password.
 
 Nodus checks the driver's installation location and uses the selected driver
 for the connection. For H2, HSQLDB, MariaDB and PostgreSQL, project URLs accept
@@ -237,7 +251,7 @@ cannot provide that rollback protection. For a new database, use the bundled Mar
 jdbc.driver=org.mariadb.jdbc.Driver
 jdbc.url=jdbc:mariadb://127.0.0.1:3306/DatabaseName
 jdbc.user=your-username
-jdbc.password=your-password
+jdbc.password.store=system
 ```
 
 The database and account must already exist. The MariaDB driver can connect to MariaDB or MySQL

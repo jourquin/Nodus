@@ -43,6 +43,7 @@ import com.bbn.openmap.proj.coords.LatLonPoint;
 import com.bbn.openmap.tools.drawing.NodusOMDrawingTool;
 import com.bbn.openmap.tools.drawing.NodusOMDrawingToolLauncher;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
+import edu.uclouvain.core.nodus.database.JdbcPasswordStore;
 import edu.uclouvain.core.nodus.database.ProjectFilesTools;
 import edu.uclouvain.core.nodus.database.dbf.DBFField;
 import edu.uclouvain.core.nodus.mappanel.MapMenus;
@@ -57,6 +58,7 @@ import edu.uclouvain.core.nodus.utils.ProjectLocker;
 import edu.uclouvain.core.nodus.utils.ScriptRunner;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
@@ -74,7 +76,9 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -131,6 +135,80 @@ public class NodusProjectOpenWorkflowTest {
       assertEquals(
           hsql ? JDBCUtils.DB_HSQLDB : JDBCUtils.DB_H2,
           fixture.project.getLocalProperty(NodusC.PROP_EMBEDDED_DB, -1));
+    }
+  }
+
+  @TestFactory
+  Stream<DynamicTest> jdbcPasswordMigrationAndSessionFallbackOpenRealDatabases() {
+    return Stream.of(false, true).map(hsql -> DynamicTest.dynamicTest(
+        hsql ? "HSQLDB" : "H2", () -> checkJdbcPasswordMigration(hsql)));
+  }
+
+  private void checkJdbcPasswordMigration(boolean hsql) throws Exception {
+    try (Fixture fixture = new Fixture(hsql)) {
+      Path file = directory.resolve("project.nodus");
+      Path sidecar = directory.resolve("project.nodus.local");
+      String password = "test-password-\u00e9";
+      Files.writeString(file, "\n# Keep this comment\njdbc.password=test-password-\\u00e9\n",
+          StandardOpenOption.APPEND);
+      Files.writeString(sidecar, "jdbc.password=old-local-copy\n", StandardOpenOption.APPEND);
+
+      Map<String, String> saved = new HashMap<>();
+      List<ProjectJdbcPasswords.PromptReason> prompts = new ArrayList<>();
+      boolean[] unavailable = {false};
+      fixture.project.testPasswordStore = new JdbcPasswordStore() {
+        @Override
+        public String find(String key) throws IOException {
+          if (unavailable[0]) {
+            throw new IOException("Unavailable store");
+          }
+          return saved.get(key);
+        }
+
+        @Override
+        public void save(String key, String value) {
+          assertFalse(unavailable[0]);
+          saved.put(key, value);
+        }
+      };
+      fixture.project.testPasswordDialogs = new ProjectJdbcPasswords.Dialogs() {
+        @Override
+        public ProjectJdbcPasswords.Entry password(ProjectJdbcPasswords.PromptReason reason) {
+          prompts.add(reason);
+          return new ProjectJdbcPasswords.Entry(password, false);
+        }
+
+        @Override
+        public ProjectJdbcPasswords.MigrationChoice migrate() {
+          return ProjectJdbcPasswords.MigrationChoice.MIGRATE;
+        }
+
+        @Override
+        public void warn(ProjectJdbcPasswords.Warning warning) {
+          throw new AssertionError(warning);
+        }
+      };
+
+      fixture.open();
+      assertEquals(List.of(password), List.copyOf(saved.values()));
+      assertEquals(password, fixture.project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD));
+      String migrated = Files.readString(file);
+      assertTrue(migrated.contains("# Keep this comment"));
+      assertTrue(migrated.contains("jdbc.password.store=system"));
+      assertFalse(migrated.contains("jdbc.password="));
+      assertFalse(Files.readString(sidecar).contains("jdbc.password="));
+      fixture.closeProject();
+
+      fixture.open();
+      assertTrue(prompts.isEmpty());
+      fixture.closeProject();
+
+      unavailable[0] = true;
+      fixture.open();
+      assertEquals(List.of(ProjectJdbcPasswords.PromptReason.UNAVAILABLE), prompts);
+      fixture.closeProject();
+      assertFalse(Files.readString(sidecar).contains("jdbc.password="));
+      assertEquals(migrated, Files.readString(file));
     }
   }
 
@@ -1052,6 +1130,8 @@ public class NodusProjectOpenWorkflowTest {
     ProjectTrustChoice trustChoice = ProjectTrustChoice.REGISTER;
     List<String> changedCode = List.of();
     int trustPrompts;
+    JdbcPasswordStore testPasswordStore;
+    ProjectJdbcPasswords.Dialogs testPasswordDialogs;
 
     OpeningProject(Panel panel) {
       super(panel);
@@ -1060,6 +1140,16 @@ public class NodusProjectOpenWorkflowTest {
     @Override
     Path preferencesHome() {
       return directory.resolve("preferences");
+    }
+
+    @Override
+    JdbcPasswordStore jdbcPasswordStore() {
+      return testPasswordStore == null ? super.jdbcPasswordStore() : testPasswordStore;
+    }
+
+    @Override
+    ProjectJdbcPasswords.Dialogs jdbcPasswordDialogs(String user) {
+      return testPasswordDialogs == null ? super.jdbcPasswordDialogs(user) : testPasswordDialogs;
     }
 
     @Override

@@ -37,6 +37,7 @@ projects. This index does not replace those texts.
 - [Guava][guava] `guava-*` — 33.8.0-jre — Apache-2.0
 - Guava `failureaccess-*` — 1.0.3 — Apache-2.0
 - [J4R][j4r] `j4r-*` — 1.1.1 — LGPL-3.0
+- [Java Native Access](https://github.com/java-native-access/jna) `jna-*` — 5.19.1 — Apache-2.0 or LGPL-2.1-or-later
 - [JavaDBF4Nodus][javadbf] `javadbf4nodus-*` — 1.12.4 — LGPL-3.0
 - [JCheckList][jchecklist] `JCheckList.jar` — Unversioned filename — Apache-2.0
 - [JFreeChart][jfreechart] `jfreechart-*` — 1.5.6 — LGPL-2.1-or-later

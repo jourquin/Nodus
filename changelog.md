@@ -657,6 +657,7 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - MAX_DETOUR_REF_MODE can now be set in the assignment GUI
 - Use mode and means names (if defined) where possible in the GUI
 - Harden JDBC connection setup when opening a project (security enforcing)
-- Ask user to trust or not a project that runs a Groovy script or loads plugins
+- Ask user to trust or not a project that runs a Groovy script or loads plugins (security enforcing)
+- Migrate database password in the operating system’s credential store (security enforcing)
 
 

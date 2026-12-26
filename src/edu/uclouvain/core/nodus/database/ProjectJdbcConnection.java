@@ -267,6 +267,15 @@ public final class ProjectJdbcConnection {
   }
 
   /**
+   * Supplies a resolved password to the validated connection settings.
+   * @param password database password for this project opening
+   * @return the same validated connection with the resolved password
+   */
+  public ProjectJdbcConnection withPassword(String password) {
+    return new ProjectJdbcConnection(driverClass, url, user, password);
+  }
+
+  /**
    * Opens a transaction-enabled connection using the selected driver.
    *
    * @return a connection owned by the caller

@@ -40,6 +40,7 @@ import com.bbn.openmap.util.I18n;
 import com.bbn.openmap.util.PropUtils;
 import edu.uclouvain.core.nodus.compute.rules.NodeRulesReader;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
+import edu.uclouvain.core.nodus.database.JdbcPasswordStore;
 import edu.uclouvain.core.nodus.database.LocalDatabaseServer;
 import edu.uclouvain.core.nodus.database.MySqlStorageEngines;
 import edu.uclouvain.core.nodus.database.ProjectFilesTools;
@@ -734,6 +735,8 @@ public class NodusProject implements ShapeConstants {
           NodusC.PROP_ADD_POLITICAL_BOUNDARIES,
           Boolean.toString(nodusMapPanel.isPoliticalBoundariesAdded()));
 
+      // The runtime copy is for JDBC callers only. Never copy a password to the sidecar.
+      localProperties.remove(NodusC.PROP_JDBC_PASSWORD);
       new PropertiesFileSave()
           .save(Path.of(projectResourceFileNameAndPath + NodusC.TYPE_LOCAL), localProperties);
 
@@ -2404,7 +2407,6 @@ public class NodusProject implements ShapeConstants {
 
     String defaultURL = "";
     String defaultUser = "";
-    String defaultPassword = "";
     int tcpPort = 0;
 
     String dbName = localProperties.getProperty(NodusC.PROP_PROJECT_DOTNAME);
@@ -2450,25 +2452,23 @@ public class NodusProject implements ShapeConstants {
         projectProperties.getProperty(
             NodusC.PROP_JDBC_DRIVER, ProjectJdbcConnection.defaultDriver(jdbcURL));
     String userName = projectProperties.getProperty(NodusC.PROP_JDBC_USERNAME, defaultUser);
-    String password = projectProperties.getProperty(NodusC.PROP_JDBC_PASSWORD, defaultPassword);
     localProperties.setProperty(NodusC.PROP_JDBC_USERNAME, userName);
-    localProperties.setProperty(NodusC.PROP_JDBC_PASSWORD, password);
     localProperties.setProperty(NodusC.PROP_JDBC_DRIVER, jdbcDriver);
     localProperties.setProperty(NodusC.PROP_JDBC_URL, jdbcURL);
     try {
       ProjectJdbcConnection settings =
-          ProjectJdbcConnection.prepare(jdbcDriver, jdbcURL, userName, password);
-      databaseServer =
-          LocalDatabaseServer.start(
-              projectProperties,
-              defaultEmbeddedDbms,
-              Path.of(projectPath),
-              dbName,
-              tcpPort,
-              userName,
-              password);
-      jdbcConnection = settings.connect();
-      jdbcSettings = settings;
+          ProjectJdbcConnection.prepare(jdbcDriver, jdbcURL, userName, "");
+      ProjectJdbcPasswords passwords = new ProjectJdbcPasswords(
+          Path.of(projectResourceFileNameAndPath), projectProperties, jdbcPasswordStore(),
+          jdbcDriver, userName);
+      int engine = defaultEmbeddedDbms;
+      int port = tcpPort;
+      if (!passwords.connect(password -> connectProjectDatabase(settings.withPassword(password),
+          engine, Path.of(projectPath), dbName, port, userName, password),
+          jdbcPasswordDialogs(userName))) {
+        cleanupFailedProjectOpen();
+        return;
+      }
     } catch (Exception ex) {
       try {
         reportProjectOpenError(ex);
@@ -2628,6 +2628,28 @@ public class NodusProject implements ShapeConstants {
       showProjectCodeWarning(e);
     }
     return true;
+  }
+
+  private void connectProjectDatabase(ProjectJdbcConnection settings, int engine, Path directory,
+      String databaseName, int port, String user, String password) throws Exception {
+    databaseServer = LocalDatabaseServer.start(
+        projectProperties, engine, directory, databaseName, port, user, password);
+    try {
+      jdbcConnection = settings.connect();
+    } catch (SQLException | RuntimeException e) {
+      shutdownLocalDatabaseServer();
+      throw e;
+    }
+    jdbcSettings = settings;
+    localProperties.setProperty(NodusC.PROP_JDBC_PASSWORD, password);
+  }
+
+  JdbcPasswordStore jdbcPasswordStore() {
+    return JdbcPasswordDialog.systemStore();
+  }
+
+  ProjectJdbcPasswords.Dialogs jdbcPasswordDialogs(String user) {
+    return new JdbcPasswordDialog(nodusMapPanel, user);
   }
 
   private List<String> configuredAssignmentScripts() {
