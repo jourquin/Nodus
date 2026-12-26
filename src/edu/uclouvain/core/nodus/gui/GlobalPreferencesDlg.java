@@ -358,8 +358,16 @@ public class GlobalPreferencesDlg extends EscapeDialog {
     addControl(performancePanel, heapStatus, 2, 8);
     addSection(performancePanel, 0, 2, 2);
 
+    JPanel footer = new JPanel(new BorderLayout());
+    getContentPane().add(footer, BorderLayout.SOUTH);
+    JPanel projectActions = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 4));
+    JButton registeredProjects = new JButton(i18n.get(GlobalPreferencesDlg.class,
+        "Registered_projects", "Registered projects..."));
+    registeredProjects.addActionListener(event -> RegisteredProjectsDlg.showDialog(this));
+    projectActions.add(registeredProjects);
+    footer.add(projectActions, BorderLayout.LINE_START);
     final JPanel buttonPane = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 4));
-    getContentPane().add(buttonPane, BorderLayout.SOUTH);
+    footer.add(buttonPane, BorderLayout.LINE_END);
 
     final JButton okButton = new JButton(i18n.get(GlobalPreferencesDlg.class, "Ok", "OK"));
     GUIUtils.setToolTip(

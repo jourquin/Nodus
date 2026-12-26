@@ -61,6 +61,11 @@ class ExtensionApiCompatibilityTest {
     assertTrue(
         current.remove(
             "public boolean edu.uclouvain.core.nodus.NodusProject.canSaveNetworkEdits()"));
+    // Assignment algorithms use the project-owned gate for verified scripts.
+    assertTrue(
+        current.remove(
+            "public boolean edu.uclouvain.core.nodus.NodusProject.runApprovedAssignmentScript"
+                + "(java.lang.String)"));
     // SQL writers share these additive accessors without changing any existing entry point.
     assertTrue(
         current.remove("public int edu.uclouvain.core.nodus.NodusMapPanel.getSqlBatchSize()"));

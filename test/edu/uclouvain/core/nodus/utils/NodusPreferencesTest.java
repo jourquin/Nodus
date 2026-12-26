@@ -24,6 +24,7 @@ package edu.uclouvain.core.nodus.utils;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.uclouvain.core.nodus.NodusC;
@@ -91,6 +92,49 @@ class NodusPreferencesTest {
     assertEquals(preferences, NodusPreferences.load(home));
     assertTrue(Files.isRegularFile(home.resolve(".nodus9.properties")));
     assertFalse(Files.exists(home.resolve(".nodus8.properties")));
+  }
+
+  @Test
+  void aStaleApplicationSavePreservesCurrentProjectRegistrations() throws Exception {
+    Path project = home.resolve("Local project.nodus");
+    Path other = home.resolve("Other project.nodus");
+    NodusPreferences.registerProjectCode(home, project, "initial");
+    Properties stale = NodusPreferences.load(home);
+    NodusPreferences.registerProjectCode(home, project, "updated");
+    NodusPreferences.registerProjectCode(home, other, "other");
+
+    stale.setProperty("locale", "fr_FR");
+    NodusPreferences.save(home, stale);
+    assertEquals("updated", NodusPreferences.registeredProjectCode(home, project));
+    assertEquals("other", NodusPreferences.registeredProjectCode(home, other));
+    assertEquals("fr_FR", NodusPreferences.load(home).getProperty("locale"));
+  }
+
+  @Test
+  void unregisteringAMissingProjectSurvivesAStalePreferencesSave() throws Exception {
+    Path moved = Files.createFile(home.resolve("Ancien projet É.nodus")).toRealPath();
+    Path other = moved.resolveSibling("Other project.nodus");
+    Properties settings = new Properties();
+    settings.setProperty("locale", "fr_FR");
+    NodusPreferences.rememberRecentProject(settings, moved.toString());
+    NodusPreferences.save(home, settings);
+    NodusPreferences.registerProjectCode(home, other, "other");
+    NodusPreferences.registerProjectCode(home, moved, "moved");
+    Properties stale = NodusPreferences.load(home);
+    Files.delete(moved);
+
+    assertEquals(List.of(moved.toString(), other.toString()),
+        NodusPreferences.getRegisteredProjects(home));
+    NodusPreferences.unregisterProject(home, moved.toString());
+    NodusPreferences.unregisterProject(home, moved.toString());
+    assertEquals("fr_FR", NodusPreferences.load(home).getProperty("locale"));
+    assertEquals(List.of(moved.toString()),
+        NodusPreferences.getRecentProjects(NodusPreferences.load(home)));
+
+    NodusPreferences.save(home, stale);
+    assertNull(NodusPreferences.registeredProjectCode(home, moved));
+    assertEquals("other", NodusPreferences.registeredProjectCode(home, other));
+    assertEquals(List.of(other.toString()), NodusPreferences.getRegisteredProjects(home));
   }
 
   @Test

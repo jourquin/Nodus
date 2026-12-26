@@ -36,6 +36,7 @@ import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiPredicate;
@@ -79,6 +80,7 @@ public class ModalSplitMethodsLoader {
 
   /** Confirmation callback receiving the original JAR and the proposed Nodus 8 backup. */
   private final BiPredicate<File, File> upgradeConfirmation;
+  private final Map<File, File> originalArchives;
 
   /** Archives rejected during this load, also excluded from general plugin discovery. */
   private final Set<File> skippedPluginJars = new HashSet<>();
@@ -102,6 +104,23 @@ public class ModalSplitMethodsLoader {
   public ModalSplitMethodsLoader(NodusProject nodusProject) {
     this(
         nodusProject,
+        ModalSplitMethodsLoader::showIncompatibility,
+        ModalSplitMethodsLoader::confirmUpgrade);
+  }
+
+  /**
+   * Loads the built-in methods and any verified, project-scoped plugin archives.
+   *
+   * @param project the opening project
+   * @param plugins private copies of approved archives, or null for built-in methods only
+   * @return the loader used for this opening
+   */
+  public static ModalSplitMethodsLoader forProjectOpen(
+      NodusProject project, ProjectCode.StagedPlugins plugins) {
+    return new ModalSplitMethodsLoader(
+        project,
+        plugins == null ? null : plugins.directory(),
+        plugins == null ? Map.of() : plugins.sources(),
         ModalSplitMethodsLoader::showIncompatibility,
         ModalSplitMethodsLoader::confirmUpgrade);
   }
@@ -149,7 +168,22 @@ public class ModalSplitMethodsLoader {
       NodusProject nodusProject,
       Consumer<String> incompatibilityReporter,
       BiPredicate<File, File> upgradeConfirmation) {
+    this(
+        nodusProject,
+        new File(nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTPATH)),
+        Map.of(),
+        incompatibilityReporter,
+        upgradeConfirmation);
+  }
+
+  private ModalSplitMethodsLoader(
+      NodusProject nodusProject,
+      File pluginDirectory,
+      Map<File, File> originalArchives,
+      Consumer<String> incompatibilityReporter,
+      BiPredicate<File, File> upgradeConfirmation) {
     this.nodusProject = nodusProject;
+    this.originalArchives = originalArchives;
     this.incompatibilityReporter = Objects.requireNonNull(incompatibilityReporter);
     this.upgradeConfirmation = Objects.requireNonNull(upgradeConfirmation);
 
@@ -171,10 +205,8 @@ public class ModalSplitMethodsLoader {
       }
     }
 
-    String projectDirectory = nodusProject.getLocalProperty(NodusC.PROP_PROJECT_DOTPATH);
-    directory = new File(projectDirectory);
-
-    if (!directory.exists()) {
+    directory = pluginDirectory;
+    if (directory == null || !directory.exists()) {
       return;
     }
 
@@ -230,13 +262,17 @@ public class ModalSplitMethodsLoader {
         if (!ModalPluginUpgrader.needsUpgrade(jar.toPath())) {
           continue;
         }
-        File backup = ModalPluginUpgrader.backup(jar.toPath()).toFile();
+        File original = originalArchives.getOrDefault(jar, jar);
+        File backup = ModalPluginUpgrader.backup(original.toPath()).toFile();
         if (backup.exists()) {
           throw new IOException(
               "The backup already exists: " + backup + ". It will not be overwritten.");
         }
-        if (upgradeConfirmation.test(jar, backup)) {
+        if (upgradeConfirmation.test(original, backup)) {
           ModalPluginUpgrader.upgrade(jar.toPath(), classPath.getJarFiles());
+          if (!jar.equals(original)) {
+            ModalPluginUpgrader.publishUpgrade(jar.toPath(), original.toPath());
+          }
         } else {
           skipped.add(jar);
           // Declining the interactive prompt needs no second dialog.

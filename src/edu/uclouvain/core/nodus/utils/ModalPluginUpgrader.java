@@ -159,19 +159,36 @@ final class ModalPluginUpgrader {
         }
       }
       validate(staged, original, dependencies, classes);
-      if (!Arrays.equals(fingerprint, fingerprint(original))) {
-        throw new IOException("The plugin changed during conversion. Please reopen the project.");
-      }
-      Files.copy(original, backup);
-      if (!Arrays.equals(fingerprint, fingerprint(backup))
-          || !Arrays.equals(fingerprint, fingerprint(original))) {
-        throw new IOException("The plugin changed while creating its backup. Upgrade cancelled.");
-      }
-      Files.move(
-          staged, original, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      install(staged, original, backup, fingerprint);
     } finally {
       Files.deleteIfExists(staged);
     }
+  }
+
+  /** Publishes an explicitly approved migration prepared in a verified private copy. */
+  static void publishUpgrade(Path upgraded, Path original) throws IOException {
+    byte[] expected = fingerprint(backup(upgraded));
+    Path staged = Files.createTempFile(original.getParent(), ".nodus9-", ".tmp");
+    try {
+      Files.copy(upgraded, staged, StandardCopyOption.REPLACE_EXISTING);
+      install(staged, original, backup(original), expected);
+    } finally {
+      Files.deleteIfExists(staged);
+    }
+  }
+
+  private static void install(Path staged, Path original, Path backup, byte[] expected)
+      throws IOException {
+    if (!Arrays.equals(expected, fingerprint(original))) {
+      throw new IOException("The plugin changed during conversion. Please reopen the project.");
+    }
+    Files.copy(original, backup);
+    if (!Arrays.equals(expected, fingerprint(backup))
+        || !Arrays.equals(expected, fingerprint(original))) {
+      throw new IOException("The plugin changed while creating its backup. Upgrade cancelled.");
+    }
+    Files.move(
+        staged, original, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
   }
 
   /** Loads staged types and resolves their signatures without running plugin initialization. */
@@ -206,7 +223,7 @@ final class ModalPluginUpgrader {
   }
 
   /** Detects changes to a JAR between preparation and installation. */
-  private static byte[] fingerprint(Path path) throws IOException {
+  static byte[] fingerprint(Path path) throws IOException {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       try (InputStream in = Files.newInputStream(path)) {

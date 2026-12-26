@@ -57,6 +57,8 @@ import edu.uclouvain.core.nodus.swing.GUIUtils;
 import edu.uclouvain.core.nodus.utils.CommentedProperties;
 import edu.uclouvain.core.nodus.utils.ModalSplitMethodsLoader;
 import edu.uclouvain.core.nodus.utils.NodusFileFilter;
+import edu.uclouvain.core.nodus.utils.NodusPreferences;
+import edu.uclouvain.core.nodus.utils.ProjectCode;
 import edu.uclouvain.core.nodus.utils.ProjectLocker;
 import edu.uclouvain.core.nodus.utils.PropertiesFileSave;
 import edu.uclouvain.core.nodus.utils.ScriptRunner;
@@ -64,6 +66,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Container;
 import java.awt.Frame;
+import java.awt.GraphicsEnvironment;
 import java.awt.Insets;
 import java.awt.Window;
 import java.awt.geom.Point2D;
@@ -248,6 +251,15 @@ public class NodusProject implements ShapeConstants {
 
   /** Full path to the projet's resource file. */
   private String projectResourceFileNameAndPath;
+
+  private ProjectCode approvedProjectCode;
+  private ProjectCode.StagedPlugins stagedProjectPlugins;
+
+  enum ProjectTrustChoice {
+    CANCEL,
+    SKIP,
+    REGISTER
+  }
 
   /** Added to the "File open" dialog, to force the reimport of all layers in the database. */
   private JCheckBox reImportCheckBox = new JCheckBox();
@@ -1040,6 +1052,16 @@ public class NodusProject implements ShapeConstants {
   /** Releases project-specific object graphs after all project state has been saved. */
   private void disposeProjectObjectGraph() {
     ModalSplitMethodsLoader.disposeAvailableModalSplitMethods();
+    approvedProjectCode = null;
+    if (stagedProjectPlugins != null) {
+      try {
+        stagedProjectPlugins.close();
+      } catch (IOException e) {
+        System.err.println("Unable to remove temporary project plugins: " + e.getMessage());
+      } finally {
+        stagedProjectPlugins = null;
+      }
+    }
     jdbcSettings = null;
     disposeLocationHandlers(nodesLocationHandler);
     nodesLocationHandler = null;
@@ -1801,10 +1823,13 @@ public class NodusProject implements ShapeConstants {
         getLocalProperty(NodusC.PROP_RENDERING_SCALE_THRESHOLD, (float) -1));
     NodeRulesReader.fixExclusionTableIfNeeded(this);
     serviceHandler = createServiceHandler();
-    ModalSplitMethodsLoader modalMethods = new ModalSplitMethodsLoader(this);
-    // Modal JAR migration must finish before a general plugin loader can cache the old classes.
-    nodusMapPanel.loadPlugins(
-        getLocalProperty(NodusC.PROP_PROJECT_DOTPATH), true, modalMethods.getSkippedPluginJars());
+    ModalSplitMethodsLoader modalMethods =
+        ModalSplitMethodsLoader.forProjectOpen(this, stagedProjectPlugins);
+    if (stagedProjectPlugins != null) {
+      // Modal JAR migration must finish before a general plugin loader can cache the old classes.
+      nodusMapPanel.loadPlugins(
+          stagedProjectPlugins.directory().getPath(), true, modalMethods.getSkippedPluginJars());
+    }
     runProjectLifecycleScriptAsync(
         true, false, () -> checkStorageEnginesBeforeOpening(this::completeProjectOpenUi));
   }
@@ -1972,20 +1997,48 @@ public class NodusProject implements ShapeConstants {
   /** Runs the project Groovy hook asynchronously and resumes the workflow on the EDT. */
   private void runProjectLifecycleScriptAsync(
       boolean openProjectFlag, boolean closeProjectFlag, Runnable onDone) {
-    if (localProperties == null) {
+    if (approvedProjectCode == null || !approvedProjectCode.hasHook()) {
       onDone.run();
       return;
     }
 
-    String scriptFileName =
-        localProperties.getProperty(NodusC.PROP_PROJECT_DOTPATH)
-            + localProperties.getProperty(NodusC.PROP_PROJECT_DOTNAME)
-            + NodusC.TYPE_GROOVY;
-    ScriptRunner scriptRunner = new ScriptRunner(scriptFileName);
+    final ScriptRunner scriptRunner;
+    try {
+      scriptRunner = approvedProjectCode.hookRunner();
+    } catch (IOException e) {
+      showProjectCodeWarning(e);
+      onDone.run();
+      return;
+    }
     scriptRunner.setVariable("nodusMapPanel", nodusMapPanel);
     scriptRunner.setVariable("openProject", openProjectFlag);
     scriptRunner.setVariable("closeProject", closeProjectFlag);
     scriptRunner.runAsync(true, success -> onDone.run());
+  }
+
+  /**
+   * Runs the verified post-assignment script for this opening when approved.
+   *
+   * @param name script selected in the assignment settings
+   * @return whether the script succeeded or was skipped
+   */
+  public boolean runApprovedAssignmentScript(String name) {
+    ProjectCode approved = approvedProjectCode;
+    if (approved == null) {
+      return true;
+    }
+    try {
+      ScriptRunner runner = approved.assignmentRunner(name);
+      if (runner == null) {
+        showProjectCodeWarning(new IOException("Reopen the project to approve this script."));
+        return true;
+      }
+      runner.setVariable("nodusMapPanel", getNodusMapPanel());
+      return runner.run(false);
+    } catch (IOException e) {
+      showProjectCodeWarning(e);
+      return true;
+    }
   }
 
   /**
@@ -2170,6 +2223,7 @@ public class NodusProject implements ShapeConstants {
    */
   public void openProject(String projectName) throws OutOfMemoryError {
 
+    approvedProjectCode = null;
     jdbcSettings = null;
     NodusC.restoreApplicationSettings();
     storageEngineCheckGeneration++;
@@ -2286,9 +2340,6 @@ public class NodusProject implements ShapeConstants {
             ? name.substring(0, name.length() - NodusC.TYPE_NODUS.length())
             : name;
     localProperties.setProperty(NodusC.PROP_PROJECT_DOTNAME, projectDotName);
-    nodusMapPanel.getNodusProperties().setProperty(NodusC.PROP_LAST_PATH, projectPath);
-    nodusMapPanel.getNodusProperties().setProperty(NodusC.PROP_LAST_PROJECT, name);
-
     // Try to lock this project
     if (!ProjectLocker.createLock(this)) {
       JOptionPane.showMessageDialog(
@@ -2300,13 +2351,19 @@ public class NodusProject implements ShapeConstants {
       return;
     }
 
+    nodusMapPanel.setFileMenuBusy(true);
+    if (!prepareProjectCode(Path.of(projectResourceFileNameAndPath))) {
+      cleanupFailedProjectOpen();
+      return;
+    }
+    nodusMapPanel.getNodusProperties().setProperty(NodusC.PROP_LAST_PATH, projectPath);
+    nodusMapPanel.getNodusProperties().setProperty(NodusC.PROP_LAST_PROJECT, name);
+
     // Test the validity of the dbf files in the project
     if (!validateProjectFiles(localProperties)) {
       cleanupFailedProjectOpen();
       return;
     }
-
-    nodusMapPanel.setFileMenuBusy(true);
 
     // Load styles from property file
     styles.initialize(this);
@@ -2529,6 +2586,110 @@ public class NodusProject implements ShapeConstants {
     linksLocationHandler = new NodusLocationHandler[linkLayerNames.size()];
 
     loadNodeLayersAsync(nodeLayerNames, linkLayerNames, 0, 0);
+  }
+
+  private boolean prepareProjectCode(Path project) {
+    try {
+      ProjectCode code = ProjectCode.inspect(project, configuredAssignmentScripts());
+      Path home = preferencesHome();
+      String registered = NodusPreferences.registeredProjectCode(home, code.project());
+      if (registered == null && !code.hasCode()) {
+        return true;
+      }
+
+      String fingerprints = code.fingerprints();
+      boolean register = !fingerprints.equals(registered);
+      if (register) {
+        ProjectTrustChoice choice = chooseProjectTrust(
+            code.project(), registered != null,
+            registered == null ? List.of() : code.changesFrom(registered));
+        if (choice != ProjectTrustChoice.REGISTER) {
+          return choice == ProjectTrustChoice.SKIP;
+        }
+      }
+      var plugins = code.stagePlugins();
+      try {
+        if (register) {
+          NodusPreferences.registerProjectCode(home, code.project(), fingerprints);
+        }
+      } catch (IOException e) {
+        if (plugins != null) {
+          try {
+            plugins.close();
+          } catch (IOException cleanup) {
+            e.addSuppressed(cleanup);
+          }
+        }
+        throw e;
+      }
+      stagedProjectPlugins = plugins;
+      approvedProjectCode = code;
+    } catch (IOException | SecurityException e) {
+      showProjectCodeWarning(e);
+    }
+    return true;
+  }
+
+  private List<String> configuredAssignmentScripts() {
+    String scriptKey = NodusC.PROP_ASSIGNMENT_POST_ASSIGNMENT_SCRIPT;
+    String runKey = NodusC.PROP_ASSIGNMENT_RUN_POST_ASSIGNMENT_SCRIPT;
+    String defaultScript = localProperties.getProperty(scriptKey, "");
+    return localProperties.stringPropertyNames().stream()
+        .filter(key -> key.startsWith(runKey) && "1".equals(localProperties.getProperty(key)))
+        .map(key -> localProperties.getProperty(scriptKey + key.substring(runKey.length()),
+            defaultScript))
+        .filter(name -> !name.isBlank())
+        .distinct().toList();
+  }
+
+  /** Returns the private preferences directory. */
+  Path preferencesHome() {
+    return Path.of(System.getProperty("user.home"));
+  }
+
+  /** Asks whether to register the current project's code fingerprints. */
+  ProjectTrustChoice chooseProjectTrust(Path project, boolean registered, List<String> changes) {
+    if (GraphicsEnvironment.isHeadless()) {
+      return ProjectTrustChoice.SKIP;
+    }
+    String message = registered
+        ? i18n.get(NodusProject.class, "Project_code_changed",
+            "The registered project's scripts or plugins have changed.")
+        : i18n.get(NodusProject.class, "Project_code_unregistered",
+            "This project is not registered. Do you trust its scripts and plugins?");
+    StringBuilder details = new StringBuilder(message).append('\n').append(project);
+    changes.stream().limit(8).forEach(name -> details.append('\n').append(name));
+    details.append("\n\n").append(i18n.get(NodusProject.class, "Project_code_permissions",
+        "Project code can access files and run programs with your permissions."));
+
+    Object[] options = {
+      i18n.get(NodusProject.class, "Cancel_project_open", "Cancel"),
+      i18n.get(NodusProject.class, "Open_without_scripts_or_plugins", "Open without scripts and plugins"),
+      i18n.get(NodusProject.class, "Trust_and_register", "Trust and register")
+    };
+    int choice = JOptionPane.showOptionDialog(
+        nodusMapPanel, details.toString(),
+        i18n.get(NodusProject.class, "Project_code_title", "Trust project code?"),
+        JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]);
+    return switch (choice) {
+      case 1 -> ProjectTrustChoice.SKIP;
+      case 2 -> ProjectTrustChoice.REGISTER;
+      default -> ProjectTrustChoice.CANCEL;
+    };
+  }
+
+  private void showProjectCodeWarning(Exception failure) {
+    String message = i18n.get(NodusProject.class, "Project_code_skipped",
+        "Nodus skipped project code because it could not verify the current files or save approval.")
+        + "\n" + failure.getMessage();
+    if (GraphicsEnvironment.isHeadless()) {
+      System.err.println(message);
+    } else if (SwingUtilities.isEventDispatchThread()) {
+      nodusMapPanel.showAssignmentMessage(message, JOptionPane.WARNING_MESSAGE);
+    } else {
+      SwingUtilities.invokeLater(
+          () -> nodusMapPanel.showAssignmentMessage(message, JOptionPane.WARNING_MESSAGE));
+    }
   }
 
   /** Reload the project. Can be used when new node/link layers are added/removed to the project. */

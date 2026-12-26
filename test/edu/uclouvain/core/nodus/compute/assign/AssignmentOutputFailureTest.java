@@ -27,13 +27,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.assign.workers.AllOrNothingAssignmentWorker;
 import edu.uclouvain.core.nodus.compute.assign.workers.AssignmentWorker;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.testing.AssignmentOutputFixture;
 import edu.uclouvain.core.nodus.testing.AssignmentOutputFixture.Fault;
+import edu.uclouvain.core.nodus.utils.ProjectCode;
 import edu.uclouvain.core.nodus.utils.SoundPlayer;
 import edu.uclouvain.core.nodus.utils.WorkQueue;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -319,6 +322,11 @@ class AssignmentOutputFailureTest {
         directory.resolve("after.groovy"),
         "new File(nodusMapPanel.nodusProject.getLocalProperty('project.path'), "
             + "'post-ran').text='done'\n");
+    Path projectFile = directory.resolve("assignment-output.nodus");
+    Files.writeString(projectFile, "");
+    Field approval = NodusProject.class.getDeclaredField("approvedProjectCode");
+    approval.setAccessible(true);
+    approval.set(project, ProjectCode.inspect(projectFile, List.of("after.groovy")));
     AssignmentParameters parameters = project.parameters(1);
     parameters.setNbIterations(1);
     parameters.setRunPostAssignmentScript(true);

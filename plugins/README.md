@@ -4,6 +4,12 @@ The installer includes the plugin source and compile scripts. To build either pl
 JDK 17 or newer with `javac` and `jar` on your PATH and keep `nodus9.jar` and `lib/` in the Nodus
 root directory. The scripts place their JARs in this directory. Restart Nodus to load them.
 
+For project-specific plugins, **Trust and register** approves the current JARs.
+Nodus loads verified copies and asks again if the project code changes. A
+project JAR's manifest `Class-Path` can refer to local archive files within the
+project folder. An approved legacy plugin migration updates the original JAR
+and its backup, so the migrated version is reviewed on the next opening.
+
 
 ## Sample plugin
 

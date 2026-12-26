@@ -26,11 +26,15 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -51,7 +55,9 @@ import java.util.Set;
 public final class NodusPreferences {
 
   /** Current application preferences filename. */
-  private static final String FILE_NAME = ".nodus9.properties";
+  static final String FILE_NAME = ".nodus9.properties";
+  private static final String LOCK_FILE = FILE_NAME + ".lock";
+  private static final String PROJECT_TRUST_PREFIX = "trustedProject.";
   private static final String RECENT_PROJECT_PREFIX = "recentProject.";
   private static final int RECENT_PROJECT_LIMIT = 5;
 
@@ -154,6 +160,128 @@ public final class NodusPreferences {
    * @throws IOException If the preferences cannot be written
    */
   public static void save(Path home, Properties properties) throws IOException {
+    withLock(home, () -> {
+      Properties merged = new Properties();
+      merged.putAll(properties);
+      merged.stringPropertyNames().stream()
+          .filter(name -> name.startsWith(PROJECT_TRUST_PREFIX))
+          .forEach(merged::remove);
+      Properties fromDisk = readTrustPreferences(home);
+      for (String name : fromDisk.stringPropertyNames()) {
+        if (name.startsWith(PROJECT_TRUST_PREFIX)) {
+          merged.setProperty(name, fromDisk.getProperty(name));
+        }
+      }
+      saveLocked(home, merged);
+    });
+  }
+
+  /**
+   * Reads a project's approved code fingerprints from the current user preferences.
+   *
+   * @param home user home directory
+   * @param project real project path
+   * @return the saved fingerprints, or null if the project is unregistered
+   * @throws IOException if the preferences cannot be read safely
+   */
+  public static String registeredProjectCode(Path home, Path project) throws IOException {
+    return readTrustPreferences(home).getProperty(PROJECT_TRUST_PREFIX + project);
+  }
+
+  /**
+   * Records fingerprints immediately without discarding other Nodus instances' approvals.
+   *
+   * @param home user home directory
+   * @param project real project path
+   * @param fingerprints approved project code fingerprints
+   * @throws IOException if the registration cannot be written
+   */
+  public static void registerProjectCode(Path home, Path project, String fingerprints)
+      throws IOException {
+    withLock(home, () -> {
+      Properties preferences = readTrustPreferences(home);
+      preferences.setProperty(PROJECT_TRUST_PREFIX + project, fingerprints);
+      saveLocked(home, preferences);
+    });
+  }
+
+  /**
+   * Lists the saved project paths, including projects that have moved or been deleted.
+   *
+   * @param home user home directory
+   * @return sorted registered project paths
+   * @throws IOException if the preferences cannot be read safely
+   */
+  public static List<String> getRegisteredProjects(Path home) throws IOException {
+    return readTrustPreferences(home).stringPropertyNames().stream()
+        .filter(name -> name.startsWith(PROJECT_TRUST_PREFIX))
+        .map(name -> name.substring(PROJECT_TRUST_PREFIX.length()))
+        .sorted()
+        .toList();
+  }
+
+  /**
+   * Removes the saved approval for the selected project path.
+   *
+   * @param home user home directory
+   * @param projectPath the exact saved path returned by {@link #getRegisteredProjects(Path)}
+   * @throws IOException if the updated preferences cannot be saved
+   */
+  public static void unregisterProject(Path home, String projectPath) throws IOException {
+    withLock(home, () -> {
+      Properties preferences = readTrustPreferences(home);
+      if (preferences.remove(PROJECT_TRUST_PREFIX + projectPath) != null) {
+        saveLocked(home, preferences);
+      }
+    });
+  }
+
+  private static Properties readTrustPreferences(Path home) throws IOException {
+    Path file = home.resolve(FILE_NAME);
+    Properties properties = new Properties();
+    if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+      return properties;
+    }
+    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+      throw new IOException("Project trust requires a regular " + FILE_NAME + " file.");
+    }
+    if (Files.getFileStore(file).supportsFileAttributeView("posix")) {
+      // Older versions permitted readable preferences, but never trust a shared-writable file.
+      Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(file);
+      if (permissions.contains(PosixFilePermission.GROUP_WRITE)
+          || permissions.contains(PosixFilePermission.OTHERS_WRITE)) {
+        throw new IOException("Project trust requires private " + FILE_NAME + " permissions.");
+      }
+    }
+    try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+      properties.load(input);
+    } catch (IllegalArgumentException ex) {
+      throw new IOException("Invalid " + FILE_NAME + " file.", ex);
+    }
+    return properties;
+  }
+
+  @FunctionalInterface
+  interface LockedOperation {
+    void run() throws IOException;
+  }
+
+  static synchronized void withLock(Path home, LockedOperation operation) throws IOException {
+    Path lockFile = home.resolve(LOCK_FILE);
+    try (FileChannel channel =
+            FileChannel.open(
+                lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                LinkOption.NOFOLLOW_LINKS);
+        FileLock ignored = channel.lock()) {
+      if (Files.getFileStore(lockFile).supportsFileAttributeView("posix")) {
+        Files.setPosixFilePermissions(lockFile, PRIVATE_PERMISSIONS);
+      }
+      operation.run();
+    }
+  }
+
+  /** Writes preferences while the caller owns the preferences lock. */
+  static void saveLocked(Path home, Properties properties) throws IOException {
     FileAttribute<?>[] attributes =
         Files.getFileStore(home).supportsFileAttributeView("posix")
             ? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PRIVATE_PERMISSIONS)}

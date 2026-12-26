@@ -22,7 +22,6 @@
 package edu.uclouvain.core.nodus.utils;
 
 import edu.uclouvain.core.nodus.NodusC;
-import groovy.lang.GroovyShell;
 import java.io.File;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -37,8 +36,9 @@ import javax.swing.SwingUtilities;
  */
 public class ScriptRunner {
 
-  GroovyShell shell;
+  final NodusGroovyShell shell;
   String scriptFileName;
+  private final byte[] verifiedSource;
 
   /**
    * Initialize the script runner.
@@ -46,7 +46,12 @@ public class ScriptRunner {
    * @param scriptFileName Full path and file name name of the script to run.
    */
   public ScriptRunner(String scriptFileName) {
+    this(scriptFileName, null);
+  }
+
+  ScriptRunner(String scriptFileName, byte[] verifiedSource) {
     this.scriptFileName = scriptFileName;
+    this.verifiedSource = verifiedSource;
     shell = new NodusGroovyShell();
   }
 
@@ -117,7 +122,12 @@ public class ScriptRunner {
   /** Evaluates the configured script and returns true on success. */
   private boolean evaluateScript(boolean ignoreMissingScript) {
     try {
-      shell.evaluate(new File(scriptFileName));
+      File scriptFile = new File(scriptFileName);
+      if (verifiedSource == null) {
+        shell.evaluate(scriptFile);
+      } else {
+        shell.evaluate(scriptFile, verifiedSource);
+      }
       return true;
     } catch (IOException e) {
       if (!ignoreMissingScript) {

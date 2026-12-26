@@ -51,6 +51,7 @@ import edu.uclouvain.core.nodus.project.ProjectLayerIds;
 import edu.uclouvain.core.nodus.services.ServiceHandler;
 import edu.uclouvain.core.nodus.testing.PluginTestJars;
 import edu.uclouvain.core.nodus.testing.ProjectFilesFixture;
+import edu.uclouvain.core.nodus.utils.ModalSplitMethodsLoader;
 import edu.uclouvain.core.nodus.utils.NodusPreferences;
 import edu.uclouvain.core.nodus.utils.ProjectLocker;
 import edu.uclouvain.core.nodus.utils.ScriptRunner;
@@ -379,6 +380,7 @@ public class NodusProjectOpenWorkflowTest {
       try (Fixture fixture = new Fixture(hsql)) {
         fixture.panel.useRealPlugins();
         fixture.open();
+        assertEquals(1, fixture.project.trustPrompts);
         final NodusPlugin first =
             (NodusPlugin) fixture.panel.retrieveObject("instance.HealthyLazy");
         assertNotNull(first);
@@ -396,6 +398,8 @@ public class NodusProjectOpenWorkflowTest {
         jars.write(pluginJar, "version-two", "HealthyLazy", "PropertiesFailure");
         fixture.panel.removeStoredObject("resource");
         fixture.open();
+        assertEquals(2, fixture.project.trustPrompts);
+        assertTrue(fixture.project.changedCode.contains("plugins.jar"));
         final NodusPlugin second =
             (NodusPlugin) fixture.panel.retrieveObject("instance.HealthyLazy");
         assertNotSame(first.getClass().getClassLoader(), second.getClass().getClassLoader());
@@ -416,6 +420,101 @@ public class NodusProjectOpenWorkflowTest {
       }
     }
     assertTrue(diagnostics.toString(StandardCharsets.UTF_8).contains("PropertiesFailure"));
+  }
+
+  @Test
+  void registrationSurvivesReopeningAndScriptChangesPromptAgain() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      fixture.panel.useRealPlugins();
+      new PluginTestJars(directory.resolve("compiled-plugins"))
+          .write(directory.resolve("plugins.jar"), "version-one", "HealthyLazy");
+      Path script = directory.resolve("project.groovy");
+      String openMarker = "if (openProject) { nodusMapPanel.storeObject('hook.open', true) }\n";
+      Files.writeString(script, openMarker
+          + "if (closeProject) { nodusMapPanel.rememberCloseTimingFlag(true) }\n");
+      Files.writeString(directory.resolve("assignment.groovy"),
+          "nodusMapPanel.storeObject('hook.assignment', true)\n");
+      Files.writeString(directory.resolve("project.nodus"),
+          "\nrunpostassignmentscript=1\npostassignmentscript=assignment.groovy\n",
+          StandardOpenOption.APPEND);
+
+      fixture.open();
+      assertEquals(1, fixture.project.trustPrompts);
+      assertEquals(Boolean.TRUE, fixture.panel.retrieveObject("hook.open"));
+      assertNotNull(fixture.panel.retrieveObject("instance.HealthyLazy"));
+      assertTrue(fixture.project.runApprovedAssignmentScript("assignment"));
+      assertEquals(Boolean.TRUE, fixture.panel.retrieveObject("hook.assignment"));
+      String registered = NodusPreferences.registeredProjectCode(
+          fixture.project.preferencesHome(), directory.resolve("project.nodus").toRealPath());
+      assertNotNull(registered);
+      fixture.closeProject();
+      assertEquals(Boolean.TRUE, fixture.panel.closeTimingFlag);
+
+      // Reopening uses the saved registration even when the dialog response would cancel.
+      fixture.project.trustChoice = NodusProject.ProjectTrustChoice.CANCEL;
+      fixture.open();
+      assertEquals(1, fixture.project.trustPrompts);
+      assertEquals(Boolean.TRUE, fixture.panel.retrieveObject("hook.open"));
+      fixture.panel.closeTimingFlag = null;
+      Files.writeString(script, openMarker
+          + "if (closeProject) { nodusMapPanel.rememberCloseTimingFlag(false) }\n");
+      fixture.closeProject();
+      assertNull(fixture.panel.closeTimingFlag);
+
+      fixture.project.trustChoice = NodusProject.ProjectTrustChoice.SKIP;
+      fixture.open();
+      assertEquals(2, fixture.project.trustPrompts);
+      assertEquals(List.of("project.groovy"), fixture.project.changedCode);
+      assertTrue(fixture.project.getNodeLayers()[0].isReady());
+      assertTrue(fixture.project.getLinkLayers()[0].isReady());
+      assertEquals(3, ModalSplitMethodsLoader.getAvailableModalSplitMethods().size());
+      assertNull(fixture.panel.retrieveObject("hook.open"));
+      assertNull(fixture.panel.retrieveObject("instance.HealthyLazy"));
+      assertTrue(fixture.project.runApprovedAssignmentScript("assignment"));
+      assertNull(fixture.panel.retrieveObject("hook.assignment"));
+      assertEquals(registered, NodusPreferences.registeredProjectCode(
+          fixture.project.preferencesHome(), directory.resolve("project.nodus").toRealPath()));
+    }
+  }
+
+  @Test
+  void unregisteringPromptsAgainEvenWhenProjectCodeIsUnchanged() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      Files.writeString(directory.resolve("project.groovy"),
+          "if (openProject) { nodusMapPanel.storeObject('hook.open', true) }\n");
+      fixture.open();
+      assertEquals(1, fixture.project.trustPrompts);
+      assertEquals(Boolean.TRUE, fixture.panel.retrieveObject("hook.open"));
+      fixture.closeProject();
+
+      Path home = fixture.project.preferencesHome();
+      String projectPath = directory.resolve("project.nodus").toRealPath().toString();
+      assertEquals(List.of(projectPath), NodusPreferences.getRegisteredProjects(home));
+      NodusPreferences.unregisterProject(home, projectPath);
+
+      fixture.project.trustChoice = NodusProject.ProjectTrustChoice.SKIP;
+      fixture.open();
+      assertEquals(2, fixture.project.trustPrompts);
+      assertNull(fixture.panel.retrieveObject("hook.open"));
+      assertTrue(NodusPreferences.getRegisteredProjects(home).isEmpty());
+    }
+  }
+
+  @Test
+  void cancelingRegistrationLeavesTheProjectUnlockedAndUnregistered() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      Files.writeString(directory.resolve("project.groovy"), "// project hook\n");
+      fixture.project.trustChoice = NodusProject.ProjectTrustChoice.CANCEL;
+      fixture.startOpen();
+      assertTrue(fixture.panel.finished.await(10, TimeUnit.SECONDS));
+      assertFalse(fixture.project.isOpen());
+      assertEquals(1, fixture.project.trustPrompts);
+      assertNull(fixture.project.getNodeLayers());
+      assertNull(NodusPreferences.registeredProjectCode(
+          fixture.project.preferencesHome(), directory.resolve("project.nodus").toRealPath()));
+      assertFalse(fixture.panel.fileMenuBusy);
+      assertLockReleased();
+    }
   }
 
   @TestFactory
@@ -575,6 +674,8 @@ public class NodusProjectOpenWorkflowTest {
   @Test
   void lateOpenFailureDisposesLoadedLayersClosesJdbcReleasesLockAndAllowsRetry() throws Exception {
     try (Fixture fixture = new Fixture(false)) {
+      new PluginTestJars(directory.resolve("compiled-plugins"))
+          .write(directory.resolve("plugins.jar"), "version-one", "HealthyLazy");
       fixture.panel.failPluginLoad = true;
       fixture.startOpen();
       assertTrue(fixture.panel.finished.await(10, TimeUnit.SECONDS));
@@ -857,6 +958,7 @@ public class NodusProjectOpenWorkflowTest {
     final String url;
 
     Fixture(boolean hsql) throws Exception {
+      Files.createDirectories(project.preferencesHome());
       Nodus.nodusLogger = Logger.getAnonymousLogger();
       panel.project = project;
       panel.displayPoliticalBoundaries(true, true);
@@ -942,14 +1044,30 @@ public class NodusProjectOpenWorkflowTest {
     }
   }
 
-  private static final class OpeningProject extends NodusProject {
+  private final class OpeningProject extends NodusProject {
     final List<Throwable> errors = new ArrayList<>();
     final List<String> validationDialogs = new ArrayList<>();
     Connection failedConnection;
     boolean headlessFileValidation;
+    ProjectTrustChoice trustChoice = ProjectTrustChoice.REGISTER;
+    List<String> changedCode = List.of();
+    int trustPrompts;
 
     OpeningProject(Panel panel) {
       super(panel);
+    }
+
+    @Override
+    Path preferencesHome() {
+      return directory.resolve("preferences");
+    }
+
+    @Override
+    ProjectTrustChoice chooseProjectTrust(Path path, boolean registered, List<String> changes) {
+      assertTrue(SwingUtilities.isEventDispatchThread());
+      trustPrompts++;
+      changedCode = changes;
+      return trustChoice;
     }
 
     @Override

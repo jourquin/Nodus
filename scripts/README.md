@@ -53,8 +53,23 @@ Nodus supplies `nodusMapPanel` to every lifecycle script, together with these fl
 | `NODUS_HOME/nodus.groovy` | `startNodus=true`, `quitNodus=false` | The values are reversed. |
 | Beside `<projectname>.nodus` | `openProject=true`, `closeProject=false` | Flags reversed. |
 
-The project hook must be named `<projectname>.groovy`. `NODUS_HOME` is a Java system
-property; when absent, Nodus looks in the current working directory for `nodus.groovy`.
+The project hook must be named `<projectname>.groovy`. **Trust and register**
+approves the current project scripts and plugins in your private
+`~/.nodus9.properties`. Nodus asks again when a code file is added, removed or
+changed. **Open without scripts and plugins** skips the project hooks, including
+configured post-assignment scripts. If you add a new script during a session,
+reopen the project to approve it.
+
+To revoke an approval, open **Nodus preferences**, choose **Registered projects...**,
+select the project, and click **Unregister**. Nodus asks again the next time you
+open the project with scripts or plugins.
+
+The fingerprints cover the project code files and resolved plugin archives.
+Trusted code still has the permissions of Nodus, including access to files it
+chooses to load at runtime.
+
+`NODUS_HOME` is a Java system property. When absent, Nodus looks in the current
+working directory for `nodus.groovy`.
 The lifecycle flags are not automatically supplied to scripts run manually in the editor.
 The project-open hook runs before `project.isOpen()` becomes true, so scripts guarded by
 that check are intended to run after project loading, not unchanged inside the open hook.

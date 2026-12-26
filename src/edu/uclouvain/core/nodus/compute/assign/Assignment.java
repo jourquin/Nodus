@@ -47,7 +47,6 @@ import edu.uclouvain.core.nodus.gui.HeapMemoryMonitor;
 import edu.uclouvain.core.nodus.tools.console.NodusConsole;
 import edu.uclouvain.core.nodus.utils.GarbageCollectionRunner;
 import edu.uclouvain.core.nodus.utils.ModalSplitMethodsLoader;
-import edu.uclouvain.core.nodus.utils.ScriptRunner;
 import edu.uclouvain.core.nodus.utils.SoundPlayer;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -679,25 +678,7 @@ public abstract class Assignment implements Runnable {
       return false;
     }
 
-    NodusMapPanel nodusMapPanel = nodusProject.getNodusMapPanel();
-
-    // Get absolute script file name
-    String scriptFileName =
-        nodusMapPanel.getNodusProject().getLocalProperty(NodusC.PROP_PROJECT_DOTPATH)
-            + assignmentParameters.getPostAssignmentScript();
-
-    // Add extension if not given
-    if (!assignmentParameters
-        .getPostAssignmentScript()
-        .toLowerCase()
-        .endsWith(NodusC.TYPE_GROOVY)) {
-      scriptFileName += NodusC.TYPE_GROOVY;
-    }
-
-    ScriptRunner scriptRunner = new ScriptRunner(scriptFileName);
-    scriptRunner.setVariable("nodusMapPanel", nodusMapPanel);
-
-    return scriptRunner.run(false);
+    return nodusProject.runApprovedAssignmentScript(assignmentParameters.getPostAssignmentScript());
   }
 
   /**

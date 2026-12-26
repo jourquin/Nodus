@@ -22,7 +22,6 @@
 package edu.uclouvain.core.nodus.utils;
 
 import java.io.File;
-import java.io.FileFilter;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -134,15 +133,7 @@ public final class PluginClassPath implements AutoCloseable {
       return jars;
     }
 
-    File[] files =
-        directory.listFiles(
-            new FileFilter() {
-              @Override
-              public boolean accept(File pathname) {
-                String name = pathname.getName();
-                return name.endsWith(".jar") || name.endsWith(".jar.lnk");
-              }
-            });
+    File[] files = listJarCandidates(directory);
 
     if (files == null) {
       return jars;
@@ -151,17 +142,23 @@ public final class PluginClassPath implements AutoCloseable {
     Arrays.sort(files, Comparator.comparing(File::getName, String.CASE_INSENSITIVE_ORDER));
 
     for (File file : files) {
-      File resolvedFile = file;
-
-      if (FileUtils.isWindowsShortcut(file)) {
-        resolvedFile = FileUtils.getWindowsRealFile(file);
-      }
-
-      if (resolvedFile != null && resolvedFile.exists() && resolvedFile.isFile()) {
-        jars.add(resolvedFile.getCanonicalFile());
+      File resolvedFile = resolveJar(file);
+      if (resolvedFile != null) {
+        jars.add(resolvedFile);
       }
     }
 
     return jars;
+  }
+
+  static File[] listJarCandidates(File directory) {
+    return directory.listFiles(file -> file.isFile()
+        && (file.getName().endsWith(".jar") || file.getName().endsWith(".jar.lnk")));
+  }
+
+  static File resolveJar(File candidate) throws IOException {
+    File file = FileUtils.isWindowsShortcut(candidate)
+        ? FileUtils.getWindowsRealFile(candidate) : candidate;
+    return file != null && file.isFile() ? file.getCanonicalFile() : null;
   }
 }

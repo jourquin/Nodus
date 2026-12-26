@@ -35,6 +35,7 @@ import com.bbn.openmap.proj.Mercator;
 import com.bbn.openmap.proj.coords.LatLonPoint;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.utils.CommentedProperties;
+import edu.uclouvain.core.nodus.utils.ProjectCode;
 import edu.uclouvain.core.nodus.utils.ProjectLocker;
 import java.io.File;
 import java.lang.reflect.Field;
@@ -390,6 +391,8 @@ class NodusProjectCloseWorkflowTest {
               + "  def release = nodusMapPanel.retrieveObject('hookRelease')\n"
               + "  assert release.await(10, java.util.concurrent.TimeUnit.SECONDS)\n"
               + "}\n");
+      Path projectFile = Files.createFile(directory.resolve("first.nodus"));
+      set(project, "approvedProjectCode", ProjectCode.inspect(projectFile, List.of()));
       project.registerProjectCleanup(
           "blocked resource",
           () -> {

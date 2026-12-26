@@ -72,6 +72,11 @@ select **Nodus 9** and set it as the default for `.nodus` files. On Linux, this 
 `xdg-utils` at installation time. If you install it later, run `RegisterNodusLinux.sh` from
 the Nodus installation directory.
 
+When a project uses automatic Groovy scripts or Java plugins, Nodus asks whether
+to trust its code. Choose **Open without scripts and plugins** to view the
+network or **Trust and register** to approve the current code. Nodus stores
+the approval in your user preferences and asks again when the code changes.
+
 The software provides an integrated graphical user interface. Complete reference and user guides
 are not available, but the API is fully documented with Javadoc.
 A basic user guide and a documented sample Nodus project are available in the

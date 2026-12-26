@@ -117,6 +117,14 @@ public final class NodusGroovyShell extends GroovyShell {
     }
   }
 
+  /** Evaluates previously verified script bytes with the original name and path binding. */
+  Object evaluate(File file, byte[] source) throws IOException {
+    try (Reader reader =
+        new java.io.InputStreamReader(new java.io.ByteArrayInputStream(source), sourceEncoding)) {
+      return withScriptFile(file, () -> super.evaluate(reader, "_" + file.getName()));
+    }
+  }
+
   /**
    * Exposes a physical source path while the caller runs a script, then restores the binding.
    *
