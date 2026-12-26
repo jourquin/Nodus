@@ -210,8 +210,18 @@ over TCP. TCP clients can create tables and modify data according to their datab
 privileges, but cannot create additional databases. H2's binding is configured at
 application startup because H2 caches this setting.
 
-Nodus passes an explicit `jdbc.url`, driver, username, and password to JDBC as
-configured. The **Compact DB when closing** project preference offers compaction
+To use another DBMS, copy its JDBC JAR and any required dependency JARs into the
+Nodus installation's `jdbcDrivers/` directory, then restart Nodus. Set the
+vendor's driver class in `jdbc.driver` and its connection URL in `jdbc.url`.
+Use `jdbc.user` and `jdbc.password` for credentials.
+
+Nodus checks the driver's installation location and uses the selected driver
+for the connection. For H2, HSQLDB, MariaDB and PostgreSQL, project URLs accept
+supported connection options such as read-only access, timeouts and TLS.
+Options for arbitrary connection-time SQL or Java factories are rejected. A custom driver
+uses its own URL syntax and options.
+
+The **Compact DB when closing** project preference offers compaction
 for writable H2 and HSQLDB files opened directly or through a Nodus-managed server.
 Nodus asks for confirmation before starting compaction. Independently managed
 servers and H2 connections using `AUTO_SERVER` retain their own shutdown policies.

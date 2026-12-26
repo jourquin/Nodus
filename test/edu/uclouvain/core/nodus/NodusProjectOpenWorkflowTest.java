@@ -134,6 +134,44 @@ public class NodusProjectOpenWorkflowTest {
   }
 
   @Test
+  void rejectedJdbcOptionsReleaseTheProjectLockBeforeConnecting() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      Path file = directory.resolve("project.nodus");
+      String original = Files.readString(file);
+      Files.writeString(
+          file, "\njdbc.url=jdbc:h2:" + directory.resolve("rejected") + ";INIT=unused\n",
+          StandardOpenOption.APPEND);
+      fixture.startOpen();
+      assertTrue(fixture.panel.finished.await(10, TimeUnit.SECONDS));
+      assertFalse(fixture.project.isOpen());
+      assertEquals(1, fixture.project.errors.size());
+      assertTrue(fixture.project.errors.get(0).getMessage().contains("INIT"));
+      assertFalse(Files.exists(directory.resolve("rejected.mv.db")));
+      assertLockReleased();
+
+      Files.writeString(file, original);
+      fixture.project.errors.clear();
+      fixture.open();
+    }
+  }
+
+  @Test
+  void reconnectUsesTheSettingsValidatedAtOpen() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      fixture.open();
+      Connection first = fixture.project.getMainJDBCConnection();
+      String expectedUrl = first.getMetaData().getURL();
+      fixture.project.setLocalProperty(NodusC.PROP_JDBC_URL, "jdbc:h2:mem:other");
+      first.close();
+      Connection reopened = fixture.project.getMainJDBCConnection();
+      assertSame(reopened, JDBCUtils.getConnection());
+      assertNotSame(first, reopened);
+      assertEquals(expectedUrl, reopened.getMetaData().getURL());
+      assertFalse(reopened.getAutoCommit());
+    }
+  }
+
+  @Test
   void labelDeclutteringIsSavedAndRestoredWithTheProject() throws Exception {
     try (Fixture fixture = new Fixture(false)) {
       fixture.open();

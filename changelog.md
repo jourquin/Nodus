@@ -656,5 +656,6 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Improved heap size management
 - MAX_DETOUR_REF_MODE can now be set in the assignment GUI
 - Use mode and means names (if defined) where possible in the GUI
+- Harden JDBC connection setup when opening a project (security enforcing)
 
 

@@ -147,7 +147,14 @@
 		<pack name="Demo" id="demo.package" required="no">
 			<description>Some Nodus demo projects.</description>
 			<fileset dir="demo" targetdir="${INSTALL_PATH}/demo"
-				excludes="*.odt,@{installer.demo.excludes}" />
+				excludes="*.odt,@{installer.demo.excludes}">
+				<exclude name="demo.nodus.local" />
+				<exclude name="**/.Rhistory" />
+				<exclude name="**/__pycache__/**" />
+				<exclude name="MLogit/biogeme.toml" />
+				<exclude name="MLogit/mlogit.txt" />
+				<exclude name="MLogit/mlogit_coefs.txt" />
+			</fileset>
 			<executable
 				targetfile="$INSTALL_PATH/demo/MLogit/compile.sh" os="unix"
 				stage="never" />

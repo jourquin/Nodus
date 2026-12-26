@@ -209,7 +209,7 @@ MXParser's bundled license requires this acknowledgement:
 - Apache Commons `IzPack/commons-io-*` — 2.21.0 — Apache-2.0
 - Apache Commons `IzPack/commons-lang3-*` — 3.22.0 — Apache-2.0
 - [JDOM](https://www.jdom.org/) `IzPack/jdom2-*` — 2.0.6.1 — JDOM license
-- [jsoup](https://jsoup.org/) `IzPack/jsoup-*` — 1.22.2 — MIT
+- [jsoup](https://jsoup.org/) `IzPack/jsoup-*` — 1.24.1 — MIT
 - [JLine][jline] `IzPack/jline-*` — 2.14.6 — BSD-3-Clause
 - [PicoContainer][pico] `IzPack/picocontainer-*` — 2.15.2 — BSD-style license
 - [XZ for Java][xz] `IzPack/xz-*` — 1.10 — 0BSD

@@ -24,7 +24,6 @@ package edu.uclouvain.core.nodus.database;
 import edu.uclouvain.core.nodus.NodusC;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Properties;
 import org.hsqldb.server.ServerConstants;
@@ -86,6 +85,9 @@ public final class LocalDatabaseServer implements AutoCloseable {
     if (port < 1 || port > 65535) {
       throw new IllegalArgumentException("Invalid local database port: " + port);
     }
+    if (directory.resolve(name).toString().indexOf(';') >= 0) {
+      throw new SQLException("A Nodus-managed database path cannot contain a semicolon.");
+    }
     LocalDatabaseServer owner = new LocalDatabaseServer();
     try {
       switch (engine) {
@@ -119,7 +121,8 @@ public final class LocalDatabaseServer implements AutoCloseable {
           owner.h2.start();
           // Only Nodus can create the project database; TCP clients may open only this database.
           try (Connection connection =
-              DriverManager.getConnection("jdbc:h2:file:" + database, user, password)) {
+              new org.h2.Driver().connect(
+                  "jdbc:h2:file:" + database, ProjectJdbcConnection.credentials(user, password))) {
             // Connecting locally creates a new database or validates access to the existing one.
             connection.getMetaData();
           }

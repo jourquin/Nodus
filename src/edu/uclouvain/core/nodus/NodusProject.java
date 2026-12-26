@@ -43,6 +43,7 @@ import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.database.LocalDatabaseServer;
 import edu.uclouvain.core.nodus.database.MySqlStorageEngines;
 import edu.uclouvain.core.nodus.database.ProjectFilesTools;
+import edu.uclouvain.core.nodus.database.ProjectJdbcConnection;
 import edu.uclouvain.core.nodus.database.ShapeIntegrityTester;
 import edu.uclouvain.core.nodus.database.dbf.ImportDBF;
 import edu.uclouvain.core.nodus.database.dbf.LayerAttributeException;
@@ -74,7 +75,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.MessageFormat;
@@ -184,6 +184,9 @@ public class NodusProject implements ShapeConstants {
 
   /** JDBC connection to the database that holds the tables managed by Nodus. */
   private Connection jdbcConnection = null;
+
+  /** Validated settings captured when the project opens, including for any later connection. */
+  private ProjectJdbcConnection jdbcSettings;
 
   /** A lost session cannot be replaced without losing transactions and cached connection users. */
   private volatile boolean jdbcConnectionLost;
@@ -625,7 +628,9 @@ public class NodusProject implements ShapeConstants {
     }
 
     try {
-      if (databaseServer == null && !isDirectDatabaseFile(getLocalProperty(NodusC.PROP_JDBC_URL))) {
+      String url =
+          jdbcSettings == null ? getLocalProperty(NodusC.PROP_JDBC_URL) : jdbcSettings.url();
+      if (databaseServer == null && !isDirectDatabaseFile(url)) {
         return false;
       }
       return !connection.isClosed() && !connection.isReadOnly();
@@ -1035,6 +1040,7 @@ public class NodusProject implements ShapeConstants {
   /** Releases project-specific object graphs after all project state has been saved. */
   private void disposeProjectObjectGraph() {
     ModalSplitMethodsLoader.disposeAvailableModalSplitMethods();
+    jdbcSettings = null;
     disposeLocationHandlers(nodesLocationHandler);
     nodesLocationHandler = null;
 
@@ -1274,26 +1280,15 @@ public class NodusProject implements ShapeConstants {
         return jdbcConnection;
       }
       if (jdbcConnection == null || jdbcConnection.isClosed()) {
-        jdbcConnection =
-            DriverManager.getConnection(
-                localProperties.getProperty(NodusC.PROP_JDBC_URL),
-                localProperties.getProperty(NodusC.PROP_JDBC_USERNAME),
-                localProperties.getProperty(NodusC.PROP_JDBC_PASSWORD));
-
-        jdbcConnection.setAutoCommit(false);
+        ProjectJdbcConnection settings = jdbcSettings;
+        if (settings == null || closeInProgress) {
+          return null;
+        }
+        jdbcConnection = settings.connect();
+        JDBCUtils.setConnection(jdbcConnection);
       }
     } catch (SQLException ex) {
-      System.err.println(ex.getMessage());
-      JOptionPane.showMessageDialog(
-          null,
-          MessageFormat.format(
-              i18n.get(
-                  NodusProject.class,
-                  "Could_not_get_connection_on",
-                  "Could not get connection on {0}"),
-              localProperties.getProperty(NodusC.PROP_JDBC_URL)),
-          NodusC.APPNAME,
-          JOptionPane.ERROR_MESSAGE);
+      showProjectOpenErrorDialog(ex.getMessage() == null ? ex.toString() : ex.getMessage());
 
       return null;
     }
@@ -2175,6 +2170,7 @@ public class NodusProject implements ShapeConstants {
    */
   public void openProject(String projectName) throws OutOfMemoryError {
 
+    jdbcSettings = null;
     NodusC.restoreApplicationSettings();
     storageEngineCheckGeneration++;
     storageEnginesChecked = false;
@@ -2349,7 +2345,6 @@ public class NodusProject implements ShapeConstants {
       }
     }
 
-    String defaultDriver = "";
     String defaultURL = "";
     String defaultUser = "";
     String defaultPassword = "";
@@ -2358,7 +2353,6 @@ public class NodusProject implements ShapeConstants {
     String dbName = localProperties.getProperty(NodusC.PROP_PROJECT_DOTNAME);
     switch (defaultEmbeddedDbms) {
       case JDBCUtils.DB_HSQLDB:
-        defaultDriver = "org.hsqldb.jdbcDriver";
         defaultUser = "SA";
 
         /* A specific port could have been set in the project file, using the "hsqldbserverport"
@@ -2370,8 +2364,6 @@ public class NodusProject implements ShapeConstants {
 
         break;
       case JDBCUtils.DB_H2:
-        defaultDriver = "org.h2.Driver";
-
         /* A specific port could have been set in the project file, using the "h2serverport"
         property. */
         tcpPort = getLocalProperty(NodusC.PROP_H2_SERVER_PORT, 9092);
@@ -2397,7 +2389,9 @@ public class NodusProject implements ShapeConstants {
      */
     String jdbcURL = projectProperties.getProperty(NodusC.PROP_JDBC_URL, defaultURL);
 
-    String jdbcDriver = projectProperties.getProperty(NodusC.PROP_JDBC_DRIVER, defaultDriver);
+    String jdbcDriver =
+        projectProperties.getProperty(
+            NodusC.PROP_JDBC_DRIVER, ProjectJdbcConnection.defaultDriver(jdbcURL));
     String userName = projectProperties.getProperty(NodusC.PROP_JDBC_USERNAME, defaultUser);
     String password = projectProperties.getProperty(NodusC.PROP_JDBC_PASSWORD, defaultPassword);
     localProperties.setProperty(NodusC.PROP_JDBC_USERNAME, userName);
@@ -2405,6 +2399,8 @@ public class NodusProject implements ShapeConstants {
     localProperties.setProperty(NodusC.PROP_JDBC_DRIVER, jdbcDriver);
     localProperties.setProperty(NodusC.PROP_JDBC_URL, jdbcURL);
     try {
+      ProjectJdbcConnection settings =
+          ProjectJdbcConnection.prepare(jdbcDriver, jdbcURL, userName, password);
       databaseServer =
           LocalDatabaseServer.start(
               projectProperties,
@@ -2414,29 +2410,14 @@ public class NodusProject implements ShapeConstants {
               tcpPort,
               userName,
               password);
-      if (jdbcDriver.isBlank()) {
-        throw new IllegalArgumentException(
-            "Unsupported embedded database engine ID: " + defaultEmbeddedDbms);
-      }
-      Class.forName(jdbcDriver).getDeclaredConstructor().newInstance();
-
-      jdbcConnection = getMainJDBCConnection();
-      if (jdbcConnection == null) {
-        cleanupFailedProjectOpen();
-        return;
-      }
-
+      jdbcConnection = settings.connect();
+      jdbcSettings = settings;
     } catch (Exception ex) {
-      nodusMapPanel.setBusy(false);
-      SwingUtilities.invokeLater(
-          new Runnable() {
-            public void run() {
-              JOptionPane.showMessageDialog(
-                  null, ex.toString(), NodusC.APPNAME, JOptionPane.WARNING_MESSAGE);
-            }
-          });
-
-      cleanupFailedProjectOpen();
+      try {
+        reportProjectOpenError(ex);
+      } finally {
+        cleanupFailedProjectOpen();
+      }
       return;
     }
 
