@@ -528,6 +528,7 @@ public class NodusProjectOpenWorkflowTest {
       assertNotNull(registered);
       fixture.closeProject();
       assertEquals(Boolean.TRUE, fixture.panel.closeTimingFlag);
+      assertTrue(fixture.project.codeWarnings.isEmpty());
 
       // Reopening uses the saved registration even when the dialog response would cancel.
       fixture.project.trustChoice = NodusProject.ProjectTrustChoice.CANCEL;
@@ -539,6 +540,9 @@ public class NodusProjectOpenWorkflowTest {
           + "if (closeProject) { nodusMapPanel.rememberCloseTimingFlag(false) }\n");
       fixture.closeProject();
       assertNull(fixture.panel.closeTimingFlag);
+      assertEquals(
+          List.of("Project scripts changed. Reopen the project to review them."),
+          fixture.project.codeWarnings);
 
       fixture.project.trustChoice = NodusProject.ProjectTrustChoice.SKIP;
       fixture.open();
@@ -1126,6 +1130,7 @@ public class NodusProjectOpenWorkflowTest {
   private final class OpeningProject extends NodusProject {
     final List<Throwable> errors = new ArrayList<>();
     final List<String> validationDialogs = new ArrayList<>();
+    final List<String> codeWarnings = new ArrayList<>();
     Connection failedConnection;
     boolean headlessFileValidation;
     ProjectTrustChoice trustChoice = ProjectTrustChoice.REGISTER;
@@ -1188,6 +1193,11 @@ public class NodusProjectOpenWorkflowTest {
     void showProjectOpenErrorDialog(String message) {
       assertTrue(SwingUtilities.isEventDispatchThread());
       validationDialogs.add(message);
+    }
+
+    @Override
+    void showProjectCodeWarning(Exception failure) {
+      codeWarnings.add(failure.getMessage());
     }
 
     @Override

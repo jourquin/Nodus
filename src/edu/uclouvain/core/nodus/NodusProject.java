@@ -2706,7 +2706,12 @@ public class NodusProject implements ShapeConstants {
     };
   }
 
-  private void showProjectCodeWarning(Exception failure) {
+  /**
+   * Presents a project code verification warning. Tests can capture it without opening a dialog.
+   *
+   * @param failure reason the project code could not be verified
+   */
+  void showProjectCodeWarning(Exception failure) {
     String message = i18n.get(NodusProject.class, "Project_code_skipped",
         "Nodus skipped project code because it could not verify the current files "
             + "or save approval.")
