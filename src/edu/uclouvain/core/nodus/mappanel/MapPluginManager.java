@@ -23,7 +23,7 @@ package edu.uclouvain.core.nodus.mappanel;
 
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusPlugin;
-import edu.uclouvain.core.nodus.utils.PluginsLoader;
+import edu.uclouvain.core.nodus.extensions.PluginsLoader;
 import java.awt.Component;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;

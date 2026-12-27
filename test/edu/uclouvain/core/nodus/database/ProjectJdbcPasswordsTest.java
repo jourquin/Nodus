@@ -19,20 +19,18 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus;
+package edu.uclouvain.core.nodus.database;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import edu.uclouvain.core.nodus.database.JdbcPasswordStore;
+import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.Entry;
+import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.MigrationChoice;
+import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.PromptReason;
+import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.Warning;
 import edu.uclouvain.core.nodus.utils.CommentedProperties;
-import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords;
-import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.Entry;
-import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.MigrationChoice;
-import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.PromptReason;
-import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.Warning;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;

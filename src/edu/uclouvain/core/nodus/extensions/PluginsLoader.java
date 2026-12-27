@@ -19,7 +19,7 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.utils;
+package edu.uclouvain.core.nodus.extensions;
 
 import edu.uclouvain.core.nodus.NodusPlugin;
 import java.io.File;

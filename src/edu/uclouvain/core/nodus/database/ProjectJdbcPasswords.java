@@ -19,10 +19,11 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.utils;
+package edu.uclouvain.core.nodus.database;
 
 import edu.uclouvain.core.nodus.NodusC;
-import edu.uclouvain.core.nodus.database.JdbcPasswordStore;
+import edu.uclouvain.core.nodus.utils.CommentedProperties;
+import edu.uclouvain.core.nodus.utils.PropertiesFileSave;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;

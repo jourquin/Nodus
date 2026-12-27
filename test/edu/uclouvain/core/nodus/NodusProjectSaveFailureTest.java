@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
-import edu.uclouvain.core.nodus.database.ShapeIntegrityTester;
+import edu.uclouvain.core.nodus.project.ShapeIntegrityTester;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;

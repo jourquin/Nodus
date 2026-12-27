@@ -19,7 +19,7 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.database;
+package edu.uclouvain.core.nodus.project;
 
 import com.bbn.openmap.dataAccess.shape.EsriGraphicFactory.Header;
 import com.bbn.openmap.dataAccess.shape.EsriGraphicList;

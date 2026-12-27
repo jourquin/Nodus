@@ -20,16 +20,9 @@
  */
 
 /**
- * Shared utilities for plugins, scripts, project files and application support.
+ * Shared utilities for project files, application preferences and platform support.
  *
- * <p>{@link edu.uclouvain.core.nodus.utils.PluginsLoader}, {@link
- * edu.uclouvain.core.nodus.utils.ModalSplitMethodsLoader} and {@link
- * edu.uclouvain.core.nodus.utils.PluginClassPath} discover extensions and manage their class
- * loaders. {@link edu.uclouvain.core.nodus.utils.ScriptRunner} executes Groovy scripts with
- * supplied variables. Plugin resources must remain available for the lifetime of the loaded
- * extensions.
- *
- * <p>Other helpers cover file operations, properties with preserved comments,
+ * <p>Helpers cover file operations, properties with preserved comments,
  * locale and color handling, system information, platform integration, release checks and build
  * metadata. {@link edu.uclouvain.core.nodus.utils.WorkQueue} provides the synchronized job queue
  * used by computation workers. These utilities have separate ownership and error-handling contracts
@@ -37,9 +30,5 @@
  *
  * <p>{@link edu.uclouvain.core.nodus.utils.NodusPreferences} stores application preferences.
  * {@link edu.uclouvain.core.nodus.utils.BridgeCredentials} prepares optional bridge credentials.
- *
- * <p>{@link edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords} resolves JDBC passwords during
- * project opening and can migrate legacy passwords to the system credential store. {@link
- * edu.uclouvain.core.nodus.utils.JdbcPasswordDialog} provides the password and migration prompts.
  */
 package edu.uclouvain.core.nodus.utils;

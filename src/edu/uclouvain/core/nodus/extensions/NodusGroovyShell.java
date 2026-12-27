@@ -17,7 +17,7 @@
  * see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.utils;
+package edu.uclouvain.core.nodus.extensions;
 
 import groovy.lang.Binding;
 import groovy.lang.GroovyShell;

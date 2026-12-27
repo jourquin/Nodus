@@ -28,7 +28,7 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
-import edu.uclouvain.core.nodus.database.ProjectFilesTools;
+import edu.uclouvain.core.nodus.project.ProjectFilesTools;
 import edu.uclouvain.core.nodus.swing.EscapeDialog;
 import java.awt.Dimension;
 import java.awt.GridBagConstraints;

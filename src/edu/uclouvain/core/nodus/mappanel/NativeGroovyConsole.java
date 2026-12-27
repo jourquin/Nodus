@@ -22,8 +22,8 @@
 package edu.uclouvain.core.nodus.mappanel;
 
 import edu.uclouvain.core.nodus.NodusMapPanel;
+import edu.uclouvain.core.nodus.extensions.NodusGroovyShell;
 import edu.uclouvain.core.nodus.swing.ScriptEditorWindowSupport;
-import edu.uclouvain.core.nodus.utils.NodusGroovyShell;
 import groovy.console.ui.HistoryRecord;
 import groovy.console.ui.ThemeManager;
 import groovy.lang.Binding;

@@ -19,7 +19,7 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.utils;
+package edu.uclouvain.core.nodus.extensions;
 
 import com.bbn.openmap.Environment;
 import com.bbn.openmap.util.I18n;

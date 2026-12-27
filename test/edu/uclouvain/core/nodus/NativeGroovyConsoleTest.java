@@ -27,8 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import edu.uclouvain.core.nodus.extensions.NodusGroovyShell;
 import edu.uclouvain.core.nodus.mappanel.NativeGroovyConsole;
-import edu.uclouvain.core.nodus.utils.NodusGroovyShell;
 import groovy.console.ui.Console;
 import groovy.console.ui.HistoryRecord;
 import groovy.console.ui.SystemOutputInterceptor;

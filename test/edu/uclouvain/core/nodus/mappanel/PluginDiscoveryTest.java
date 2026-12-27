@@ -32,8 +32,8 @@ import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusPlugin;
+import edu.uclouvain.core.nodus.extensions.PluginsLoader;
 import edu.uclouvain.core.nodus.testing.PluginTestJars;
-import edu.uclouvain.core.nodus.utils.PluginsLoader;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;

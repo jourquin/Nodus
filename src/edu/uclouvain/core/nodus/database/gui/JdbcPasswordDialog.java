@@ -19,14 +19,15 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.utils;
+package edu.uclouvain.core.nodus.database.gui;
 
 import com.bbn.openmap.Environment;
 import edu.uclouvain.core.nodus.database.JdbcPasswordStore;
-import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.Entry;
-import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.MigrationChoice;
-import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.PromptReason;
-import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.Warning;
+import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords;
+import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.Entry;
+import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.MigrationChoice;
+import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.PromptReason;
+import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.Warning;
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.awt.SecondaryLoop;

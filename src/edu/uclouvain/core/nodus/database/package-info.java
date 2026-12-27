@@ -20,27 +20,18 @@
  */
 
 /**
- * Database access, project layer files and network integrity checks.
+ * Database connections, schema operations and table interchange.
  *
  * <p>{@link edu.uclouvain.core.nodus.database.JDBCUtils} provides table, field and index
  * operations, database metadata and value conversions. {@link
  * edu.uclouvain.core.nodus.database.JDBCField} and {@link
  * edu.uclouvain.core.nodus.database.JDBCIndex} describe schema elements used by those operations.
  *
- * <p>{@link edu.uclouvain.core.nodus.database.JdbcPasswordStore} reads and saves JDBC passwords
- * in the current user's system credential store.
+ * <p>{@link edu.uclouvain.core.nodus.database.ProjectJdbcConnection} prepares JDBC connections.
+ * {@link edu.uclouvain.core.nodus.database.ProjectJdbcPasswords} resolves JDBC passwords during
+ * project opening and can migrate legacy passwords to the current user's system credential store
+ * through {@link edu.uclouvain.core.nodus.database.JdbcPasswordStore}.
  *
- * <p>{@link edu.uclouvain.core.nodus.database.ProjectFilesTools} creates and checks project layer
- * files. {@link edu.uclouvain.core.nodus.database.ShapeIntegrityTester} checks network identifier
- * uniqueness and link endpoint references. Format-specific table interchange and SQL/statistics
- * dialogs live in the subpackages.
- *
- * <p>Project opening can repair mandatory numeric DBF formats after checking every physical row for
- * exact representability, then obtaining one confirmation per affected layer. Numeric and
- * unambiguous numeric-text fields can change type, width or scale without rounding or truncation.
- * Other columns, row order, deletion flags, encoding metadata and geometry remain intact. Repairs
- * are staged and keep the original bytes in a permanent {@code <layer>.dbf.bak}; existing backups
- * are preserved by choosing numbered {@code .bak} filenames. Declining cancels project opening, and
- * non-convertible schemas or data retain the normal validation error.
+ * <p>Format-specific table interchange and SQL/statistics dialogs live in the subpackages.
  */
 package edu.uclouvain.core.nodus.database;

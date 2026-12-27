@@ -19,9 +19,10 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus.utils;
+package edu.uclouvain.core.nodus.extensions;
 
 import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.utils.FileUtils;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
