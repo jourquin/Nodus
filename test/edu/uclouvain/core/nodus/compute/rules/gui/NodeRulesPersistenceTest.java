@@ -29,7 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
-import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.DatabaseFixture;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
@@ -544,10 +543,8 @@ class NodeRulesPersistenceTest {
                         }
 
                         @Override
-                        public String getLocalProperty(String key, String fallback) {
-                          return NodusC.PROP_JDBC_URL.equals(key)
-                              ? "jdbc:unavailable:nodus"
-                              : fallback;
+                        public Connection openSecondaryJdbcConnection() throws SQLException {
+                          throw new SQLException("Injected secondary connection error");
                         }
                       };
                   final DefaultTableModel model = replacements();
@@ -654,6 +651,11 @@ class NodeRulesPersistenceTest {
             @Override
             public Connection getMainJDBCConnection() {
               return faults.proxy;
+            }
+
+            @Override
+            public Connection openSecondaryJdbcConnection() throws SQLException {
+              return database.project.openSecondaryJdbcConnection();
             }
 
             @Override

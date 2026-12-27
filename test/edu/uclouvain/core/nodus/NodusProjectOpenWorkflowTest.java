@@ -23,6 +23,7 @@ package edu.uclouvain.core.nodus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -34,7 +35,11 @@ import com.bbn.openmap.LayerHandler;
 import com.bbn.openmap.MapBean;
 import com.bbn.openmap.gui.NodusLayersPanel;
 import com.bbn.openmap.gui.ToolPanel;
+import com.bbn.openmap.layer.image.NodusMapTileLayer;
+import com.bbn.openmap.layer.image.NodusWMSLayer;
+import com.bbn.openmap.layer.image.ProjectTileFactories;
 import com.bbn.openmap.layer.legend.LegendLayer;
+import com.bbn.openmap.layer.shape.FastEsriLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
 import com.bbn.openmap.layer.shape.PoliticalBoundariesLayer;
 import com.bbn.openmap.proj.Mercator;
@@ -242,12 +247,77 @@ public class NodusProjectOpenWorkflowTest {
       Connection first = fixture.project.getMainJDBCConnection();
       final String expectedUrl = first.getMetaData().getURL();
       fixture.project.setLocalProperty(NodusC.PROP_JDBC_URL, "jdbc:h2:mem:other");
+      try (Connection secondary = fixture.project.openSecondaryJdbcConnection()) {
+        assertNotSame(first, secondary);
+        assertEquals(expectedUrl, secondary.getMetaData().getURL());
+        assertTrue(secondary.getAutoCommit());
+        assertFalse(first.getAutoCommit());
+      }
       first.close();
       Connection reopened = fixture.project.getMainJDBCConnection();
       assertSame(reopened, JDBCUtils.getConnection());
       assertNotSame(first, reopened);
       assertEquals(expectedUrl, reopened.getMetaData().getURL());
       assertFalse(reopened.getAutoCommit());
+    }
+  }
+
+  @Test
+  void openWithoutProjectCodeStillLoadsSupportedMapLayersAndSavesTheirView() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      Files.writeString(directory.resolve("project.nodus"), "\nopenmap.layers=background\n",
+          StandardOpenOption.APPEND);
+      Files.writeString(directory.resolve("project.groovy"), "return\n");
+      fixture.project.trustChoice = NodusProject.ProjectTrustChoice.SKIP;
+      Properties companion = new Properties();
+      try (InputStream input = Files.newInputStream(Path.of("demo/demo.openmap"))) {
+        companion.load(input);
+      }
+      for (String extension : List.of(".shp", ".shx", ".dbf")) {
+        String file = "bel_nuts2" + extension;
+        Files.copy(Path.of("demo", file), directory.resolve(file));
+      }
+      // Exercise the demo's layer types and tile components without contacting public servers.
+      Path tileDirectory = Files.createDirectory(directory.resolve("tiles"));
+      Files.writeString(tileDirectory.resolve("tiles.omp"), "fileExt=.jpg\n");
+      companion.setProperty("OsmTiles.rootDir", "./tiles");
+      companion.remove("WMS.wmsserver");
+      companion.setProperty(NodusC.PROP_OPENMAP_LAYERS,
+          companion.getProperty(NodusC.PROP_OPENMAP_LAYERS) + " Unavailable");
+      companion.setProperty("Unavailable.class", "example.UnavailableLayer");
+      companion.setProperty("OsmTiles.tileImagePreparer", "example.UnavailablePreparer");
+      companion.setProperty("precedence", "map value");
+      store(directory.resolve("background.openmap"), companion);
+
+      fixture.open();
+      assertEquals(1, fixture.project.trustPrompts);
+      assertEquals("project value", fixture.project.getLocalProperty("precedence"));
+      assertNull(fixture.project.getLocalProperty("Belgium.shp"));
+      assertEquals("background", fixture.project.getLocalProperty(NodusC.PROP_OPENMAP_LAYERS));
+      assertTrue(Stream.of(fixture.panel.layers.getLayers())
+          .anyMatch(layer -> layer.getClass() == FastEsriLayer.class && layer.isVisible()));
+      NodusMapTileLayer tiles = Stream.of(fixture.panel.layers.getLayers())
+          .filter(NodusMapTileLayer.class::isInstance).map(NodusMapTileLayer.class::cast)
+          .findFirst().orElseThrow();
+      ProjectTileFactories.Standard tileFactory =
+          assertInstanceOf(ProjectTileFactories.Standard.class, tiles.getTileFactory());
+      assertEquals(tileDirectory.toString(), tileFactory.getRootDir());
+      assertEquals(".png", tileFactory.getFileExt());
+      NodusWMSLayer wms = Stream.of(fixture.panel.layers.getLayers())
+          .filter(NodusWMSLayer.class::isInstance).map(NodusWMSLayer.class::cast)
+          .findFirst().orElseThrow();
+      SwingUtilities.invokeAndWait(() -> {
+        wms.setVisible(true);
+        wms.getProperties().setProperty("WMS.layers", "sample");
+      });
+      fixture.closeProject();
+      fixture.open();
+      NodusWMSLayer reopened = Stream.of(fixture.panel.layers.getLayers())
+          .filter(NodusWMSLayer.class::isInstance).map(NodusWMSLayer.class::cast)
+          .findFirst().orElseThrow();
+      assertTrue(reopened.isVisible());
+      assertEquals("sample", reopened.getProperties().getProperty("WMS.layers"));
+      assertNull(fixture.project.getLocalProperty("WMS.layers"));
     }
   }
 

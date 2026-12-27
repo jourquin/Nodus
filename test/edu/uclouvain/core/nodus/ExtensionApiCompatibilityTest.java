@@ -96,6 +96,10 @@ class ExtensionApiCompatibilityTest {
     assertTrue(
         current.remove(
             "public boolean edu.uclouvain.core.nodus.NodusMapPanel.confirmTaskCancellation()"));
+    // Independent database sessions use the connection settings validated at project opening.
+    assertTrue(current.remove(
+        "public java.sql.Connection edu.uclouvain.core.nodus.NodusProject."
+            + "openSecondaryJdbcConnection() throws java.sql.SQLException"));
     assertEquals(Files.readAllLines(FIXTURES.resolve("api.txt")), current);
   }
 

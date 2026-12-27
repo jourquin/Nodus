@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.uclouvain.core.nodus.database.JDBCUtils;
+import edu.uclouvain.core.nodus.database.ProjectJdbcConnection;
 import edu.uclouvain.core.nodus.project.ProjectTableNames;
 import edu.uclouvain.core.nodus.services.ServiceHandler;
 import edu.uclouvain.core.nodus.utils.CommentedProperties;
@@ -250,6 +251,8 @@ class ProjectTableNamesTest {
       set(project, "projectProperties", settings);
       set(project, "localProperties", local);
       set(project, "jdbcConnection", connection);
+      set(project, "jdbcSettings", ProjectJdbcConnection.prepare(
+          ProjectJdbcConnection.defaultDriver(url), url, "sa", ""));
       set(project, "projectResourceFileNameAndPath", projectFile.toString());
       project.saveProperties();
     }

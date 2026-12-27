@@ -25,7 +25,6 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
 import java.awt.GraphicsEnvironment;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -90,11 +89,7 @@ public final class TableImport {
         !main.getMetaData().supportsDataDefinitionAndDataManipulationTransactions()
             || main.getMetaData().dataDefinitionCausesTransactionCommit();
     if (separate) {
-      String url = project.getLocalProperty(NodusC.PROP_JDBC_URL, main.getMetaData().getURL());
-      String user =
-          project.getLocalProperty(NodusC.PROP_JDBC_USERNAME, main.getMetaData().getUserName());
-      String password = project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD, "");
-      try (Connection connection = DriverManager.getConnection(url, user, password)) {
+      try (Connection connection = project.openSecondaryJdbcConnection()) {
         String schema = main.getSchema();
         if (schema != null) {
           connection.setSchema(schema);

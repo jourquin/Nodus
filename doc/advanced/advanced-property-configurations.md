@@ -1,7 +1,7 @@
 # Advanced property configurations
 
-This note covers property reads from `.nodus9.properties` or `ProjectName.nodus` that are not
-controlled by the GUI.
+This note covers settings supplied through Nodus preferences files, project files and companion
+OpenMap files.
 
 ## Configuration-only properties
 
@@ -9,7 +9,7 @@ controlled by the GUI.
 | --- | --- | --- | --- |
 | `dbfCharset`, `<table>.dbfCharset` | Project/local | Java charset name; absent means CPG → DBF code page → UTF-8 | Explicit DBF encoding overrides shared by imports, network layers and exports. See [DBF encoding](dbf-encoding.md). |
 | `import.tables` | Project file | Space-separated table names; absent means no extra tables | On project open, Nodus imports a listed DBF only if its table is missing from the project database. The reader accepts legacy `importTables` when this key is absent. |
-| `openmap.layers` | Project file | Companion `.openmap` filename stem; absent means no additional map file | For example, `openmap.layers=demo` loads `demo.openmap` from the project directory. In the project file this is not a list of layer markers. |
+| `openmap.layers` | Project file | Companion `.openmap` filename stem; absent means no additional map file | `openmap.layers=demo` loads `demo.openmap` from the project directory. See [companion OpenMap files](#companion-openmap-files). |
 | `mode.<id>` | Project file | Name for a transport mode; the default is its numeric ID | Labels in the network legend, assignment reference selector, statistics charts, and modal estimation and model performance setup. |
 | `means.<mode-id>,<means-id>` | Project file | Name for a means within one transport mode; the default is its numeric ID | Labels in statistics charts and tables grouped by mode and means. |
 | `color.mode.<id>` | Project file | Named color or color string; default is the built-in palette | Override mode colors in statistics pie charts. The reader loops through IDs 0–99. Invalid colors fall back to the existing color. |
@@ -36,6 +36,83 @@ Node Rules editor shows them in the rule list and the incoming and outgoing sele
 are treated as absent. Selection, routing, and saved node rules use the numeric IDs. The Node Rules
 editor retains special selections such as **Any mode**.
 
+## Companion OpenMap files
+
+In `ProjectName.nodus`, use `openmap.layers=background` to select `background.openmap` in the
+project directory. In `background.openmap`, `openmap.layers` lists the layer markers, and
+`openmap.startUpLayers` lists the markers that should initially be visible. A marker prefixes the
+class and all options for that layer. Paths starting with `./` resolve from the project directory.
+
+```properties
+openmap.layers=boundaries tiles
+openmap.startUpLayers=boundaries
+
+boundaries.class=com.bbn.openmap.layer.shape.FastEsriLayer
+boundaries.prettyName=Project boundaries
+boundaries.shp=./boundaries.shp
+
+tiles.class=com.bbn.openmap.layer.image.NodusMapTileLayer
+tiles.prettyName=Local tiles
+tiles.rootDir=./tiles
+tiles.fileExt=png
+tiles.mapTileTransform=com.bbn.openmap.dataAccess.mapTile.OSMMapTileCoordinateTransform
+```
+
+Nodus saves background layer visibility and supported display options, such as tile transparency,
+WMS layer selection and Google map type, under `openmap.layer.<marker>.` in `ProjectName.nodus.local`.
+Saved display settings take precedence for the same marker on later openings. Each layer's options
+stay scoped to that layer. Use `ProjectName.nodus` for project-wide settings such as the database URL.
+
+### Supported layer classes and components
+
+Use the fully qualified name formed by joining the package and class name in this table for
+`<marker>.class`.
+
+| Layer type | Package | Classes |
+| --- | --- | --- |
+| Shapefile | `com.bbn.openmap.layer.shape` | `ShapeLayer`, `BufferedShapeLayer`, `EsriLayer`, `FastEsriLayer`, `NodusEsriLayer` |
+| Tiles | `com.bbn.openmap.layer.image` | `MapTileLayer`, `NodusMapTileLayer`, `NodusGoogleTileLayer` |
+| WMS | `com.bbn.openmap.layer.image` | `WMSLayer`, `NodusWMSLayer` |
+
+Nodus translates recognized legacy names to their current counterparts, including the tile and WMS
+names in the [demo project](../../demo/demo.openmap). Legacy scale and compass layers contribute
+their supported settings to the Legend layer.
+
+Nodus checks class-based options such as coordinate transforms, tile factories, tile handlers,
+and render and projection policies separately. If a layer class is unsupported, Nodus skips that
+layer. If a component option is unsupported, Nodus ignores the option and uses the layer's
+applicable default. Both cases produce a warning that identifies the layer or option.
+
+The exact lists are maintained in
+[`ProjectOpenMapLayers.java`](../../src/edu/uclouvain/core/nodus/project/ProjectOpenMapLayers.java)
+under `LAYER_CLASSES`, `COMPONENT_CLASSES`, `POLICIES`, and `TILE_FACTORIES`.
+
+### Updating an older tile configuration
+
+Use a tile directory or a server URL for `<marker>.rootDir`. If a project previously used a tile
+JAR, unpack its image tiles into a directory. Move the supported settings you need from `tiles.omp`
+into the companion `.openmap` file under the layer's marker, for example `<marker>.fileExt` or
+`<marker>.mapTileTransform`. The tile root supplies images. The companion file supplies configuration.
+
+Nodus chooses the tile cache location. For Nodus tile layers, `<marker>.cacheDirName` can specify a
+simple cache directory name. Use letters, digits, underscores, hyphens, and optional periods after
+the first character. Nodus ignores `<marker>.localCacheRootDir` in project tile options.
+
+### Enabling an installed custom layer
+
+An installed custom layer must be on the application classpath, extend `com.bbn.openmap.Layer`, and
+provide a public no-argument constructor. The standard Nodus launchers include JARs in the
+installation's `lib/` directory.
+
+Append `-Dnodus.openmap.layerClasses=com.example.MyLayer,com.example.OtherLayer` to the existing
+`JVMARGS` assignment in the installation's `jvmargs.sh` on macOS and Linux or `jvmargs.bat` on
+Windows. Replace the sample names with the exact class names and restart Nodus. Set the relevant
+`<marker>.class` to one of those names in the companion file.
+
+Use this option only for layer code you trust. It enables the specified classes for projects opened
+by that Nodus launch, including projects opened with **Open without scripts and plugins**. The
+built-in checks on OpenMap component options still apply.
+
 ## Developer hook
 
 | Key | Lookup | Value / default | Behavior |
@@ -55,9 +132,6 @@ project, so its compatibility reader remains useful.
 
 ## Other properties
 
-- The `openmap.layers` marker list, startup layers, scale/copyright settings and
-  tile settings inside a companion `.openmap` file are handled by the OpenMap layer loader. The same spelling `openmap.layers` has different
-  meanings in the two files.
 - Bridge credential keys are generated and saved by `BridgeCredentials`; see the
   [Python and R bridge guide](../../scripts/Python_and_R_bridges.md).
 - Public boolean fields such as `includeEstimationWorkflowDiagnostics` are runtime

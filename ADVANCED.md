@@ -9,6 +9,7 @@ and [DBF text encoding](doc/advanced/dbf-encoding.md).
 
 - [Memory allocation and JVM options](#memory-allocation-and-jvm-arguments)
 - [Application and project settings in NodusC.java](#application-and-project-settings)
+- [Companion OpenMap layers](#companion-openmap-layers)
 - [Local database servers and external JDBC connections](#local-database-servers-and-external-jdbc-connections)
 - [Assignment information dialogs](#assignment-information-dialogs)
 - [Assignment runtime audit](#assignment-runtime-audit)
@@ -186,6 +187,20 @@ not CPU time. Total elapsed time also includes work not listed separately, such 
 volumes to vehicles. Completion dialogs and post-assignment scripts are excluded. Failed or
 canceled runs save a partial audit, excluding subsequent failure cleanup.
 
+## Companion OpenMap layers
+
+A project can use a companion `.openmap` file for background shapefiles, tile maps and WMS layers.
+Nodus keeps these layers available when you choose **Open without scripts and plugins**. It checks
+the requested layer classes and components before creating them. A warning identifies unsupported
+classes and component options, and the project's network remains viewable.
+
+Each background layer gets its own settings. For example, an entry in `.openmap` cannot change
+the project's JDBC URL. Nodus saves layer visibility and display preferences in `.nodus.local`.
+
+For a complete example, supported layer classes, instructions for old tile configurations, and
+the JVM option for installed custom layers, see the
+[companion OpenMap configuration reference](doc/advanced/advanced-property-configurations.md#companion-openmap-files).
+
 ## Local database servers and external JDBC connections
 
 When no `jdbc.url` is specified in the `.nodus` file, Nodus manages the selected
@@ -218,8 +233,9 @@ Set `jdbc.user` to the database account. When Nodus prompts for the password, se
 Credential Manager, or Linux Secret Service. If the store is unavailable, you can
 enter the password for the current session. Set `jdbc.password.store=system` to request
 the credential explicitly, including for custom drivers that report authentication
-failures without a standard SQL state. Projects with an empty password can continue
-to open without a prompt.
+failures without a standard SQL state. `system` is the only recognized value for
+`jdbc.password.store`. With the property absent, Nodus can open a database that accepts an empty
+password without prompting.
 
 When a project uses a nonempty `jdbc.password` entry, Nodus offers to migrate it after
 connecting. It verifies the saved credential before removing the entry from the `.nodus`
@@ -234,6 +250,12 @@ for the connection. For H2, HSQLDB, MariaDB and PostgreSQL, project URLs accept
 supported connection options such as read-only access, timeouts and TLS.
 Options for arbitrary connection-time SQL or Java factories are rejected. A custom driver
 uses its own URL syntax and options.
+
+When a table import, label refresh, or another operation needs a separate database session, Nodus
+uses the same validated driver, URL, account and resolved password as the main project connection.
+For extensions, `NodusProject.openSecondaryJdbcConnection()` opens an independent session with the
+driver's transaction defaults. The caller closes the connection and selects a catalog or schema
+if the operation needs one.
 
 The **Compact DB when closing** project preference offers compaction
 for writable H2 and HSQLDB files opened directly or through a Nodus-managed server.

@@ -22,7 +22,6 @@
 package com.bbn.openmap.layer.location;
 
 import com.bbn.openmap.layer.location.NodusLocationHandler.LabelQuery;
-import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.swing.GUIUtils;
 import java.awt.BorderLayout;
@@ -31,7 +30,6 @@ import java.awt.Dimension;
 import java.awt.GraphicsEnvironment;
 import java.awt.event.MouseEvent;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -132,9 +130,6 @@ public class NodusLocationLayer extends LocationLayer {
     }
     NodusLocationHandler first = queries.keySet().iterator().next();
     NodusProject project = first.getEsriLayer().getNodusMapPanel().getNodusProject();
-    String url = project.getLocalProperty(NodusC.PROP_JDBC_URL);
-    String user = project.getLocalProperty(NodusC.PROP_JDBC_USERNAME);
-    String password = project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD);
     labelReload =
         new SwingWorker<Map<NodusLocationHandler, Map<Integer, String>>, Void>() {
           private SQLException queryFailure;
@@ -144,7 +139,7 @@ public class NodusLocationLayer extends LocationLayer {
               throws Exception {
             Map<NodusLocationHandler, Map<Integer, String>> labels = new LinkedHashMap<>();
             // Read committed data in a separate session, including edits from external clients.
-            try (Connection connection = DriverManager.getConnection(url, user, password)) {
+            try (Connection connection = project.openSecondaryJdbcConnection()) {
               for (Map.Entry<NodusLocationHandler, LabelQuery> entry : queries.entrySet()) {
                 if (isCancelled()) {
                   break;

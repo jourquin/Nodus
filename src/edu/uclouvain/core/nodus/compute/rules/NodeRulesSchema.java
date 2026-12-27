@@ -9,7 +9,6 @@ import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
@@ -68,11 +67,7 @@ public final class NodeRulesSchema {
         throw failure;
       }
     } else {
-      try (Connection schema =
-          DriverManager.getConnection(
-              project.getLocalProperty(NodusC.PROP_JDBC_URL, main.getMetaData().getURL()),
-              project.getLocalProperty(NodusC.PROP_JDBC_USERNAME, main.getMetaData().getUserName()),
-              project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD, ""))) {
+      try (Connection schema = project.openSecondaryJdbcConnection()) {
         if (main.getCatalog() != null) {
           schema.setCatalog(main.getCatalog());
         }

@@ -48,6 +48,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -68,6 +69,7 @@ public class AssignmentTestProject extends NodusProject implements AutoCloseable
   final ReferenceLayer nodes;
   final ReferenceLayer links;
   final HeadlessPanel panel;
+  boolean failSecondaryConnection;
   private ServiceHandler services;
 
   /** Creates the original four-node reference network and its two demand groups. */
@@ -266,6 +268,14 @@ public class AssignmentTestProject extends NodusProject implements AutoCloseable
   @Override
   public Connection getMainJDBCConnection() {
     return connection;
+  }
+
+  @Override
+  public Connection openSecondaryJdbcConnection() throws SQLException {
+    if (failSecondaryConnection) {
+      throw new SQLException("Injected secondary connection error");
+    }
+    return DriverManager.getConnection(connection.getMetaData().getURL(), "sa", "");
   }
 
   @Override

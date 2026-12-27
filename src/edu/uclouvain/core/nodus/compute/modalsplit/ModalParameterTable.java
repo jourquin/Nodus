@@ -21,7 +21,6 @@
 
 package edu.uclouvain.core.nodus.compute.modalsplit;
 
-import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.assign.AssignmentParameters;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
@@ -30,7 +29,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -258,11 +256,7 @@ public final class ModalParameterTable {
   /** Opens a connection owned by the modal workflow, in the same database and schema. */
   static Connection openIndependentConnection(NodusProject project, Connection main)
       throws SQLException {
-    Connection separate =
-        DriverManager.getConnection(
-            project.getLocalProperty(NodusC.PROP_JDBC_URL, main.getMetaData().getURL()),
-            project.getLocalProperty(NodusC.PROP_JDBC_USERNAME, main.getMetaData().getUserName()),
-            project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD, ""));
+    Connection separate = project.openSecondaryJdbcConnection();
     try {
       String catalog = main.getCatalog();
       if (catalog != null && !catalog.equals(separate.getCatalog())) {

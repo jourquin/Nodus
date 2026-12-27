@@ -659,5 +659,7 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Harden JDBC connection setup when opening a project (security enforcing)
 - Ask user to trust or not a project that runs a Groovy script or loads plugins (security enforcing)
 - Migrate database password in the operating system’s credential store (security enforcing)
+- Restrict the layer classes and components loaded from `.openmap` files and isolate map settings
+  from project settings. (security enforcing) 
 
 

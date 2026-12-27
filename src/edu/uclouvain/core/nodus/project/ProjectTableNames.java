@@ -27,7 +27,6 @@ import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -277,11 +276,7 @@ public final class ProjectTableNames {
   /** Uses the same catalog and schema as the project without committing pending project work. */
   private static Connection openRenameConnection(NodusProject project) throws SQLException {
     Connection main = requireConnection(project);
-    Connection copy =
-        DriverManager.getConnection(
-            project.getLocalProperty(NodusC.PROP_JDBC_URL, main.getMetaData().getURL()),
-            project.getLocalProperty(NodusC.PROP_JDBC_USERNAME, main.getMetaData().getUserName()),
-            project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD, ""));
+    Connection copy = project.openSecondaryJdbcConnection();
     try {
       String catalog = main.getCatalog();
       if (catalog != null && !catalog.equals(copy.getCatalog())) {

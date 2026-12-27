@@ -95,6 +95,11 @@ public final class DatabaseFixture implements AutoCloseable {
           }
 
           @Override
+          public Connection openSecondaryJdbcConnection() throws SQLException {
+            return DriverManager.getConnection(connection.getMetaData().getURL(), "sa", "");
+          }
+
+          @Override
           public boolean isOpen() {
             return true;
           }

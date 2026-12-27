@@ -48,7 +48,6 @@ import java.awt.Paint;
 import java.awt.Stroke;
 import java.awt.event.MouseEvent;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Statement;
@@ -1158,13 +1157,7 @@ public class ServiceHandler {
 
   /** Opens an owned connection without changing the shared JDBCUtils connection. */
   private Connection openSchemaConnection() throws SQLException {
-    final String url =
-        nodusProject.getLocalProperty(NodusC.PROP_JDBC_URL, jdbcConnection.getMetaData().getURL());
-    final String user =
-        nodusProject.getLocalProperty(NodusC.PROP_JDBC_USERNAME,
-            jdbcConnection.getMetaData().getUserName());
-    final String password = nodusProject.getLocalProperty(NodusC.PROP_JDBC_PASSWORD, "");
-    return DriverManager.getConnection(url, user, password);
+    return nodusProject.openSecondaryJdbcConnection();
   }
 
   /**

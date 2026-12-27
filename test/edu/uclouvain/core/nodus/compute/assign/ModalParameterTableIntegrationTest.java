@@ -210,7 +210,7 @@ class ModalParameterTableIntegrationTest {
                 + "ld.2,1=0\nul.2,1=0\ntr.2,1=0\nmv.2,1=BASECOST\n");
         project.execute("CREATE TABLE pending (id INT)");
         project.execute("INSERT INTO pending VALUES (1)");
-        project.properties.setProperty(NodusC.PROP_JDBC_URL, "jdbc:missing:database");
+        project.failSecondaryConnection = true;
         AssignmentParameters parameters = project.parameters(2);
         parameters.setCostFunctions("model.costs");
         parameters.setModalSplitMethodName("MNL");

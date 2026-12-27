@@ -51,6 +51,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
@@ -203,6 +204,11 @@ final class LayerTestProject extends NodusProject implements AutoCloseable {
   @Override
   public Connection getMainJDBCConnection() {
     return connection;
+  }
+
+  @Override
+  public Connection openSecondaryJdbcConnection() throws SQLException {
+    return DriverManager.getConnection(connection.getMetaData().getURL(), "sa", "");
   }
 
   @Override

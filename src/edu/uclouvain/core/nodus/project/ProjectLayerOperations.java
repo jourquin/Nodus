@@ -21,26 +21,17 @@
 
 package edu.uclouvain.core.nodus.project;
 
-import com.bbn.openmap.Layer;
-import com.bbn.openmap.LayerHandler;
-import com.bbn.openmap.layer.legend.LegendLayer;
 import com.bbn.openmap.layer.shape.NodusEsriLayer;
-import com.bbn.openmap.util.PropUtils;
 import edu.uclouvain.core.nodus.Nodus;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
-import edu.uclouvain.core.nodus.utils.CheckForOM5;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
-import java.util.Enumeration;
-import java.util.List;
 import java.util.Properties;
 
 /** Performs layer lookup, editing and persistence through the existing project API. */
 public final class ProjectLayerOperations {
   private final NodusProject project;
+  private final ProjectOpenMapLayers openMapLayers = new ProjectOpenMapLayers();
 
   /**
    * Creates layer operations for a project.
@@ -52,70 +43,31 @@ public final class ProjectLayerOperations {
   }
 
   /**
-   * Adds OpenMap layers to the project. All kinds of layers can be added to the display. These
-   * layers are described in a property file. See OpenMap documentation for more details on the
-   * available layer types and the way they must be described in the property file.
+   * Adds supported OpenMap layers from the companion configuration.
    *
    * @param props Properties that contains the description of the layers.
-   * @param localProperties project properties used to resolve layer paths
+   * @param localProperties project settings used to resolve layer paths and restore the view
    * @param nodusMapPanel map panel to which the layers are added
    */
   public void addOpenMapLayers(
       Properties props, Properties localProperties, NodusMapPanel nodusMapPanel) {
-    // Test if valid openmap file
-    String s = props.getProperty(NodusC.PROP_OPENMAP_LAYERS);
-
-    if (s == null) {
-      return;
+    if (props.getProperty(NodusC.PROP_OPENMAP_LAYERS) != null) {
+      openMapLayers.add(props, localProperties, nodusMapPanel.getLayerHandler(), nodusMapPanel);
     }
+  }
 
-    // Fetch the path to the project
-    String projectPath = localProperties.getProperty(NodusC.PROP_PROJECT_DOTPATH);
+  /**
+   * Saves the optional layer display preferences.
+   *
+   * @param localProperties project settings receiving the layer preferences
+   */
+  public void saveOpenMapDisplaySettings(Properties localProperties) {
+    openMapLayers.saveDisplaySettings(localProperties);
+  }
 
-    Path projectDir = null;
-    if (projectPath != null && !projectPath.isBlank()) {
-      projectDir = Paths.get(projectPath).toAbsolutePath().normalize();
-    }
-
-    // Upgrade layer class names
-    props = CheckForOM5.upgradeApiNames(props);
-
-    // Merge this property file with the local property
-    Enumeration<?> enumerator = props.propertyNames();
-
-    while (enumerator.hasMoreElements()) {
-      String propName = (String) enumerator.nextElement();
-      String propValue = props.getProperty(propName);
-
-      // Add project path to resource file name that starts with "./" (project's directory)
-      if (propValue != null && propValue.startsWith("./") && projectDir != null) {
-        String relativePath = propValue.substring(2);
-        propValue = projectDir.resolve(relativePath).normalize().toString();
-      }
-
-      if (propValue != null) {
-        localProperties.setProperty(propName, propValue);
-      }
-    }
-
-    List<String> layersValue =
-        new ArrayList<>(
-            PropUtils.parseSpacedMarkers(localProperties.getProperty(NodusC.PROP_OPENMAP_LAYERS)));
-    List<String> startupLayers =
-        PropUtils.parseSpacedMarkers(
-            localProperties.getProperty(NodusC.PROP_OPENMAP_STARTUPLAYERS));
-    layersValue.removeIf(
-        marker ->
-            LegendLayer.migrateLegacyLayer(
-                marker, startupLayers.contains(marker), localProperties));
-
-    Layer[] layers = LayerHandler.getLayers(layersValue, startupLayers, localProperties);
-    for (Layer layer : layers) {
-      layer.setAddAsBackground(true);
-      nodusMapPanel.getLayerHandler().addLayer(layer);
-    }
-
-    nodusMapPanel.getLayerHandler().setLayers();
+  /** Releases references to the closed project's optional layers. */
+  public void clearOpenMapLayers() {
+    openMapLayers.clear();
   }
 
   /**

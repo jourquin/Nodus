@@ -272,16 +272,12 @@ public class NodusMapTileLayer extends MapTileLayer {
     String path = System.getProperty("java.io.tmpdir") + "/" + cacheDirName;
     props.setProperty(key, path);
 
-    // Test if server is reachable
-    String url =
+    // A tile directory is already local. Check reachability only for server URLs.
+    String root =
         props.getProperty(
             PropUtils.getScopedPropertyPrefix(prefix) + ServerMapTileFactory.ROOT_DIR_PROPERTY,
             null);
-    if (url == null) {
-      isServerReachable = false;
-    } else {
-      isServerReachable = NetUtils.pingHost(url);
-    }
+    isServerReachable = root != null && (new File(root).isDirectory() || NetUtils.pingHost(root));
 
     super.setProperties(prefix, props);
 

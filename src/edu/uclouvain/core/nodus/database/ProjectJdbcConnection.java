@@ -289,6 +289,27 @@ public final class ProjectJdbcConnection {
    * @throws SQLException if the driver cannot initialize or connect
    */
   public Connection connect() throws SQLException {
+    Connection connection = connectWithDriverDefaults();
+    try {
+      connection.setAutoCommit(false);
+      return connection;
+    } catch (SQLException | RuntimeException e) {
+      try {
+        connection.close();
+      } catch (SQLException | RuntimeException closeError) {
+        e.addSuppressed(closeError);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Opens a secondary connection without changing the driver's transaction defaults.
+   *
+   * @return a connection owned by the caller
+   * @throws SQLException if the driver cannot initialize or connect
+   */
+  public Connection connectWithDriverDefaults() throws SQLException {
     final Driver driver;
     try {
       driver = driverClass.getConstructor().newInstance();
@@ -302,17 +323,7 @@ public final class ProjectJdbcConnection {
     if (connection == null) {
       throw new SQLException("The selected JDBC driver did not open a connection.");
     }
-    try {
-      connection.setAutoCommit(false);
-      return connection;
-    } catch (SQLException | RuntimeException e) {
-      try {
-        connection.close();
-      } catch (SQLException | RuntimeException closeError) {
-        e.addSuppressed(closeError);
-      }
-      throw e;
-    }
+    return connection;
   }
 
   static Properties credentials(String user, String password) {

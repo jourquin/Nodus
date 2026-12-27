@@ -26,7 +26,6 @@ import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.compute.rules.NodeRulesSchema;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -160,12 +159,7 @@ final class NodeRulesPersistence {
     if (missing
         && (!connection.getMetaData().supportsDataDefinitionAndDataManipulationTransactions()
             || connection.getMetaData().dataDefinitionCausesTransactionCommit())) {
-      try (Connection schema =
-          DriverManager.getConnection(
-              project.getLocalProperty(NodusC.PROP_JDBC_URL, connection.getMetaData().getURL()),
-              project.getLocalProperty(
-                  NodusC.PROP_JDBC_USERNAME, connection.getMetaData().getUserName()),
-              project.getLocalProperty(NodusC.PROP_JDBC_PASSWORD, ""))) {
+      try (Connection schema = project.openSecondaryJdbcConnection()) {
         final String name = connection.getSchema();
         if (name != null) {
           schema.setSchema(name);

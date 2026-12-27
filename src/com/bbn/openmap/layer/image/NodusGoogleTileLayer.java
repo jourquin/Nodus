@@ -170,7 +170,7 @@ public class NodusGoogleTileLayer extends NodusMapTileLayer {
     // Set the tile factory
     String key =
         PropUtils.getScopedPropertyPrefix(prefix) + MapTileLayer.TILE_FACTORY_CLASS_PROPERTY;
-    props.setProperty(key, "com.bbn.openmap.dataAccess.mapTile.GoogleMapTileFactory");
+    props.setProperty(key, ProjectTileFactories.Google.class.getName());
 
     // Set the server URL to test if reachable
     String url = PropUtils.getScopedPropertyPrefix(prefix) + ServerMapTileFactory.ROOT_DIR_PROPERTY;

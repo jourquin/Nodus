@@ -194,7 +194,7 @@ public class NodusProject implements ShapeConstants {
   private Connection jdbcConnection = null;
 
   /** Validated settings captured when the project opens, including for any later connection. */
-  private ProjectJdbcConnection jdbcSettings;
+  private volatile ProjectJdbcConnection jdbcSettings;
 
   /** A lost session cannot be replaced without losing transactions and cached connection users. */
   private volatile boolean jdbcConnectionLost;
@@ -313,9 +313,7 @@ public class NodusProject implements ShapeConstants {
   }
 
   /**
-   * Adds OpenMap layers to the project. All kinds of layers can be added to the display. These
-   * layers are described in a property file. See OpenMap documentation for more details on the
-   * available layer types and the way they must be described in the property file.
+   * Adds supported OpenMap layers from the companion configuration.
    *
    * @param props Properties that contains the description of the layers.
    */
@@ -732,6 +730,7 @@ public class NodusProject implements ShapeConstants {
       if (legendLayer != null) {
         legendLayer.saveSettings(localProperties);
       }
+      layerOperations.saveOpenMapDisplaySettings(localProperties);
       localProperties.setProperty(
           NodusC.PROP_DISPLAY_POLITICAL_BOUNDARIES,
           Boolean.toString(nodusMapPanel.isPoliticalBoundariesVisible()));
@@ -1070,6 +1069,7 @@ public class NodusProject implements ShapeConstants {
       }
     }
     jdbcSettings = null;
+    layerOperations.clearOpenMapLayers();
     disposeLocationHandlers(nodesLocationHandler);
     nodesLocationHandler = null;
 
@@ -1323,6 +1323,24 @@ public class NodusProject implements ShapeConstants {
     }
 
     return jdbcConnection;
+  }
+
+  /**
+   * Opens a caller-owned connection using the JDBC settings validated during project opening.
+   *
+   * <p>The connection uses the selected driver, URL, account and resolved password for this project
+   * opening. Set any catalog or schema required by the operation, and close the connection when
+   * finished.
+   *
+   * @return the independent connection, with the driver's transaction defaults
+   * @throws SQLException if the project has no validated connection settings or connection fails
+   */
+  public Connection openSecondaryJdbcConnection() throws SQLException {
+    ProjectJdbcConnection settings = jdbcSettings;
+    if (settings == null) {
+      throw new SQLException("No validated project database connection settings.");
+    }
+    return settings.connectWithDriverDefaults();
   }
 
   /** Checks the actual server session, not just the local JDBC closed flag. */
@@ -1782,22 +1800,19 @@ public class NodusProject implements ShapeConstants {
     shapeIntegrityTester = new ShapeIntegrityTester(this);
 
     String name = projectProperties.getProperty(NodusC.PROP_OPENMAP_LAYERS, null);
-    Properties props = null;
-
     if (name != null) {
-      props = new Properties();
-
+      Properties props = new Properties();
       try {
         String fileName =
             localProperties.getProperty(NodusC.PROP_PROJECT_DOTPATH) + name + NodusC.TYPE_OPENMAP;
         try (FileInputStream inputStream = new FileInputStream(fileName)) {
           props.load(inputStream);
         }
-      } catch (IOException ex) {
-        System.out.println(ex.toString());
+        addOpenMapLayers(props);
+      } catch (IOException | IllegalArgumentException ex) {
+        Logger.getLogger(NodusProject.class.getName())
+            .log(Level.WARNING, "Could not read the project's OpenMap layer settings", ex);
       }
-
-      addOpenMapLayers(props);
     }
 
     legendLayer = new LegendLayer(nodusMapPanel::getRenderingScaleThreshold);

@@ -17,6 +17,7 @@ import edu.uclouvain.core.nodus.database.DatabaseFixture;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -90,6 +91,11 @@ class NodeRulesSchemaTest {
             @Override
             public Connection getMainJDBCConnection() {
               return f.connection;
+            }
+
+            @Override
+            public Connection openSecondaryJdbcConnection() throws SQLException {
+              return f.project.openSecondaryJdbcConnection();
             }
 
             @Override

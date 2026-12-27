@@ -750,17 +750,32 @@ public final class LegendLayer extends Layer {
    * @return whether the layer is handled by the Legend layer
    */
   public static boolean migrateLegacyLayer(String marker, boolean visible, Properties properties) {
+    return migrateLegacyLayer(marker, visible, properties, properties);
+  }
+
+  /**
+   * Transfers recognized legacy scale and compass settings from separate layer properties.
+   *
+   * @param marker the layer's property prefix
+   * @param visible whether the layer is listed in the startup layers
+   * @param layerProperties the legacy layer configuration
+   * @param projectProperties the project's saved display settings
+   * @return whether the layer is handled by the Legend layer
+   */
+  public static boolean migrateLegacyLayer(
+      String marker, boolean visible, Properties layerProperties, Properties projectProperties) {
     String prefix = marker + ".";
     if (!"com.bbn.openmap.layer.ScaleAndCompassLayer".equals(
-        properties.getProperty(prefix + "class"))) {
+        layerProperties.getProperty(prefix + "class"))) {
       return false;
     }
     if (visible) {
-      properties.putIfAbsent(SCALE_VISIBLE, "true");
-      properties.putIfAbsent(SCALE_UNIT, properties.getProperty(prefix + "unitOfMeasure", "km"));
-      properties.putIfAbsent(
-          COMPASS_VISIBLE, properties.getProperty(prefix + "displayWindRose", "false"));
-      properties.putIfAbsent(COMPASS_POSITION, Position.UPPER_LEFT.name());
+      projectProperties.putIfAbsent(SCALE_VISIBLE, "true");
+      projectProperties.putIfAbsent(
+          SCALE_UNIT, layerProperties.getProperty(prefix + "unitOfMeasure", "km"));
+      projectProperties.putIfAbsent(
+          COMPASS_VISIBLE, layerProperties.getProperty(prefix + "displayWindRose", "false"));
+      projectProperties.putIfAbsent(COMPASS_POSITION, Position.UPPER_LEFT.name());
     }
     return true;
   }

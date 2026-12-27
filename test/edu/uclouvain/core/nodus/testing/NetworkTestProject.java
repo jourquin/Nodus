@@ -50,6 +50,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
@@ -218,6 +219,13 @@ public final class NetworkTestProject extends NodusProject implements AutoClosea
   @Override
   public Connection getMainJDBCConnection() {
     return connection;
+  }
+
+  @Override
+  public Connection openSecondaryJdbcConnection() throws SQLException {
+    // Service persistence tests can supply a fault-injecting driver through this fixture.
+    String url = properties.getProperty(NodusC.PROP_JDBC_URL, connection.getMetaData().getURL());
+    return DriverManager.getConnection(url, "sa", "");
   }
 
   @Override
