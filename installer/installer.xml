@@ -162,6 +162,9 @@
 		<pack name="Scripts" id="gvy.package" required="no">
 			<description>A set of sample Groovy scripts for Nodus.</description>
 			<fileset dir="scripts" targetdir="${INSTALL_PATH}/scripts" />
+			<updatecheck>
+				<include name="scripts/J4R_1.1.1-228.tar.gz" />
+			</updatecheck>
 		</pack>
 		<pack name="Javadoc" id="javadoc.package" required="no">
 			<description>Javadoc documentation for the Nodus API.</description>

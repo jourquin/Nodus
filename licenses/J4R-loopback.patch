@@ -1,0 +1,12 @@
+--- a/j4r/net/server/ServerConfiguration.java
++++ b/j4r/net/server/ServerConfiguration.java
+@@ -25,2 +25,3 @@
+ import java.net.BindException;
++import java.net.InetAddress;
+ import java.net.ServerSocket;
+@@ -153,3 +154,4 @@
+ 		try {
+-			return new ServerSocket(port);
++			// Nodus modification (2026-12-27): bind every listener to IPv4 loopback.
++			return new ServerSocket(port, 0, InetAddress.getByName("127.0.0.1"));
+ 		} catch (BindException e) {

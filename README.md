@@ -41,7 +41,7 @@ along with contributions to conferences and seminars, can be found on
 - Cross-platform: Linux, macOS and Windows.
 - Open API: available through scripting (using the [Groovy](https://groovy-lang.org/) language,
   [Python](https://www.python.org) through a [Py4J](https://www.py4j.org/index.html) bridge, or
-  [R](https://www.r-project.org) through a [J4R](https://sourceforge.net/p/repiceasource/wiki/J4R/) bridge)
+  [R](https://www.r-project.org) through a [J4R](https://github.com/CWFC-CCFB/J4R) bridge)
   or plugins packaged as Java JAR files.
 - Table exchange: CSV, DBF, XLS/XLSX, ODS, and Parquet.
 - JDBC: compatible with most database management systems. Bundled with [HSQLDB](https://hsqldb.org/) and

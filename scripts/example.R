@@ -36,8 +36,8 @@ rKey <- suppressWarnings(as.integer(keyText))
 if (!grepl("^[0-9]+$", keyText) || is.na(rKey) || rKey <= 0) {
     stop(paste("Invalid bridge.j4r.key in", preferences))
 }
-connectToJava(port = 18000:18001, internalPort = 50000:50001,
-              public=TRUE, key=rKey)
+connectToJava(host = "127.0.0.1", ports = 18000:18001, internalPorts = 50000:50001,
+              public = TRUE, key = rKey)
 
 # Get the entry point, an instance of a NodusMapPanel
 nodusMapPanel <- getMainInstance()

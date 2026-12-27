@@ -36,7 +36,14 @@ projects. This index does not replace those texts.
 - Apache HttpComponents `httpcore5-*`, `httpcore5-h2-*` — 5.4.4 — Apache-2.0
 - [Guava][guava] `guava-*` — 33.8.0-jre — Apache-2.0
 - Guava `failureaccess-*` — 1.0.3 — Apache-2.0
-- [J4R][j4r] `j4r-*` — 1.1.1 — LGPL-3.0
+- [J4R][j4r] `j4r-*` and `scripts/J4R_1.3.0.tar.gz` — 1.3.0 — [LGPL-3.0](LGPL_v3.license).
+  The JAR includes the Java sources with the [Nodus loopback patch](J4R-loopback.patch)
+  applied. Both distributions contain the same patched server. To reproduce it from the
+  upstream tag, extract `j4r/net/server/ServerConfiguration.java` from
+  `inst/java/j4r_server-1.3.0.jar`, normalize the source to LF, and apply the patch with
+  `patch -p1`. Compile the updated class with `javac --release 8` and the upstream JAR
+  on the classpath, then use `jar uf` to replace the source and class in the JAR.
+  Run `R CMD build` with that JAR in the R package's `inst/java` directory.
 - [Java Native Access](https://github.com/java-native-access/jna) `jna-*` — 5.19.1 — Apache-2.0 or LGPL-2.1-or-later
 - [JavaDBF4Nodus][javadbf] `javadbf4nodus-*` — 1.12.4 — LGPL-3.0
 - [JCheckList][jchecklist] `JCheckList.jar` — Unversioned filename — Apache-2.0
@@ -233,7 +240,7 @@ installation; the Ant companion JARs bundled with Groovy are listed separately.
 [commons]: https://commons.apache.org/
 [http]: https://hc.apache.org/
 [guava]: https://github.com/google/guava
-[j4r]: https://sourceforge.net/p/repiceasource/wiki/J4R/
+[j4r]: https://github.com/CWFC-CCFB/J4R/tree/1.3.0
 [javadbf]: https://github.com/jourquin/javadbf
 [jchecklist]: https://github.com/jourquin/JCheckList
 [jfreechart]: https://github.com/jfree/jfreechart

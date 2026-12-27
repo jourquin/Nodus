@@ -4,7 +4,7 @@ This guide covers bridge setup and client connections. For running Groovy script
 general lifecycle hooks and example limitations, see the [scripting guide](README.md).
 
 Nodus bundles the Java server libraries `lib/py4j-0.10.9.9.jar` and
-`lib/j4r-1.1.1.jar`, plus the R client archive **1.1.1-228**. Install the matching
+`lib/j4r-1.3.0.jar`, plus the R client archive **1.3.0**. Install the matching
 client in your Python or R environment as described below. These are bundled
 versions; the examples have not been tested with every Python or R release.
 
@@ -47,11 +47,10 @@ access where POSIX file permissions are available; on Windows, keep it in
 your private user profile. To rotate the credentials, close Nodus, remove
 those two property lines from the file, and start Nodus again.
 
-The **Py4J** listener below binds to `127.0.0.1`. The bundled **J4R 1.1.1**
-library binds its public and internal sockets on all network interfaces; its
-integer key does not make that a local-only service. Enable J4R only on a
-trusted or firewalled host. Do not expose its ports to an untrusted network.
-The local-only HSQLDB/H2 database listener settings do not restrict J4R's listeners.
+Both bridges bind to `127.0.0.1`. Nodus's build of **J4R 1.3.0** uses that address
+for every client port and both internal ports (emergency commands and garbage
+collection). In the R client, `public=TRUE` selects the server Nodus already started.
+The R client must run on the same computer and provide the J4R key.
 For direct JDBC access, which does not require either bridge, see the
 [database connection guide](../ADVANCED.md#local-database-servers-and-external-jdbc-connections).
 
@@ -160,11 +159,11 @@ configuration.
 
 ### R client
 
-Install the included [J4R client archive](J4R_1.1.1-228.tar.gz) from an R session
+Install the included [J4R client archive](J4R_1.3.0.tar.gz) from an R session
 whose working directory is the repository root:
 
 ```r
-install.packages("scripts/J4R_1.1.1-228.tar.gz", repos = NULL, type = "source")
+install.packages("scripts/J4R_1.3.0.tar.gz", repos = NULL, type = "source")
 ```
 
 With Nodus, its project and the bridge running, execute:
@@ -174,7 +173,7 @@ source("scripts/example.R")
 ```
 
 The [R example](example.R) reads `bridge.j4r.key` from `~/.nodus9.properties`,
-connects with `connectToJava(...)` using public ports `18000:18001`, internal
+connects to `127.0.0.1` with `connectToJava(...)` using client ports `18000:18001`, internal
 ports `50000:50001` and `public=TRUE`, then retrieves `nodusMapPanel` with
 `getMainInstance()`. It calls `shutdownClient()` when it finishes; Nodus controls
 the registered server lifetime, so disconnecting the client does not close the project.

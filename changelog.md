@@ -661,5 +661,6 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Migrate database password in the operating system’s credential store (security enforcing)
 - Restrict the layer classes and components loaded from `.openmap` files and isolate map settings
   from project settings. (security enforcing) 
+- Upgrade the J4R client and server to 1.3.0 and bind all J4R listeners to `127.0.0.1`. (security enforcing)
 
 
