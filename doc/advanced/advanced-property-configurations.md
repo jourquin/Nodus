@@ -5,15 +5,29 @@ OpenMap files.
 
 ## Configuration-only properties
 
-| Key or key family | File / lookup | Value or default | Purpose |
-| --- | --- | --- | --- |
-| `dbfCharset`, `<table>.dbfCharset` | Project/local | Java charset name; absent means CPG → DBF code page → UTF-8 | Explicit DBF encoding overrides shared by imports, network layers and exports. See [DBF encoding](dbf-encoding.md). |
-| `import.tables` | Project file | Space-separated table names; absent means no extra tables | On project open, Nodus imports a listed DBF only if its table is missing from the project database. The reader accepts legacy `importTables` when this key is absent. |
-| `openmap.layers` | Project file | Companion `.openmap` filename stem; absent means no additional map file | `openmap.layers=demo` loads `demo.openmap` from the project directory. See [companion OpenMap files](#companion-openmap-files). |
-| `mode.<id>` | Project file | Name for a transport mode; the default is its numeric ID | Labels in the network legend, assignment reference selector, statistics charts, and modal estimation and model performance setup. |
-| `means.<mode-id>,<means-id>` | Project file | Name for a means within one transport mode; the default is its numeric ID | Labels in statistics charts and tables grouped by mode and means. |
-| `color.mode.<id>` | Project file | Named color or color string; default is the built-in palette | Override mode colors in statistics pie charts. The reader loops through IDs 0–99. Invalid colors fall back to the existing color. |
-| `<layer-table>.variableName` | Project/local | Cost-function variable identifier; default is the layer table name | Rename the layer-membership variable exposed to cost expressions; its value is zero or one depending on membership in the layer. |
+- `dbfCharset` and `<table>.dbfCharset` take a Java charset name in the project or local file.
+  Imports, network layers, and exports use these DBF encoding overrides. Without an override, Nodus
+  checks the CPG file, then the DBF code page, then falls back to UTF-8. See
+  [DBF encoding](dbf-encoding.md).
+- `import.tables` takes space-separated table names in the project file. On project open, Nodus
+  imports a listed DBF only if its table is missing from the project database. When the key is
+  absent, Nodus also accepts the legacy `importTables` key. With neither key, Nodus imports no
+  extra tables.
+- Set `openmap.layers` in the project file to the filename stem of a companion `.openmap` file.
+  For example, `openmap.layers=demo` loads `demo.openmap` from the project directory. When the key
+  is absent, Nodus loads no companion map file. See [companion OpenMap files](#companion-openmap-files).
+- `mode.<id>` names a transport mode in the project file. The default is its numeric ID. These
+  names appear in the network legend, assignment reference selector, statistics charts, and
+  modal estimation and model performance setup.
+- `means.<mode-id>,<means-id>` names a means within a transport mode in the project file.
+  The default is its numeric ID. These names appear in statistics charts and tables grouped
+  by mode and means.
+- `color.mode.<id>` takes a named color or color string in the project file and overrides the
+  mode color in statistics pie charts. Nodus reads IDs 0–99. The default is the built-in palette,
+  and invalid colors fall back to the existing color.
+- `<layer-table>.variableName` takes a cost-function variable identifier in the project or local
+  file. The default is the layer table name. The variable is one for members of the layer and
+  zero otherwise.
 
 These key families are configuration inputs without a built-in property writer.
 The demo project illustrates optional mode names.
@@ -115,10 +129,9 @@ built-in checks on OpenMap component options still apply.
 
 ## Developer hook
 
-| Key | Lookup | Value / default | Behavior |
-| --- | --- | --- | --- |
-| `F9` | Project file first, then `.nodus9.properties` | Fully qualified Java class name. An absent or blank value disables the hook. | Pressing F9 invokes a public constructor accepting `NodusMapPanel`. |
-
+Nodus looks for `F9` in the project file first, then in `.nodus9.properties`. Its value is a fully
+qualified Java class name. Pressing F9 invokes a public constructor accepting `NodusMapPanel`.
+An absent or blank value disables the hook.
 
 ## Legacy inputs still read but no longer written
 
