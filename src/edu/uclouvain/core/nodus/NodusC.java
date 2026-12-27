@@ -76,6 +76,7 @@ public class NodusC {
    */
   public static volatile boolean includeEstimationWorkflowDiagnostics = false;
 
+  /** Default minimum wheel rotation for one map zoom step, in wheel notches. */
   public static final double DEFAULT_MAP_WHEEL_ZOOM_THRESHOLD = 1.0;
 
   /**

@@ -15,9 +15,17 @@ public class NodusBufferedMapBean extends BufferedMapBean {
   private static final long serialVersionUID = 1L;
   private static final long WHEEL_GESTURE_GAP_MILLIS = 150L;
 
+  /** Timestamp of the last wheel event, in milliseconds. */
   private long lastWheelEventTime;
+
+  /** Zoom threshold used for the last wheel event, in wheel notches. */
   private double lastThreshold;
+
+  /** Accumulated wheel rotation that has yet to trigger a zoom step. */
   private double pendingRotation;
+
+  /** Creates the buffered map used by the main window. */
+  public NodusBufferedMapBean() {}
 
   @Override
   protected void processMouseWheelEvent(MouseWheelEvent event) {

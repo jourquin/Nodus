@@ -46,6 +46,12 @@ public class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
   private final Component owner;
   private final String user;
 
+  /**
+   * Creates the prompts for a database connection.
+   *
+   * @param owner parent component for the dialogs, or null for an unowned dialog
+   * @param user database account name to display, or an empty string to omit it
+   */
   public JdbcPasswordDialog(Component owner, String user) {
     this.owner = owner;
     this.user = user;

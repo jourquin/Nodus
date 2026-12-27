@@ -8,6 +8,7 @@ package edu.uclouvain.core.nodus.database;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.database.dbf.DBFField;
 import edu.uclouvain.core.nodus.database.dbf.DbfFiles;
+import edu.uclouvain.core.nodus.project.LayerFileSave;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;

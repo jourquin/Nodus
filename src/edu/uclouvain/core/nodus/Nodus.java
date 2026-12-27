@@ -106,6 +106,11 @@ public class Nodus {
     try {
       nodusProperties = NodusPreferences.load(preferencesHome);
       try {
+        NodusPreferences.pruneMissingProjects(preferencesHome, nodusProperties);
+      } catch (IOException ex) {
+        System.err.println("Unable to clean recent projects: " + ex.getMessage());
+      }
+      try {
         BridgeCredentials.ensure(preferencesHome, nodusProperties);
       } catch (IOException ex) {
         System.err.println("Unable to prepare bridge credentials: " + ex.getMessage());

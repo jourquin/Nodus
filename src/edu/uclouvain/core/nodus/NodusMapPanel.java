@@ -169,6 +169,8 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import javax.swing.border.BevelBorder;
+import javax.swing.event.MenuEvent;
+import javax.swing.event.MenuListener;
 
 /**
  * The NodusMapPanel class initialized the Nodus GUI and is the central place where all the menu
@@ -1608,6 +1610,19 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
     // Create all the menus
     menus.initMenus();
     refreshRecentProjects();
+    menus.menuFile.addMenuListener(
+        new MenuListener() {
+          @Override
+          public void menuSelected(MenuEvent event) {
+            pruneAndRefreshRecentProjects();
+          }
+
+          @Override
+          public void menuDeselected(MenuEvent event) {}
+
+          @Override
+          public void menuCanceled(MenuEvent event) {}
+        });
 
     // Add the plugins, if any
     nodusHomeDir = System.getProperty("NODUS_HOME", ".");
@@ -2063,12 +2078,23 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
         NodusPreferences.getRecentProjects(nodusProperties), this::openRecentProject);
   }
 
+  private void pruneAndRefreshRecentProjects() {
+    try {
+      NodusPreferences.pruneMissingProjects(
+          Paths.get(System.getProperty("user.home")), nodusProperties);
+    } catch (IOException ex) {
+      System.err.println("Unable to clean recent projects: " + ex.getMessage());
+    }
+    refreshRecentProjects();
+  }
+
   private void openRecentProject(String projectPath) {
     if (new File(projectPath).isFile()) {
       openProject(projectPath);
       return;
     }
 
+    pruneAndRefreshRecentProjects();
     JOptionPane.showMessageDialog(
         this,
         MessageFormat.format(

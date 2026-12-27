@@ -23,7 +23,9 @@
  * Implementation helpers for {@link edu.uclouvain.core.nodus.NodusProject}.
  *
  * <p>These classes manage project cleanup, layers, IDs, scenarios and styles. {@link
- * edu.uclouvain.core.nodus.project.ProjectTableNames} plans and applies database table renames
+ * edu.uclouvain.core.nodus.project.ProjectLocker} controls access to the project, and {@link
+ * edu.uclouvain.core.nodus.project.LayerFileSave} stages and recovers layer file replacements.
+ * {@link edu.uclouvain.core.nodus.project.ProjectTableNames} handles database table renames
  * requested in Project preferences. Scripts and plugins use {@link
  * edu.uclouvain.core.nodus.NodusProject} as the stable extension point.
  */

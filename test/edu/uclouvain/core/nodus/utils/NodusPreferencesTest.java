@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.uclouvain.core.nodus.NodusC;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -128,8 +129,7 @@ class NodusPreferencesTest {
     NodusPreferences.unregisterProject(home, moved.toString());
     NodusPreferences.unregisterProject(home, moved.toString());
     assertEquals("fr_FR", NodusPreferences.load(home).getProperty("locale"));
-    assertEquals(List.of(moved.toString()),
-        NodusPreferences.getRecentProjects(NodusPreferences.load(home)));
+    assertTrue(NodusPreferences.getRecentProjects(NodusPreferences.load(home)).isEmpty());
 
     NodusPreferences.save(home, stale);
     assertNull(NodusPreferences.registeredProjectCode(home, moved));
@@ -162,5 +162,60 @@ class NodusPreferencesTest {
             .map(name -> directory.resolve(name + ".nodus").toString())
             .collect(java.util.stream.Collectors.toList()),
         NodusPreferences.getRecentProjects(NodusPreferences.load(home)));
+  }
+
+  @Test
+  void recentProjectsCollapseEquivalentPathsAndKeepSeparateProjectsWithTheSameName()
+      throws IOException {
+    Path projects = Files.createDirectory(home.resolve("Projects")).toRealPath();
+    Path other = Files.createDirectory(projects.resolve("Archive"));
+    Path project = Files.createFile(projects.resolve("demo.nodus"));
+    Path otherProject = Files.createFile(other.resolve("demo.nodus"));
+    Properties settings = new Properties();
+    settings.setProperty("recentProject.0", other.resolve("../demo.nodus").toString());
+    settings.setProperty("recentProject.1", otherProject.toString());
+    settings.setProperty("recentProject.2", project.toString());
+    settings.setProperty("recentProject.3", projects.resolve("Missing.nodus").toString());
+
+    assertEquals(List.of(project.toString(), otherProject.toString()),
+        NodusPreferences.getRecentProjects(settings));
+    NodusPreferences.rememberRecentProject(settings, otherProject.toString());
+    assertEquals(otherProject.toString(), settings.getProperty("recentProject.0"));
+    assertEquals(project.toString(), settings.getProperty("recentProject.1"));
+    assertNull(settings.getProperty("recentProject.2"));
+    assertNull(settings.getProperty("recentProject.3"));
+  }
+
+  @Test
+  void cleanupPrunesMissingEntriesAndPreservesCurrentDiskSettings() throws IOException {
+    Path removed = Files.createFile(home.resolve("Removed.nodus")).toRealPath();
+    Path existing = Files.createFile(home.resolve("Existing.nodus")).toRealPath();
+    Properties settings = new Properties();
+    settings.setProperty("locale", "en");
+    NodusPreferences.rememberRecentProject(settings, existing.toString());
+    NodusPreferences.rememberRecentProject(settings, removed.toString());
+    NodusPreferences.save(home, settings);
+    NodusPreferences.registerProjectCode(home, removed, "old fingerprint");
+    NodusPreferences.registerProjectCode(
+        home, home.resolve("Not recent.nodus"), "old fingerprint");
+    final Properties stale = NodusPreferences.load(home);
+
+    Properties current = NodusPreferences.load(home);
+    current.setProperty("locale", "fr_FR");
+    NodusPreferences.save(home, current);
+    NodusPreferences.registerProjectCode(home, existing, "current fingerprint");
+    Files.delete(removed);
+
+    NodusPreferences.pruneMissingProjects(home, stale);
+    Properties saved = NodusPreferences.load(home);
+    assertEquals("fr_FR", saved.getProperty("locale"));
+    assertEquals(existing.toString(), saved.getProperty("recentProject.0"));
+    assertNull(saved.getProperty("recentProject.1"));
+    assertEquals(List.of(existing.toString()), NodusPreferences.getRecentProjects(stale));
+    assertEquals(List.of(existing.toString()), NodusPreferences.getRegisteredProjects(home));
+    assertEquals("current fingerprint", NodusPreferences.registeredProjectCode(home, existing));
+
+    NodusPreferences.save(home, stale);
+    assertEquals(List.of(existing.toString()), NodusPreferences.getRegisteredProjects(home));
   }
 }

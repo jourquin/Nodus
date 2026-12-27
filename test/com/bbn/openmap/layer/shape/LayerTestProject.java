@@ -41,6 +41,7 @@ import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
 import edu.uclouvain.core.nodus.database.JDBCUtils;
 import edu.uclouvain.core.nodus.database.dbf.ExportDBF;
+import edu.uclouvain.core.nodus.project.LayerFileSave;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.io.File;
@@ -270,9 +271,8 @@ final class LayerTestProject extends NodusProject implements AutoCloseable {
     final List<Exception> saveErrors = new ArrayList<>();
 
     @Override
-    protected edu.uclouvain.core.nodus.database.LayerFileSave createFileSave(Path directory)
-        throws java.io.IOException {
-      return new edu.uclouvain.core.nodus.database.LayerFileSave(directory, getTableName()) {
+    protected LayerFileSave createFileSave(Path directory) throws java.io.IOException {
+      return new LayerFileSave(directory, getTableName()) {
         int installs;
 
         @Override

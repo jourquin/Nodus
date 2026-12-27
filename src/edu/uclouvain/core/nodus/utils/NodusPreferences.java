@@ -31,6 +31,7 @@ import java.nio.channels.FileLock;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -105,20 +106,53 @@ public final class NodusPreferences {
   }
 
   /**
-   * Returns remembered project file paths, newest first.
+   * Returns existing project file paths, newest first.
    *
    * @param properties Application preferences containing the recent-project entries
-   * @return Remembered project file paths, newest first, without duplicates
+   * @return Existing project file paths, newest first, without duplicates
    */
   public static List<String> getRecentProjects(Properties properties) {
-    Set<String> projects = new LinkedHashSet<>();
+    List<String> projects = new ArrayList<>();
+    for (Path path : recentProjectPaths(properties)) {
+      if (Files.isRegularFile(path)) {
+        projects.add(path.toString());
+      }
+    }
+    return projects;
+  }
+
+  private static Set<Path> recentProjectPaths(Properties properties) {
+    Set<Path> projects = new LinkedHashSet<>();
     for (int i = 0; i < RECENT_PROJECT_LIMIT; i++) {
-      String path = properties.getProperty(RECENT_PROJECT_PREFIX + i);
-      if (path != null && !path.isBlank()) {
+      Path path = recentProjectPath(properties.getProperty(RECENT_PROJECT_PREFIX + i));
+      if (path != null) {
         projects.add(path);
       }
     }
-    return new ArrayList<>(projects);
+    return projects;
+  }
+
+  private static Path recentProjectPath(String value) {
+    if (value == null || value.isBlank()) {
+      return null;
+    }
+    Path path;
+    try {
+      path = Path.of(value).toAbsolutePath();
+    } catch (InvalidPathException ex) {
+      return null;
+    }
+    if (path.getFileName() != null) {
+      try {
+        // A project opened through a file symlink still uses that filename for its database.
+        return Files.isSymbolicLink(path)
+            ? path.getParent().toRealPath().resolve(path.getFileName())
+            : path.toRealPath();
+      } catch (IOException ex) {
+        // Keep the original absolute path when it cannot currently be resolved.
+      }
+    }
+    return path;
   }
 
   /**
@@ -128,26 +162,74 @@ public final class NodusPreferences {
    * @param projectPath File path of the successfully opened project
    */
   public static void rememberRecentProject(Properties properties, String projectPath) {
-    File project = new File(projectPath).getAbsoluteFile();
-    String path = project.getPath();
-    try {
-      // The project filename determines its database name, including when it is a symlink.
-      path = new File(project.getParentFile().getCanonicalFile(), project.getName()).getPath();
-    } catch (IOException ex) {
-      // The original absolute path can still be reopened if the directory becomes available.
+    Path path = recentProjectPath(projectPath);
+    if (path == null) {
+      return;
     }
 
-    List<String> projects = getRecentProjects(properties);
+    List<Path> projects = new ArrayList<>(recentProjectPaths(properties));
+    projects.removeIf(NodusPreferences::projectMissing);
     projects.remove(path);
     projects.add(0, path);
+    writeRecentProjects(properties, projects);
+  }
+
+  private static boolean writeRecentProjects(Properties properties, List<Path> projects) {
+    boolean changed = false;
     for (int i = 0; i < RECENT_PROJECT_LIMIT; i++) {
       String key = RECENT_PROJECT_PREFIX + i;
       if (i < projects.size()) {
-        properties.setProperty(key, projects.get(i));
+        String path = projects.get(i).toString();
+        changed |= !path.equals(properties.setProperty(key, path));
       } else {
-        properties.remove(key);
+        changed |= properties.remove(key) != null;
       }
     }
+    return changed;
+  }
+
+  private static boolean projectMissing(Path path) {
+    // An inaccessible path is omitted from the menu, but its registration can still be valid.
+    return Files.notExists(path) || Files.isDirectory(path);
+  }
+
+  private static boolean cleanRecentProjects(Properties properties) {
+    List<Path> projects = recentProjectPaths(properties).stream()
+        .filter(path -> !projectMissing(path))
+        .toList();
+    return writeRecentProjects(properties, projects);
+  }
+
+  /**
+   * Cleans recent entries and removes registrations for missing projects from the latest saved
+   * preferences.
+   *
+   * @param home User's home directory
+   * @param properties Current in-memory application preferences
+   * @throws IOException If the saved preferences cannot be safely read or updated
+   */
+  public static void pruneMissingProjects(Path home, Properties properties) throws IOException {
+    cleanRecentProjects(properties);
+    if (Files.notExists(home.resolve(FILE_NAME), LinkOption.NOFOLLOW_LINKS)) {
+      return;
+    }
+    withLock(home, () -> {
+      Properties saved = readTrustPreferences(home);
+      boolean changed = cleanRecentProjects(saved);
+      for (String key : saved.stringPropertyNames()) {
+        if (key.startsWith(PROJECT_TRUST_PREFIX)) {
+          Path path = recentProjectPath(key.substring(PROJECT_TRUST_PREFIX.length()));
+          if (path == null || projectMissing(path)) {
+            saved.remove(key);
+            properties.remove(key);
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        saveLocked(home, saved);
+      }
+    });
   }
 
   /**
@@ -163,6 +245,7 @@ public final class NodusPreferences {
     withLock(home, () -> {
       Properties merged = new Properties();
       merged.putAll(properties);
+      cleanRecentProjects(merged);
       merged.stringPropertyNames().stream()
           .filter(name -> name.startsWith(PROJECT_TRUST_PREFIX))
           .forEach(merged::remove);

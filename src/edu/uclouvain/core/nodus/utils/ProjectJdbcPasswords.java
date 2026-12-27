@@ -48,13 +48,37 @@ public class ProjectJdbcPasswords {
       NodusC.PROP_EMBEDDED_DB, PASSWORD, STORE_PROPERTY);
 
   /** Reason the project needs the user to enter a database password. */
-  public enum PromptReason { MISSING, UNAVAILABLE, REJECTED }
+  public enum PromptReason {
+    /** No database password is available. */
+    MISSING,
+
+    /** The system credential store cannot be read. */
+    UNAVAILABLE,
+
+    /** The database rejected the saved password. */
+    REJECTED
+  }
 
   /** User's choice when a project file contains a legacy password. */
-  public enum MigrationChoice { MIGRATE, KEEP, CANCEL }
+  public enum MigrationChoice {
+    /** Move the password to the system credential store. */
+    MIGRATE,
+
+    /** Continue using the password stored in the project file. */
+    KEEP,
+
+    /** Stop opening the project. */
+    CANCEL
+  }
 
   /** Problem encountered while saving a password or migrating the project files. */
-  public enum Warning { STORE_UNAVAILABLE, MIGRATION_INCOMPLETE }
+  public enum Warning {
+    /** The system credential store could not save or verify the password. */
+    STORE_UNAVAILABLE,
+
+    /** The project files could not be fully updated after the password was saved. */
+    MIGRATION_INCOMPLETE
+  }
 
   /**
    * Password and save preference entered by the user.
@@ -71,16 +95,39 @@ public class ProjectJdbcPasswords {
 
   /** User interaction for password entry, legacy migration and warnings. */
   public interface Dialogs {
+    /**
+     * Prompts for the database password.
+     *
+     * @param reason why the prompt is needed
+     * @return the password entry, or null if the user cancels
+     * @throws SQLException if the prompt cannot be shown
+     */
     Entry password(PromptReason reason) throws SQLException;
 
+    /**
+     * Asks how to handle the legacy password in the project file.
+     *
+     * @return the user's migration choice
+     */
     MigrationChoice migrate();
 
+    /**
+     * Reports a problem saving or migrating a password.
+     *
+     * @param warning the problem to report
+     */
     void warn(Warning warning);
   }
 
   /** Opens the project's JDBC connection with the supplied password. */
   @FunctionalInterface
   public interface Connector {
+    /**
+     * Attempts to open the database connection.
+     *
+     * @param password database password to use for this attempt
+     * @throws Exception if the connection attempt fails
+     */
     void connect(String password) throws Exception;
   }
 

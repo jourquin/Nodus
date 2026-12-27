@@ -51,6 +51,7 @@ import edu.uclouvain.core.nodus.database.dbf.LayerAttributeException;
 import edu.uclouvain.core.nodus.project.ProjectCleanupRegistry;
 import edu.uclouvain.core.nodus.project.ProjectLayerIds;
 import edu.uclouvain.core.nodus.project.ProjectLayerOperations;
+import edu.uclouvain.core.nodus.project.ProjectLocker;
 import edu.uclouvain.core.nodus.project.ProjectScenarios;
 import edu.uclouvain.core.nodus.project.ProjectStyles;
 import edu.uclouvain.core.nodus.services.ServiceHandler;
@@ -62,7 +63,6 @@ import edu.uclouvain.core.nodus.utils.NodusFileFilter;
 import edu.uclouvain.core.nodus.utils.NodusPreferences;
 import edu.uclouvain.core.nodus.utils.ProjectCode;
 import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords;
-import edu.uclouvain.core.nodus.utils.ProjectLocker;
 import edu.uclouvain.core.nodus.utils.PropertiesFileSave;
 import edu.uclouvain.core.nodus.utils.ScriptRunner;
 import java.awt.BorderLayout;
@@ -2825,7 +2825,11 @@ public class NodusProject implements ShapeConstants {
     }
   }
 
-  /** Persists renamed database tables in the project file before updating the running project. */
+  /**
+   * Persists renamed database tables in the project file before updating the running project.
+   *
+   * @param names map from project property keys to their new table names or prefixes
+   */
   public void saveTableNamePreferences(Map<String, String> names) {
     Map<String, String> previous = new HashMap<>();
     names.forEach(
