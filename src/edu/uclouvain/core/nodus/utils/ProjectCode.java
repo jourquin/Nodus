@@ -174,8 +174,9 @@ public final class ProjectCode {
             + archive.getFileName());
       }
       var manifest = jar.getManifest();
-      String classPath =
-          manifest == null ? null : manifest.getMainAttributes().getValue(Attributes.Name.CLASS_PATH);
+      String classPath = manifest == null
+          ? null
+          : manifest.getMainAttributes().getValue(Attributes.Name.CLASS_PATH);
       if (classPath == null || classPath.isBlank()) {
         return List.of();
       }
@@ -196,21 +197,34 @@ public final class ProjectCode {
       // Plugin discovery already ignores invalid archives. Preserve the file's fingerprint.
       return List.of();
     } catch (IllegalArgumentException e) {
-      throw new IOException("Invalid project plugin Class-Path in " + archive.getFileName() + ".", e);
+      throw new IOException(
+          "Invalid project plugin Class-Path in " + archive.getFileName() + ".", e);
     }
   }
 
-  /** @return the real project file used as the key in local preferences */
+  /**
+   * Gets the resolved project file.
+   *
+   * @return the real project file used as the key in local preferences
+   */
   public Path project() {
     return project;
   }
 
-  /** @return whether the project has any of the inventoried code files */
+  /**
+   * Checks whether the project contains inventoried code.
+   *
+   * @return whether the project has any of the inventoried code files
+   */
   public boolean hasCode() {
     return !inventory.isEmpty();
   }
 
-  /** @return whether the original project-open and project-close hook exists in the inventory */
+  /**
+   * Checks whether the project hook was inventoried.
+   *
+   * @return whether the original project-open and project-close hook exists in the inventory
+   */
   public boolean hasHook() {
     return inventory.containsKey(hook);
   }
@@ -235,7 +249,11 @@ public final class ProjectCode {
         value.getBytes(StandardCharsets.UTF_8));
   }
 
-  /** @return the deterministic, versioned list of approved code paths and fingerprints */
+  /**
+   * Encodes the project code inventory for storage in preferences.
+   *
+   * @return the deterministic, versioned list of approved code paths and fingerprints
+   */
   public String fingerprints() {
     StringBuilder result = new StringBuilder(VERSION);
     fingerprintsByName().forEach((name, value) ->
@@ -357,7 +375,8 @@ public final class ProjectCode {
       throw new IOException("Project scripts changed. Reopen the project to review them.");
     }
     Path source = path.toRealPath();
-    if (!source.equals(expected.source()) || !Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
+    if (!source.equals(expected.source())
+        || !Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
       throw new IOException("Project script changed: " + displayName(path));
     }
     byte[] bytes = Files.readAllBytes(source);

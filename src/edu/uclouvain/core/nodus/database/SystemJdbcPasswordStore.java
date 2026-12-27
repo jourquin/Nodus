@@ -30,7 +30,6 @@ import com.sun.jna.Platform;
 import com.sun.jna.Pointer;
 import com.sun.jna.Structure;
 import com.sun.jna.WString;
-import com.sun.jna.ptr.IntByReference;
 import com.sun.jna.ptr.PointerByReference;
 import com.sun.jna.win32.StdCallLibrary;
 import java.io.IOException;
@@ -72,7 +71,7 @@ final class SystemJdbcPasswordStore implements JdbcPasswordStore {
       } else if (Platform.isWindows()) {
         backend = new WindowsCredentials();
       } else if (Platform.isLinux()) {
-        backend = new LinuxSecretService();
+        backend = LinuxSecretService.getInstance();
       } else {
         throw unavailable();
       }
@@ -94,18 +93,26 @@ final class SystemJdbcPasswordStore implements JdbcPasswordStore {
 
   interface SecurityFramework extends Library {
     int SecItemCopyMatching(Pointer query, PointerByReference result);
+
     int SecItemAdd(Pointer attributes, PointerByReference result);
+
     int SecItemUpdate(Pointer query, Pointer attributes);
   }
 
   interface CoreFoundation extends Library {
     Pointer CFDictionaryCreateMutable(Pointer allocator, NativeLong capacity,
         Pointer keyCallbacks, Pointer valueCallbacks);
+
     void CFDictionarySetValue(Pointer dictionary, Pointer key, Pointer value);
+
     Pointer CFStringCreateWithCString(Pointer allocator, String string, int encoding);
+
     Pointer CFDataCreate(Pointer allocator, byte[] bytes, NativeLong length);
+
     NativeLong CFDataGetLength(Pointer data);
+
     Pointer CFDataGetBytePtr(Pointer data);
+
     void CFRelease(Pointer object);
   }
 
@@ -216,7 +223,9 @@ final class SystemJdbcPasswordStore implements JdbcPasswordStore {
 
   interface Advapi32 extends StdCallLibrary {
     boolean CredReadW(WString target, int type, int flags, PointerByReference credential);
+
     boolean CredWriteW(WindowsCredential credential, int flags);
+
     void CredFree(Pointer buffer);
   }
 
@@ -300,22 +309,29 @@ final class SystemJdbcPasswordStore implements JdbcPasswordStore {
 
   interface LibSecret extends Library {
     Pointer secret_schema_new(String name, int flags, Object... attributes);
+
     void secret_schema_unref(Pointer schema);
+
     Pointer secret_attributes_build(Pointer schema, Object... attributes);
+
     Pointer secret_password_lookupv_sync(Pointer schema, Pointer attributes, Pointer cancellable,
         PointerByReference error);
+
     boolean secret_password_storev_sync(Pointer schema, Pointer attributes, String collection,
         String label, String password, Pointer cancellable, PointerByReference error);
+
     void secret_password_free(Pointer password);
   }
 
   interface GLib extends Library {
     void g_hash_table_unref(Pointer table);
+
     void g_error_free(Pointer error);
   }
 
   interface Gio extends Library {
     Pointer g_cancellable_new();
+
     void g_cancellable_cancel(Pointer cancellable);
   }
 
@@ -331,10 +347,19 @@ final class SystemJdbcPasswordStore implements JdbcPasswordStore {
           thread.setDaemon(true);
           return thread;
         });
+    // Keep libsecret loaded for as long as GLib can use the types it registers.
+    private static LinuxSecretService instance;
     private final LibSecret api = Native.load("libsecret-1.so.0", LibSecret.class);
     private final GLib glib = Native.load("libglib-2.0.so.0", GLib.class);
     private final Gio gio = Native.load("libgio-2.0.so.0", Gio.class);
     private final GObject gobject = Native.load("libgobject-2.0.so.0", GObject.class);
+
+    private static synchronized LinuxSecretService getInstance() {
+      if (instance == null) {
+        instance = new LinuxSecretService();
+      }
+      return instance;
+    }
 
     @Override
     public String find(String key) throws IOException {
@@ -343,7 +368,9 @@ final class SystemJdbcPasswordStore implements JdbcPasswordStore {
             query.schema, query.attributes, query.cancellable, query.error);
         try {
           query.checkError();
-          return password == null ? null : decode(Base64.getDecoder().decode(password.getString(0)));
+          return password == null
+              ? null
+              : decode(Base64.getDecoder().decode(password.getString(0)));
         } catch (IllegalArgumentException e) {
           throw unavailable();
         } finally {

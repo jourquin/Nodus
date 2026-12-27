@@ -348,6 +348,14 @@
       <message key="name.invalidPattern"
              value="Method name ''{0}'' must match pattern ''{1}''."/>
     </module>
+    <module name="SuppressionXpathSingleFilter">
+      <!-- JNA method names match the native symbols exported by these libraries. -->
+      <property name="files" value="(?:^|[/\\\\])SystemJdbcPasswordStore\.java$"/>
+      <property name="checks" value="MethodName"/>
+      <property name="query"
+                value="//INTERFACE_DEF[IDENT[@text = ('SecurityFramework', 'CoreFoundation',
+                       'Advapi32', 'GLib', 'Gio', 'GObject')]]/OBJBLOCK/METHOD_DEF/IDENT"/>
+    </module>
     <module name="SingleLineJavadoc"/>
     <module name="EmptyCatchBlock">
       <property name="exceptionVariableName" value="expected"/>

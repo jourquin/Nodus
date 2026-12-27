@@ -62,7 +62,8 @@ public final class ProjectJdbcConnection {
       Set.of(
           "READONLY", "SHUTDOWN", "IFEXISTS", "CREATE", "HSQLDB.DEFAULT_TABLE_TYPE", "HSQLDB.TX",
           "HSQLDB.WRITE_DELAY", "HSQLDB.WRITE_DELAY_MILLIS", "HSQLDB.CACHE_ROWS",
-          "HSQLDB.CACHE_SIZE", "SQL.SYNTAX_MYS", "SQL.SYNTAX_PGS", "SQL.SYNTAX_ORA", "SQL.SYNTAX_MSS");
+          "HSQLDB.CACHE_SIZE", "SQL.SYNTAX_MYS", "SQL.SYNTAX_PGS", "SQL.SYNTAX_ORA",
+          "SQL.SYNTAX_MSS");
   private static final Set<String> MARIADB_OPTIONS =
       Set.of(
           "APPLICATIONNAME", "CONNECTTIMEOUT", "LOCALSOCKET", "PASSWORD", "PERMITMYSQLSCHEME",
@@ -187,7 +188,8 @@ public final class ProjectJdbcConnection {
       case HSQLDB_DRIVER, HSQLDB_JDBC_DRIVER ->
           validateEmbeddedUrl(url, HSQLDB_URL, HSQLDB_OPTIONS);
       case MARIADB_DRIVER ->
-          validateNetworkUrl(url, url.startsWith(MYSQL_URL) ? MYSQL_URL : MARIADB_URL, MARIADB_OPTIONS);
+          validateNetworkUrl(
+              url, url.startsWith(MYSQL_URL) ? MYSQL_URL : MARIADB_URL, MARIADB_OPTIONS);
       case POSTGRESQL_DRIVER -> validateNetworkUrl(url, POSTGRESQL_URL, POSTGRESQL_OPTIONS);
       default -> {
         // A custom driver owns its URL syntax. connect() checks acceptsURL before opening it.
@@ -261,13 +263,18 @@ public final class ProjectJdbcConnection {
     return key;
   }
 
-  /** @return the URL approved for this project opening */
+  /**
+   * Gets the validated JDBC URL.
+   *
+   * @return the URL approved for this project opening
+   */
   public String url() {
     return url;
   }
 
   /**
    * Supplies a resolved password to the validated connection settings.
+   *
    * @param password database password for this project opening
    * @return the same validated connection with the resolved password
    */

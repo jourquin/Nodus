@@ -19,14 +19,14 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus;
+package edu.uclouvain.core.nodus.utils;
 
 import com.bbn.openmap.Environment;
-import edu.uclouvain.core.nodus.ProjectJdbcPasswords.Entry;
-import edu.uclouvain.core.nodus.ProjectJdbcPasswords.MigrationChoice;
-import edu.uclouvain.core.nodus.ProjectJdbcPasswords.PromptReason;
-import edu.uclouvain.core.nodus.ProjectJdbcPasswords.Warning;
 import edu.uclouvain.core.nodus.database.JdbcPasswordStore;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.Entry;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.MigrationChoice;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.PromptReason;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.Warning;
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.awt.SecondaryLoop;
@@ -42,11 +42,11 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
 /** Prompts for JDBC passwords and waits for system unlock requests without blocking the EDT. */
-final class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
+public class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
   private final Component owner;
   private final String user;
 
-  JdbcPasswordDialog(Component owner, String user) {
+  public JdbcPasswordDialog(Component owner, String user) {
     this.owner = owner;
     this.user = user;
   }
@@ -55,9 +55,12 @@ final class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
   public Entry password(PromptReason reason) throws SQLException {
     String message = switch (reason) {
       case MISSING -> text("Enter", "Enter the database password.");
-      case UNAVAILABLE -> text("Enter_session",
-          "The system credential store is unavailable. Enter the database password for this session.");
-      case REJECTED -> text("Rejected", "The database rejected the saved password. Enter it again.");
+      case UNAVAILABLE -> text(
+          "Enter_session",
+          "The system credential store is unavailable. "
+              + "Enter the database password for this session.");
+      case REJECTED ->
+          text("Rejected", "The database rejected the saved password. Enter it again.");
     };
     if (GraphicsEnvironment.isHeadless()) {
       throw new SQLException(message);
@@ -96,7 +99,8 @@ final class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
     int choice = JOptionPane.showOptionDialog(owner,
         text("Migration_prompt", "This project stores its database password in the project file.\n"
             + "Move it to the system credential store for your user account?"),
-        title(), JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[1]);
+        title(), JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
+        null, options, options[1]);
     return switch (choice) {
       case 0 -> MigrationChoice.MIGRATE;
       case 1 -> MigrationChoice.KEEP;
@@ -129,7 +133,12 @@ final class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
     return Environment.getI18n().get(JdbcPasswordDialog.class, key, fallback);
   }
 
-  static JdbcPasswordStore systemStore() {
+  /**
+   * Creates a credential store accessor that keeps Swing responsive during native unlock prompts.
+   *
+   * @return the system credential store accessor
+   */
+  public static JdbcPasswordStore systemStore() {
     return new JdbcPasswordStore() {
       private final JdbcPasswordStore nativeStore = JdbcPasswordStore.system();
 

@@ -54,6 +54,7 @@ import edu.uclouvain.core.nodus.testing.PluginTestJars;
 import edu.uclouvain.core.nodus.testing.ProjectFilesFixture;
 import edu.uclouvain.core.nodus.utils.ModalSplitMethodsLoader;
 import edu.uclouvain.core.nodus.utils.NodusPreferences;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords;
 import edu.uclouvain.core.nodus.utils.ProjectLocker;
 import edu.uclouvain.core.nodus.utils.ScriptRunner;
 import java.io.ByteArrayOutputStream;
@@ -148,7 +149,7 @@ public class NodusProjectOpenWorkflowTest {
     try (Fixture fixture = new Fixture(hsql)) {
       Path file = directory.resolve("project.nodus");
       Path sidecar = directory.resolve("project.nodus.local");
-      String password = "test-password-\u00e9";
+      final String password = "test-password-é";
       Files.writeString(file, "\n# Keep this comment\njdbc.password=test-password-\\u00e9\n",
           StandardOpenOption.APPEND);
       Files.writeString(sidecar, "jdbc.password=old-local-copy\n", StandardOpenOption.APPEND);
@@ -216,7 +217,7 @@ public class NodusProjectOpenWorkflowTest {
   void rejectedJdbcOptionsReleaseTheProjectLockBeforeConnecting() throws Exception {
     try (Fixture fixture = new Fixture(false)) {
       Path file = directory.resolve("project.nodus");
-      String original = Files.readString(file);
+      final String original = Files.readString(file);
       Files.writeString(
           file, "\njdbc.url=jdbc:h2:" + directory.resolve("rejected") + ";INIT=unused\n",
           StandardOpenOption.APPEND);
@@ -239,7 +240,7 @@ public class NodusProjectOpenWorkflowTest {
     try (Fixture fixture = new Fixture(false)) {
       fixture.open();
       Connection first = fixture.project.getMainJDBCConnection();
-      String expectedUrl = first.getMetaData().getURL();
+      final String expectedUrl = first.getMetaData().getURL();
       fixture.project.setLocalProperty(NodusC.PROP_JDBC_URL, "jdbc:h2:mem:other");
       first.close();
       Connection reopened = fixture.project.getMainJDBCConnection();

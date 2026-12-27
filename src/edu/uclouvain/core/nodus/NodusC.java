@@ -76,7 +76,7 @@ public class NodusC {
    */
   public static volatile boolean includeEstimationWorkflowDiagnostics = false;
 
-  static final double DEFAULT_MAP_WHEEL_ZOOM_THRESHOLD = 1.0;
+  public static final double DEFAULT_MAP_WHEEL_ZOOM_THRESHOLD = 1.0;
 
   /**
    * Minimum accumulated wheel rotation for one zoom step on the main map, in wheel notches.
@@ -649,16 +649,23 @@ public class NodusC {
   /** The name of the variable that is associated to a layer. */
   public static final String PROP_VARIABLE_NAME = ".variableName";
 
-  /** Username to pass to the JDBC driver of the chosen external DBMS. */
+  /** Database account name passed separately from the JDBC URL. */
   public static final String PROP_JDBC_USERNAME = "jdbc.user";
 
-  /** Password to pass to the JDBC driver of the chosen external DBMS. */
+  /**
+   * Legacy plaintext password property in project files and runtime key for the resolved JDBC
+   * password. Use {@code jdbc.password.store=system} in project files to use the system credential
+   * store.
+   */
   public static final String PROP_JDBC_PASSWORD = "jdbc.password";
 
-  /** java class name of the JDBC driver of the chosen external DBMS. */
+  /** Fully qualified JDBC driver class name. Nodus can infer a bundled driver from the URL. */
   public static final String PROP_JDBC_DRIVER = "jdbc.driver";
 
-  /** URL connection string to pass to the JDBC driver of the chosen external DBMS. */
+  /**
+   * JDBC URL for an independently managed database, such as {@code jdbc:mariadb://localhost/demo}.
+   * If the project omits this property, Nodus manages the built-in database.
+   */
   public static final String PROP_JDBC_URL = "jdbc.url";
 
   /*

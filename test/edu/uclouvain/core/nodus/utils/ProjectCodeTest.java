@@ -69,7 +69,7 @@ class ProjectCodeTest {
   void addingOrRemovingCodeChangesApprovalWithoutIncludingNetworkData() throws Exception {
     Path project = Files.createFile(home.resolve("network.nodus"));
     Path data = Files.writeString(home.resolve("layer.dbf"), "first");
-    Path hook = Files.writeString(home.resolve("network.groovy"), "// initial hook");
+    final Path hook = Files.writeString(home.resolve("network.groovy"), "// initial hook");
     ProjectCode approved = ProjectCode.inspect(project, List.of());
     Files.writeString(data, "edited");
     assertEquals(approved.fingerprints(), ProjectCode.inspect(project, List.of()).fingerprints());

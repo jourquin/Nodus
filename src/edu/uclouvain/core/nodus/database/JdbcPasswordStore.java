@@ -27,6 +27,7 @@ import java.io.IOException;
 public interface JdbcPasswordStore {
   /**
    * Reads a credential without treating an unavailable store as a missing item.
+   *
    * @param key opaque credential identifier
    * @return the password, or null if there is no entry
    * @throws IOException if the operating system cannot read the store
@@ -35,13 +36,18 @@ public interface JdbcPasswordStore {
 
   /**
    * Saves or updates a local credential.
+   *
    * @param key opaque credential identifier
    * @param password JDBC password
    * @throws IOException if the operating system cannot save the credential
    */
   void save(String key, String password) throws IOException;
 
-  /** @return an accessor that loads the platform-specific store only when needed */
+  /**
+   * Creates a system credential store accessor.
+   *
+   * @return an accessor that loads the platform-specific store only when needed
+   */
   static JdbcPasswordStore system() {
     return new SystemJdbcPasswordStore();
   }

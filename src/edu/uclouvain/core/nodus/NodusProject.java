@@ -56,10 +56,12 @@ import edu.uclouvain.core.nodus.project.ProjectStyles;
 import edu.uclouvain.core.nodus.services.ServiceHandler;
 import edu.uclouvain.core.nodus.swing.GUIUtils;
 import edu.uclouvain.core.nodus.utils.CommentedProperties;
+import edu.uclouvain.core.nodus.utils.JdbcPasswordDialog;
 import edu.uclouvain.core.nodus.utils.ModalSplitMethodsLoader;
 import edu.uclouvain.core.nodus.utils.NodusFileFilter;
 import edu.uclouvain.core.nodus.utils.NodusPreferences;
 import edu.uclouvain.core.nodus.utils.ProjectCode;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords;
 import edu.uclouvain.core.nodus.utils.ProjectLocker;
 import edu.uclouvain.core.nodus.utils.PropertiesFileSave;
 import edu.uclouvain.core.nodus.utils.ScriptRunner;
@@ -121,15 +123,17 @@ import org.h2.message.DbException;
  * # Example project file for Nodus 9.2 <br>
  * #--------------------------------------------------------------------- <br>
  * <br>
- * # By default, Nodus uses an embedded DBMS, but other can be used, such as MySQL/MariaDB. <br>
- * # Some JDBC drivers are provided in the Nodus distribution. It is the case for MySQL/MariaDB.<br>
+ * # By default, Nodus uses an embedded DBMS. For an external MariaDB or MySQL database,<br>
+ * # uncomment and adapt the settings below. The MariaDB JDBC driver is bundled.<br>
+ * # Enter the database password when prompted.<br>
+ * # Select "Remember password in the system credential store" to save it.<br>
  * # InnoDB is recommended and is the default on standard MySQL/MariaDB servers.<br>
  * # Changing the default engine affects new tables only; existing tables are not converted.<br>
  * <br>
  * #jdbc.driver=org.mariadb.jdbc.Driver <br>
- * #jdbc.user=nodus <br>
- * #jdbc.password=nodus <br>
  * #jdbc.url=jdbc:mariadb://localhost/demo <br>
+ * #jdbc.user=nodus <br>
+ * #jdbc.password.store=system <br>
  * <br>
  * # These two properties are mandatory. They contain a list of node and link layers <br>
  * network.nodes= centroids road_points iww_points rail_points terminals <br>
@@ -2686,7 +2690,9 @@ public class NodusProject implements ShapeConstants {
 
     Object[] options = {
       i18n.get(NodusProject.class, "Cancel_project_open", "Cancel"),
-      i18n.get(NodusProject.class, "Open_without_scripts_or_plugins", "Open without scripts and plugins"),
+      i18n.get(
+          NodusProject.class, "Open_without_scripts_or_plugins",
+          "Open without scripts and plugins"),
       i18n.get(NodusProject.class, "Trust_and_register", "Trust and register")
     };
     int choice = JOptionPane.showOptionDialog(
@@ -2702,7 +2708,8 @@ public class NodusProject implements ShapeConstants {
 
   private void showProjectCodeWarning(Exception failure) {
     String message = i18n.get(NodusProject.class, "Project_code_skipped",
-        "Nodus skipped project code because it could not verify the current files or save approval.")
+        "Nodus skipped project code because it could not verify the current files "
+            + "or save approval.")
         + "\n" + failure.getMessage();
     if (GraphicsEnvironment.isHeadless()) {
       System.err.println(message);
@@ -2819,7 +2826,7 @@ public class NodusProject implements ShapeConstants {
   }
 
   /** Persists renamed database tables in the project file before updating the running project. */
-  void saveTableNamePreferences(Map<String, String> names) {
+  public void saveTableNamePreferences(Map<String, String> names) {
     Map<String, String> previous = new HashMap<>();
     names.forEach(
         (key, value) -> {

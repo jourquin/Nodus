@@ -5,13 +5,13 @@
  * version 3 or later. See http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus;
+package com.bbn.openmap;
 
-import com.bbn.openmap.BufferedMapBean;
+import edu.uclouvain.core.nodus.NodusC;
 import java.awt.event.MouseWheelEvent;
 
 /** Main map with a wheel zoom threshold. */
-final class NodusMapBean extends BufferedMapBean {
+public class NodusBufferedMapBean extends BufferedMapBean {
   private static final long serialVersionUID = 1L;
   private static final long WHEEL_GESTURE_GAP_MILLIS = 150L;
 

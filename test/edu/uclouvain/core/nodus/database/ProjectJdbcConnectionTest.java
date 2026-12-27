@@ -70,7 +70,8 @@ class ProjectJdbcConnectionTest {
 
     assertThrows(
         SQLException.class,
-        () -> ProjectJdbcConnection.prepare("org.h2.Driver", "jdbc:h2:mem:test;INIT=unused", "", ""));
+        () -> ProjectJdbcConnection.prepare(
+            "org.h2.Driver", "jdbc:h2:mem:test;INIT=unused", "", ""));
     assertThrows(
         SQLException.class,
         () -> ProjectJdbcConnection.prepare("org.h2.Driver", "jdbc:hsqldb:mem:test", "", ""));
@@ -81,7 +82,8 @@ class ProjectJdbcConnectionTest {
     assertThrows(
         SQLException.class,
         () -> ProjectJdbcConnection.prepare(
-            "org.postgresql.Driver", "jdbc:postgresql://localhost/test?socketFactory=unused", "", ""));
+            "org.postgresql.Driver", "jdbc:postgresql://localhost/test?socketFactory=unused",
+            "", ""));
   }
 
   @Test

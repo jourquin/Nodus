@@ -24,12 +24,13 @@
  *
  * <p>{@link edu.uclouvain.core.nodus.Nodus} starts the application. {@link
  * edu.uclouvain.core.nodus.NodusMapPanel} assembles the map interface, dispatches menu actions and
- * exposes project and map services to tools and plugins.
+ * exposes project and map services to tools and plugins. It uses {@link
+ * com.bbn.openmap.NodusBufferedMapBean} for the main map.
  *
  * <p>{@link edu.uclouvain.core.nodus.NodusProject} manages a project described by a {@code .nodus}
  * properties file, its network layers, database connection and project settings. {@link
  * edu.uclouvain.core.nodus.NodusC} defines shared constants.
- * 
+ *
  * <p>Map-panel and project implementation helpers live in the {@link
  * edu.uclouvain.core.nodus.mappanel} and {@link edu.uclouvain.core.nodus.project} packages.
  *

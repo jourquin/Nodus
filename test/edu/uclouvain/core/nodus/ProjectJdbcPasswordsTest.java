@@ -26,12 +26,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import edu.uclouvain.core.nodus.ProjectJdbcPasswords.Entry;
-import edu.uclouvain.core.nodus.ProjectJdbcPasswords.MigrationChoice;
-import edu.uclouvain.core.nodus.ProjectJdbcPasswords.PromptReason;
-import edu.uclouvain.core.nodus.ProjectJdbcPasswords.Warning;
 import edu.uclouvain.core.nodus.database.JdbcPasswordStore;
 import edu.uclouvain.core.nodus.utils.CommentedProperties;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.Entry;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.MigrationChoice;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.PromptReason;
+import edu.uclouvain.core.nodus.utils.ProjectJdbcPasswords.Warning;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -50,7 +51,7 @@ class ProjectJdbcPasswordsTest {
   private final Dialogs dialogs = new Dialogs();
 
   @Test
-  void aFailedStoreVerificationLeavesBothProjectFilesUntouched() throws Exception {
+  void failedStoreVerificationLeavesBothProjectFilesUntouched() throws Exception {
     Path file = directory.resolve("legacy.nodus");
     Path sidecar = directory.resolve("legacy.nodus.local");
     String legacy = "jdbc.password=existing\n";
@@ -78,7 +79,7 @@ class ProjectJdbcPasswordsTest {
   }
 
   @Test
-  void authenticationRetryCanRememberThePasswordAndAChangedEndpointCannotReuseIt() throws Exception {
+  void authenticationRetryCanRememberAPasswordForTheSameEndpoint() throws Exception {
     Path file = directory.resolve("project.nodus");
     Files.writeString(file, "jdbc.url=jdbc:postgresql://server.example/network\n");
     dialogs.entry = new Entry("entered", true);
@@ -104,7 +105,7 @@ class ProjectJdbcPasswordsTest {
 
   @Test
   @EnabledOnOs({OS.LINUX, OS.MAC})
-  void aManagedDatabaseAliasUsesItsOwnCredential() throws Exception {
+  void managedDatabaseAliasUsesItsOwnCredential() throws Exception {
     Path file = directory.resolve("managed.nodus");
     Files.writeString(file, "jdbc.password=existing\n");
     assertTrue(workflow(file).connect(password -> assertEquals("existing", password), dialogs));

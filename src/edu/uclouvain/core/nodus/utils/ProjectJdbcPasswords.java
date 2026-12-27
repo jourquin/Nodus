@@ -19,11 +19,10 @@
  * not, see http://www.gnu.org/licenses/.
  */
 
-package edu.uclouvain.core.nodus;
+package edu.uclouvain.core.nodus.utils;
 
+import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.database.JdbcPasswordStore;
-import edu.uclouvain.core.nodus.utils.CommentedProperties;
-import edu.uclouvain.core.nodus.utils.PropertiesFileSave;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
@@ -40,7 +39,7 @@ import java.util.Objects;
 import java.util.Properties;
 
 /** Resolves JDBC passwords for one project opening and migrates legacy project settings. */
-final class ProjectJdbcPasswords {
+public class ProjectJdbcPasswords {
   static final String STORE_PROPERTY = "jdbc.password.store";
   private static final String SYSTEM_STORE = "system";
   private static final String PASSWORD = NodusC.PROP_JDBC_PASSWORD;
@@ -48,25 +47,40 @@ final class ProjectJdbcPasswords {
       NodusC.PROP_JDBC_DRIVER, NodusC.PROP_JDBC_URL, NodusC.PROP_JDBC_USERNAME,
       NodusC.PROP_EMBEDDED_DB, PASSWORD, STORE_PROPERTY);
 
-  enum PromptReason { MISSING, UNAVAILABLE, REJECTED }
-  enum MigrationChoice { MIGRATE, KEEP, CANCEL }
-  enum Warning { STORE_UNAVAILABLE, MIGRATION_INCOMPLETE }
+  /** Reason the project needs the user to enter a database password. */
+  public enum PromptReason { MISSING, UNAVAILABLE, REJECTED }
 
-  record Entry(String password, boolean remember) {
+  /** User's choice when a project file contains a legacy password. */
+  public enum MigrationChoice { MIGRATE, KEEP, CANCEL }
+
+  /** Problem encountered while saving a password or migrating the project files. */
+  public enum Warning { STORE_UNAVAILABLE, MIGRATION_INCOMPLETE }
+
+  /**
+   * Password and save preference entered by the user.
+   *
+   * @param password entered database password
+   * @param remember whether to save the password in the system credential store
+   */
+  public record Entry(String password, boolean remember) {
     @Override
     public String toString() {
       return "JDBC password entry";
     }
   }
 
-  interface Dialogs {
+  /** User interaction for password entry, legacy migration and warnings. */
+  public interface Dialogs {
     Entry password(PromptReason reason) throws SQLException;
+
     MigrationChoice migrate();
+
     void warn(Warning warning);
   }
 
+  /** Opens the project's JDBC connection with the supplied password. */
   @FunctionalInterface
-  interface Connector {
+  public interface Connector {
     void connect(String password) throws Exception;
   }
 
@@ -75,7 +89,18 @@ final class ProjectJdbcPasswords {
   private final JdbcPasswordStore store;
   private final String key;
 
-  ProjectJdbcPasswords(Path project, CommentedProperties projectProperties, JdbcPasswordStore store,
+  /**
+   * Prepares password resolution for one project opening.
+   *
+   * @param project project file
+   * @param projectProperties loaded project settings
+   * @param store system credential store accessor
+   * @param driver JDBC driver class name
+   * @param user database account name
+   * @throws IOException if the project path cannot be resolved
+   */
+  public ProjectJdbcPasswords(
+      Path project, CommentedProperties projectProperties, JdbcPasswordStore store,
       String driver, String user) throws IOException {
     this.project = project;
     this.projectProperties = projectProperties;
@@ -90,7 +115,15 @@ final class ProjectJdbcPasswords {
     key = key(project.toRealPath().toString(), driver, endpoint, user);
   }
 
-  boolean connect(Connector connector, Dialogs dialogs) throws Exception {
+  /**
+   * Resolves the password, opens the JDBC connection and handles any legacy password migration.
+   *
+   * @param connector callback that opens the database connection
+   * @param dialogs callbacks for password entry, migration and warnings
+   * @return whether the connection succeeded and the user chose to continue opening the project
+   * @throws Exception if a connection attempt or password prompt fails
+   */
+  public boolean connect(Connector connector, Dialogs dialogs) throws Exception {
     String legacy = projectProperties.getProperty(PASSWORD, "");
     if (!legacy.isEmpty()) {
       connector.connect(legacy);

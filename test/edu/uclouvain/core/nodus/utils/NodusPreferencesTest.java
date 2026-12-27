@@ -95,7 +95,7 @@ class NodusPreferencesTest {
   }
 
   @Test
-  void aStaleApplicationSavePreservesCurrentProjectRegistrations() throws Exception {
+  void staleApplicationSavePreservesCurrentProjectRegistrations() throws Exception {
     Path project = home.resolve("Local project.nodus");
     Path other = home.resolve("Other project.nodus");
     NodusPreferences.registerProjectCode(home, project, "initial");
@@ -113,14 +113,14 @@ class NodusPreferencesTest {
   @Test
   void unregisteringAMissingProjectSurvivesAStalePreferencesSave() throws Exception {
     Path moved = Files.createFile(home.resolve("Ancien projet É.nodus")).toRealPath();
-    Path other = moved.resolveSibling("Other project.nodus");
+    final Path other = moved.resolveSibling("Other project.nodus");
     Properties settings = new Properties();
     settings.setProperty("locale", "fr_FR");
     NodusPreferences.rememberRecentProject(settings, moved.toString());
     NodusPreferences.save(home, settings);
     NodusPreferences.registerProjectCode(home, other, "other");
     NodusPreferences.registerProjectCode(home, moved, "moved");
-    Properties stale = NodusPreferences.load(home);
+    final Properties stale = NodusPreferences.load(home);
     Files.delete(moved);
 
     assertEquals(List.of(moved.toString(), other.toString()),

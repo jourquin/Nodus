@@ -22,8 +22,9 @@
 /**
  * Implementation helpers for {@link edu.uclouvain.core.nodus.NodusProject}.
  *
- * <p>These classes manage project cleanup, layers, IDs, scenarios and styles. The project remains
- * the stable extension point; helpers are public only so it can call them across the Java package
- * boundary.
+ * <p>These classes manage project cleanup, layers, IDs, scenarios and styles. {@link
+ * edu.uclouvain.core.nodus.project.ProjectTableNames} plans and applies database table renames
+ * requested in Project preferences. Scripts and plugins use {@link
+ * edu.uclouvain.core.nodus.NodusProject} as the stable extension point.
  */
 package edu.uclouvain.core.nodus.project;

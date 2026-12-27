@@ -27,6 +27,9 @@
  * edu.uclouvain.core.nodus.database.JDBCField} and {@link
  * edu.uclouvain.core.nodus.database.JDBCIndex} describe schema elements used by those operations.
  *
+ * <p>{@link edu.uclouvain.core.nodus.database.JdbcPasswordStore} reads and saves JDBC passwords
+ * in the current user's system credential store.
+ *
  * <p>{@link edu.uclouvain.core.nodus.database.ProjectFilesTools} creates and checks project layer
  * files. {@link edu.uclouvain.core.nodus.database.ShapeIntegrityTester} checks network identifier
  * uniqueness and link endpoint references. Format-specific table interchange and SQL/statistics

@@ -75,6 +75,11 @@ class ExtensionApiCompatibilityTest {
     assertTrue(
         current.remove(
             "public boolean edu.uclouvain.core.nodus.NodusProject.supportsDatabaseCompaction()"));
+    // The table rename helper uses this method from the project package.
+    assertTrue(
+        current.remove(
+            "public void edu.uclouvain.core.nodus.NodusProject.saveTableNamePreferences"
+                + "(java.util.Map<java.lang.String, java.lang.String>)"));
     // The project exposes its mandatory legend layer alongside the location layer.
     assertTrue(
         current.remove(

@@ -29,6 +29,7 @@ import com.bbn.openmap.MapBean;
 import com.bbn.openmap.MapBeanRepaintPolicy;
 import com.bbn.openmap.MapHandler;
 import com.bbn.openmap.MouseDelegator;
+import com.bbn.openmap.NodusBufferedMapBean;
 import com.bbn.openmap.dataAccess.shape.EsriGraphicList;
 import com.bbn.openmap.dataAccess.shape.ShapeConstants;
 import com.bbn.openmap.event.DistanceMouseMode;
@@ -1370,7 +1371,7 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
 
       MapBean.suppressCopyright = true;
 
-      mapBean = new NodusMapBean();
+      mapBean = new NodusBufferedMapBean();
       mapBean.setBorder(BorderFactory.createEtchedBorder(BevelBorder.LOWERED));
 
       Projection proj = new ProjectionFactory().getDefaultProjectionFromEnvironment();
