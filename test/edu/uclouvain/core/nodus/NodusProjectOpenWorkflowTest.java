@@ -631,6 +631,51 @@ public class NodusProjectOpenWorkflowTest {
   }
 
   @Test
+  void f9RunsOnlyTheLocalMappingForTheOpenProject() throws Exception {
+    try (Fixture fixture = new Fixture(false)) {
+      Path file = directory.resolve("project.nodus").toRealPath();
+      String hook = DeveloperHook.class.getName();
+      final Path preferencesFile =
+          fixture.project.preferencesHome().resolve(".nodus9.properties");
+      Properties preferences = new Properties();
+      preferences.setProperty("F9", hook);
+      fixture.panel.getNodusProperties().setProperty("F9", hook);
+      preferences.setProperty("F9." + file.resolveSibling("other.nodus"), hook);
+      store(preferencesFile, preferences);
+      Files.writeString(file, "\nF9=" + hook + "\n", StandardOpenOption.APPEND);
+      Files.writeString(directory.resolve("project.groovy"), "// open without project code\n");
+      fixture.project.trustChoice = NodusProject.ProjectTrustChoice.SKIP;
+
+      fixture.open();
+      assertEquals(1, fixture.project.trustPrompts);
+      SwingUtilities.invokeAndWait(fixture.panel::callF9);
+      assertNull(fixture.panel.retrieveObject("developerHook"));
+
+      preferences.setProperty("F9." + file, hook);
+      store(preferencesFile, preferences);
+      SwingUtilities.invokeAndWait(fixture.panel::callF9);
+      assertEquals(Boolean.TRUE, fixture.panel.retrieveObject("developerHook"));
+
+      fixture.closeProject();
+      fixture.panel.storeObject("developerHook", false);
+      SwingUtilities.invokeAndWait(fixture.panel::callF9);
+      assertEquals(Boolean.FALSE, fixture.panel.retrieveObject("developerHook"));
+    }
+  }
+
+  /** Records that F9 constructed the configured class with the current map panel. */
+  public static final class DeveloperHook {
+    /**
+     * Records the call on the supplied panel.
+     *
+     * @param panel current map panel
+     */
+    public DeveloperHook(NodusMapPanel panel) {
+      panel.storeObject("developerHook", true);
+    }
+  }
+
+  @Test
   void unregisteringPromptsAgainEvenWhenProjectCodeIsUnchanged() throws Exception {
     try (Fixture fixture = new Fixture(false)) {
       Files.writeString(directory.resolve("project.groovy"),

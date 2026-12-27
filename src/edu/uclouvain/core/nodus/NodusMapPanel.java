@@ -143,11 +143,12 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.CodeSource;
 import java.text.MessageFormat;
 import java.util.Collection;
 import java.util.HashMap;
@@ -179,6 +180,8 @@ import javax.swing.event.MenuListener;
  * @author Bart Jourquin
  */
 public class NodusMapPanel extends MapPanel implements ShapeConstants {
+
+  private static final boolean DIRECTORY_BUILD = isDirectoryBuild();
 
   /** Console integration for native desktop actions. */
   private final NativeGroovyConsole nativeConsole =
@@ -487,13 +490,24 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
     }
   }
 
+  private static boolean isDirectoryBuild() {
+    try {
+      CodeSource source = Nodus.class.getProtectionDomain().getCodeSource();
+      URL location = source == null ? null : source.getLocation();
+      return location != null && "file".equals(location.getProtocol())
+          && Files.isDirectory(Path.of(location.toURI()));
+    } catch (IllegalArgumentException | SecurityException | URISyntaxException ex) {
+      return false;
+    }
+  }
+
   /**
    * Calls the developer/test extension configured for F9.
    *
-   * <p>The class name is read from the open project properties first, using the key {@code F9}. If
-   * no project-specific value is found, the global Nodus properties are checked. The target class
-   * must be available on the application classpath and must expose a public constructor accepting
-   * one {@link NodusMapPanel} argument.
+   * <p>Only builds running from a compiled-classes directory can invoke the hook. The class name
+   * comes from the user's preferences and is keyed by the open project's real path. The target
+   * class must be available on the application classpath and must expose a public constructor
+   * accepting one {@link NodusMapPanel} argument.
    *
    * <p><strong>Lifecycle contract:</strong> F9 classes should be short-lived. They must not keep
    * long-lived strong references to {@code NodusMapPanel}, {@code NodusProject}, layers, Swing
@@ -504,32 +518,28 @@ public class NodusMapPanel extends MapPanel implements ShapeConstants {
    * <p>There is no automatic project-close callback for the hook. Long-lived tools should be
    * implemented as normal Nodus plugins instead.
    */
-  private void callF9() {
-    String className = null;
-
-    if (nodusProject != null && nodusProject.isOpen()) {
-      className = nodusProject.getProperty("F9");
+  void callF9() {
+    if (!DIRECTORY_BUILD) {
+      return;
     }
-
-    if (className == null) {
-      className = nodusProperties.getProperty("F9");
-    }
-
-    if (className == null || className.isBlank()) {
+    NodusProject project = getNodusProject();
+    Path file = project == null ? null : project.openedProjectFile();
+    if (file == null) {
       return;
     }
 
     try {
-      Class<?> hookClass = Class.forName(className);
-      Constructor<?> ctor = hookClass.getConstructor(NodusMapPanel.class);
-      ctor.newInstance(this);
-    } catch (ClassNotFoundException
-        | NoSuchMethodException
-        | SecurityException
-        | InstantiationException
-        | IllegalAccessException
+      String className = NodusPreferences.projectDeveloperHook(project.preferencesHome(), file);
+      if (className == null || className.isBlank()) {
+        return;
+      }
+      Class<?> hookClass = Class.forName(className.strip(), false, Nodus.class.getClassLoader());
+      hookClass.getConstructor(NodusMapPanel.class).newInstance(this);
+    } catch (IOException
+        | ReflectiveOperationException
         | IllegalArgumentException
-        | InvocationTargetException ex) {
+        | SecurityException
+        | LinkageError ex) {
       ex.printStackTrace();
     }
   }

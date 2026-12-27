@@ -59,6 +59,7 @@ public final class NodusPreferences {
   static final String FILE_NAME = ".nodus9.properties";
   private static final String LOCK_FILE = FILE_NAME + ".lock";
   private static final String PROJECT_TRUST_PREFIX = "trustedProject.";
+  private static final String PROJECT_F9_PREFIX = "F9.";
   private static final String RECENT_PROJECT_PREFIX = "recentProject.";
   private static final int RECENT_PROJECT_LIMIT = 5;
 
@@ -214,7 +215,7 @@ public final class NodusPreferences {
       return;
     }
     withLock(home, () -> {
-      Properties saved = readTrustPreferences(home);
+      Properties saved = readCodePreferences(home);
       boolean changed = cleanRecentProjects(saved);
       for (String key : saved.stringPropertyNames()) {
         if (key.startsWith(PROJECT_TRUST_PREFIX)) {
@@ -235,7 +236,8 @@ public final class NodusPreferences {
   /**
    * Saves application state to the Nodus 9 file without modifying the previous version's file.
    * Writes a replacement file so readers see complete preferences; its POSIX permissions are
-   * owner-only because bridge credentials are stored here.
+   * owner-only because bridge credentials are stored here. Project trust and F9 entries are read
+   * from disk while holding the lock so the application preserves changes made since startup.
    *
    * @param home User's home directory
    * @param properties Current application preferences
@@ -247,16 +249,32 @@ public final class NodusPreferences {
       merged.putAll(properties);
       cleanRecentProjects(merged);
       merged.stringPropertyNames().stream()
-          .filter(name -> name.startsWith(PROJECT_TRUST_PREFIX))
+          .filter(NodusPreferences::isSavedCodeSetting)
           .forEach(merged::remove);
-      Properties fromDisk = readTrustPreferences(home);
+      Properties fromDisk = readCodePreferences(home);
       for (String name : fromDisk.stringPropertyNames()) {
-        if (name.startsWith(PROJECT_TRUST_PREFIX)) {
+        if (isSavedCodeSetting(name)) {
           merged.setProperty(name, fromDisk.getProperty(name));
         }
       }
       saveLocked(home, merged);
     });
+  }
+
+  private static boolean isSavedCodeSetting(String name) {
+    return name.startsWith(PROJECT_TRUST_PREFIX) || name.startsWith(PROJECT_F9_PREFIX);
+  }
+
+  /**
+   * Reads the current F9 mapping for the project from the user's preferences file.
+   *
+   * @param home user home directory
+   * @param project real project path
+   * @return the configured class name, or null if the project has no mapping
+   * @throws IOException if the preferences cannot be read safely
+   */
+  public static String projectDeveloperHook(Path home, Path project) throws IOException {
+    return readCodePreferences(home).getProperty(PROJECT_F9_PREFIX + project);
   }
 
   /**
@@ -268,7 +286,7 @@ public final class NodusPreferences {
    * @throws IOException if the preferences cannot be read safely
    */
   public static String registeredProjectCode(Path home, Path project) throws IOException {
-    return readTrustPreferences(home).getProperty(PROJECT_TRUST_PREFIX + project);
+    return readCodePreferences(home).getProperty(PROJECT_TRUST_PREFIX + project);
   }
 
   /**
@@ -282,7 +300,7 @@ public final class NodusPreferences {
   public static void registerProjectCode(Path home, Path project, String fingerprints)
       throws IOException {
     withLock(home, () -> {
-      Properties preferences = readTrustPreferences(home);
+      Properties preferences = readCodePreferences(home);
       preferences.setProperty(PROJECT_TRUST_PREFIX + project, fingerprints);
       saveLocked(home, preferences);
     });
@@ -296,7 +314,7 @@ public final class NodusPreferences {
    * @throws IOException if the preferences cannot be read safely
    */
   public static List<String> getRegisteredProjects(Path home) throws IOException {
-    return readTrustPreferences(home).stringPropertyNames().stream()
+    return readCodePreferences(home).stringPropertyNames().stream()
         .filter(name -> name.startsWith(PROJECT_TRUST_PREFIX))
         .map(name -> name.substring(PROJECT_TRUST_PREFIX.length()))
         .sorted()
@@ -312,28 +330,29 @@ public final class NodusPreferences {
    */
   public static void unregisterProject(Path home, String projectPath) throws IOException {
     withLock(home, () -> {
-      Properties preferences = readTrustPreferences(home);
+      Properties preferences = readCodePreferences(home);
       if (preferences.remove(PROJECT_TRUST_PREFIX + projectPath) != null) {
         saveLocked(home, preferences);
       }
     });
   }
 
-  private static Properties readTrustPreferences(Path home) throws IOException {
+  private static Properties readCodePreferences(Path home) throws IOException {
     Path file = home.resolve(FILE_NAME);
     Properties properties = new Properties();
     if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
       return properties;
     }
     if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-      throw new IOException("Project trust requires a regular " + FILE_NAME + " file.");
+      throw new IOException("Project code settings require a regular " + FILE_NAME + " file.");
     }
     if (Files.getFileStore(file).supportsFileAttributeView("posix")) {
-      // Older versions permitted readable preferences, but never trust a shared-writable file.
+      // Older versions permitted readable preferences. Code settings require a private writer.
       Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(file);
       if (permissions.contains(PosixFilePermission.GROUP_WRITE)
           || permissions.contains(PosixFilePermission.OTHERS_WRITE)) {
-        throw new IOException("Project trust requires private " + FILE_NAME + " permissions.");
+        throw new IOException(
+            "Project code settings require private " + FILE_NAME + " permissions.");
       }
     }
     try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {

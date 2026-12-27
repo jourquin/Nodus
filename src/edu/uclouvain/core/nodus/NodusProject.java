@@ -257,6 +257,9 @@ public class NodusProject implements ShapeConstants {
   /** Full path to the projet's resource file. */
   private String projectResourceFileNameAndPath;
 
+  /** Real path of the project file when it was opened. */
+  private Path openedProjectFile;
+
   private ProjectCode approvedProjectCode;
   private ProjectCode.StagedPlugins stagedProjectPlugins;
 
@@ -1095,6 +1098,7 @@ public class NodusProject implements ShapeConstants {
     loggerHandler = null;
     databaseServer = null;
     projectResourceFileNameAndPath = null;
+    openedProjectFile = null;
   }
 
   /** Calls dispose() on each location handler before the handler array is nulled. */
@@ -2112,6 +2116,11 @@ public class NodusProject implements ShapeConstants {
     return isOpen;
   }
 
+  /** Returns the real file path of a fully loaded project when it could be resolved. */
+  Path openedProjectFile() {
+    return isOpen() ? openedProjectFile : null;
+  }
+
   /**
    * Returns true if the ID's of the nodes or links of the "non project" layers found in the
    * project's directory are loaded.
@@ -2245,6 +2254,7 @@ public class NodusProject implements ShapeConstants {
    */
   public void openProject(String projectName) throws OutOfMemoryError {
 
+    openedProjectFile = null;
     approvedProjectCode = null;
     jdbcSettings = null;
     NodusC.restoreApplicationSettings();
@@ -2374,6 +2384,11 @@ public class NodusProject implements ShapeConstants {
     }
 
     nodusMapPanel.setFileMenuBusy(true);
+    try {
+      openedProjectFile = f.toPath().toRealPath();
+    } catch (IOException | SecurityException ex) {
+      // The local F9 mapping requires a resolved path. The project can still be opened.
+    }
     if (!prepareProjectCode(Path.of(projectResourceFileNameAndPath))) {
       cleanupFailedProjectOpen();
       return;

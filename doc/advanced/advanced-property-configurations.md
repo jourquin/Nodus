@@ -129,9 +129,26 @@ built-in checks on OpenMap component options still apply.
 
 ## Developer hook
 
-Nodus looks for `F9` in the project file first, then in `.nodus9.properties`. Its value is a fully
-qualified Java class name. Pressing F9 invokes a public constructor accepting `NodusMapPanel`.
-An absent or blank value disables the hook.
+F9 is available when Nodus runs from a compiled-classes directory, such as an Eclipse build.
+For each project, add an entry to `.nodus9.properties` in your home directory. Prefix the
+project file's full, resolved path with `F9.` and use the fully qualified Java class name
+as the value.
+
+```properties
+# macOS or Linux
+F9./Users/alex/Projects/Example\ Network.nodus=com.example.NetworkDebugHook
+
+# Windows
+F9.C\:\\Users\\alex\\Projects\\Example\ Network.nodus=com.example.NetworkDebugHook
+```
+
+In a Java properties key, escape spaces, colons, and equals signs with a backslash and write literal
+backslashes as `\\`. Use the resolved path if the project is opened through a symbolic
+link. Pressing F9 reads the current mapping and invokes a public constructor accepting
+`NodusMapPanel` on a class available to the application. Remove the entry or leave its
+value blank to disable the hook for that project. Move the entry to the new path if you
+move the project file. To reuse an older `F9` setting from a project file or a global
+preference, copy its class name into a per-project entry. The standalone JAR has F9 disabled.
 
 ## Legacy inputs still read but no longer written
 

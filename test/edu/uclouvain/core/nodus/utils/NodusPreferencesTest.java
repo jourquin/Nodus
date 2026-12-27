@@ -112,6 +112,30 @@ class NodusPreferencesTest {
   }
 
   @Test
+  void staleApplicationSavePreservesEditsToProjectDeveloperHooks() throws Exception {
+    Path file = home.resolve(".nodus9.properties");
+    Path project = home.resolve("Local project.nodus");
+    final Path other = home.resolve("Other project.nodus");
+    Properties original = new Properties();
+    original.setProperty("F9." + project, "example.OldHook");
+    try (var output = Files.newOutputStream(file)) {
+      original.store(output, null);
+    }
+    final Properties stale = NodusPreferences.load(home);
+    original.remove("F9." + project);
+    original.setProperty("F9." + other, "example.NewHook");
+    try (var output = Files.newOutputStream(file)) {
+      original.store(output, null);
+    }
+
+    stale.setProperty("locale", "fr_FR");
+    NodusPreferences.save(home, stale);
+    assertNull(NodusPreferences.projectDeveloperHook(home, project));
+    assertEquals("example.NewHook", NodusPreferences.projectDeveloperHook(home, other));
+    assertEquals("fr_FR", NodusPreferences.load(home).getProperty("locale"));
+  }
+
+  @Test
   void unregisteringAMissingProjectSurvivesAStalePreferencesSave() throws Exception {
     Path moved = Files.createFile(home.resolve("Ancien projet É.nodus")).toRealPath();
     final Path other = moved.resolveSibling("Other project.nodus");

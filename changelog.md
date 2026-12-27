@@ -662,5 +662,7 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Restrict the layer classes and components loaded from `.openmap` files and isolate map settings
   from project settings. (security enforcing) 
 - Upgrade the J4R client and server to 1.3.0 and bind all J4R listeners to `127.0.0.1`. (security enforcing)
+- Limit F9 developer hooks to compiled-classes launches and configure them per project in
+  `.nodus9.properties`. (security enforcing)
 
 
