@@ -68,6 +68,12 @@ public class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
               + "Enter the database password for this session.");
       case REJECTED ->
           text("Rejected", "The database rejected the saved password. Enter it again.");
+      case CONFLICTING -> text(
+          "Conflicting",
+          "The project contains conflicting database passwords. Enter the correct password.");
+      case URL_PASSWORD_REJECTED -> text(
+          "Url_password_rejected",
+          "The database rejected the password in the JDBC URL. Enter the correct password.");
     };
     if (GraphicsEnvironment.isHeadless()) {
       throw new SQLException(message);
@@ -76,7 +82,8 @@ public class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
     password.getAccessibleContext().setAccessibleName(title());
     JCheckBox remember = new JCheckBox(
         text("Remember", "Remember password in the system credential store"));
-    remember.setVisible(reason != PromptReason.UNAVAILABLE);
+    remember.setVisible(reason != PromptReason.UNAVAILABLE && reason != PromptReason.CONFLICTING
+        && reason != PromptReason.URL_PASSWORD_REJECTED);
     String account = user.isEmpty() ? "" : text("User", "Database user") + " " + user;
     Object[] fields = account.isEmpty() ? new Object[] {message, password, remember}
         : new Object[] {message, account, password, remember};
@@ -98,14 +105,28 @@ public class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
 
   @Override
   public MigrationChoice migrate() {
+    return chooseMigration(
+        text("Migration_prompt", "This project stores its database password in the project file.\n"
+            + "Move it to the system credential store for your user account?"),
+        text("Keep", "Use existing password"));
+  }
+
+  @Override
+  public MigrationChoice migrateUrlPassword() {
+    return chooseMigration(
+        text("Url_migration_prompt", "This project's JDBC URL contains a database password.\n"
+            + "Move it to the system credential store for your user account?\n"
+            + "Using it for this session leaves the password in the project file."),
+        text("Use_for_session", "Use for this session"));
+  }
+
+  private MigrationChoice chooseMigration(String message, String keepOption) {
     if (GraphicsEnvironment.isHeadless()) {
       return MigrationChoice.KEEP;
     }
-    Object[] options = {text("Migrate", "Migrate password"), text("Keep", "Use existing password"),
+    Object[] options = {text("Migrate", "Migrate password"), keepOption,
       text("Cancel", "Cancel opening")};
-    int choice = JOptionPane.showOptionDialog(owner,
-        text("Migration_prompt", "This project stores its database password in the project file.\n"
-            + "Move it to the system credential store for your user account?"),
+    int choice = JOptionPane.showOptionDialog(owner, message,
         title(), JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
         null, options, options[1]);
     return switch (choice) {
@@ -113,6 +134,22 @@ public class JdbcPasswordDialog implements ProjectJdbcPasswords.Dialogs {
       case 1 -> MigrationChoice.KEEP;
       default -> MigrationChoice.CANCEL;
     };
+  }
+
+  @Override
+  public boolean useUrlPasswordForSession() {
+    String message = text("Url_store_failed",
+        "Nodus could not save or verify the password in the system credential store.\n"
+            + "The password is still in the project file.");
+    if (GraphicsEnvironment.isHeadless()) {
+      System.err.println(message);
+      return false;
+    }
+    Object[] options = {text("Use_for_session", "Use for this session"),
+      text("Cancel", "Cancel opening")};
+    return JOptionPane.showOptionDialog(
+        owner, message, title(), JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+        null, options, options[1]) == 0;
   }
 
   @Override

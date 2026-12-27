@@ -243,7 +243,12 @@ file and its `.nodus.local` sidecar. The database password stays the same. A mov
 shared project can ask for the password again because the saved credential is scoped to
 the original project path, JDBC driver, connection, and account. Enter credentials
 separately from the JDBC URL. Migration applies to `jdbc.password` entries in the current
-project files. Copies and backups may still contain the original password.
+project files and to the `password` parameter in MariaDB and PostgreSQL JDBC URLs.
+Nodus keeps the other URL options and passes the password to the driver separately.
+Choose **Migrate password** to save it in the system credential store and remove it from
+the project files. If the store is unavailable, you can choose **Use for this session**
+or cancel opening. Session-only use leaves the password in the original project file.
+Copies and backups may still contain the original password.
 
 Nodus checks the driver's installation location and uses the selected driver
 for the connection. For H2, HSQLDB, MariaDB and PostgreSQL, project URLs accept

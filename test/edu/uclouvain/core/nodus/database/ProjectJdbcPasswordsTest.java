@@ -23,6 +23,7 @@ package edu.uclouvain.core.nodus.database;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -31,6 +32,7 @@ import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.MigrationChoice;
 import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.PromptReason;
 import edu.uclouvain.core.nodus.database.ProjectJdbcPasswords.Warning;
 import edu.uclouvain.core.nodus.utils.CommentedProperties;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -47,6 +49,120 @@ class ProjectJdbcPasswordsTest {
   @TempDir Path directory;
   private final Store store = new Store();
   private final Dialogs dialogs = new Dialogs();
+
+  @Test
+  void mariaDbUrlMigrationPreservesLiteralPasswordAndOptions() throws Exception {
+    checkUrlMigration(
+        "org.mariadb.jdbc.Driver", "jdbc:mariadb://localhost/network", "p%26+%25=word");
+  }
+
+  @Test
+  void mariaDbUrlMigrationSupportsTheMysqlScheme() throws Exception {
+    checkUrlMigration("org.mariadb.jdbc.Driver", "jdbc:mysql://localhost/network", "p%26+%25=word");
+  }
+
+  @Test
+  void postgresUrlMigrationDecodesPasswordAndPreservesOptions() throws Exception {
+    checkUrlMigration("org.postgresql.Driver", "jdbc:postgresql://localhost/network", "p& %=word");
+  }
+
+  private void checkUrlMigration(String driver, String base, String expected)
+      throws Exception {
+    Path file = directory.resolve("project.nodus");
+    Path sidecar = directory.resolve("project.nodus.local");
+    String url = base + "?sslmode=verify-full&password=p%26+%25=word&connectTimeout=10"
+        + (base.startsWith("jdbc:mysql:") ? "&permitMysqlScheme=true" : "");
+    Files.writeString(
+        file, "# Keep this comment\njdbc.url=" + url + "\njdbc.password.store=system\n");
+    Files.writeString(sidecar, "jdbc.url=" + url + "\njdbc.password=stale\noption=keep\n");
+    ProjectJdbcPasswords credentials = workflow(file, driver);
+
+    String driverPassword = driver.equals("org.postgresql.Driver")
+        ? org.postgresql.Driver.parseURL(url, null).getProperty("password")
+        : org.mariadb.jdbc.Configuration.parse(url).password();
+    assertEquals(expected, driverPassword);
+    String connectionUrl =
+        ProjectJdbcConnection.prepare(driver, credentials.connectionUrl(""), "test-user", "").url();
+    String cleanUrl = url.replace("&password=p%26+%25=word", "");
+    assertEquals(cleanUrl, connectionUrl);
+    assertTrue(credentials.connect(password -> assertEquals(expected, password), dialogs));
+
+    CommentedProperties project = read(file);
+    assertEquals(cleanUrl, project.getProperty("jdbc.url"));
+    assertEquals("system", project.getProperty("jdbc.password.store"));
+    assertEquals(cleanUrl, read(sidecar).getProperty("jdbc.url"));
+    assertEquals("keep", read(sidecar).getProperty("option"));
+    assertFalse(read(sidecar).containsKey("jdbc.password"));
+    assertTrue(Files.readString(file).contains("# Keep this comment"));
+    assertTrue(
+        workflow(file, driver).connect(password -> assertEquals(expected, password), dialogs));
+    assertEquals(1, dialogs.urlMigrationPrompts);
+    assertTrue(dialogs.prompts.isEmpty());
+    assertTrue(dialogs.warnings.isEmpty());
+  }
+
+  @Test
+  void urlMigrationOffersSessionUseOrCancellationWhenStoreIsUnavailable() throws Exception {
+    Path file = directory.resolve("project.nodus");
+    String original = "jdbc.url=jdbc:postgresql://localhost/network?password=legacy-secret\n";
+    Files.writeString(file, original);
+    store.unavailable = true;
+    dialogs.sessionOnStoreFailure = true;
+
+    assertTrue(
+        workflow(file).connect(password -> assertEquals("legacy-secret", password), dialogs));
+    assertEquals(1, dialogs.storeFallbackPrompts);
+    assertEquals(original, Files.readString(file));
+
+    dialogs.sessionOnStoreFailure = false;
+    assertFalse(
+        workflow(file).connect(password -> assertEquals("legacy-secret", password), dialogs));
+    assertEquals(2, dialogs.storeFallbackPrompts);
+    assertEquals(original, Files.readString(file));
+
+    dialogs.choice = MigrationChoice.KEEP;
+    assertTrue(
+        workflow(file).connect(password -> assertEquals("legacy-secret", password), dialogs));
+    assertEquals(2, dialogs.storeFallbackPrompts);
+    assertEquals(original, Files.readString(file));
+  }
+
+  @Test
+  void conflictingUrlAndProjectPasswordsRequireUserInput() throws Exception {
+    Path file = directory.resolve("project.nodus");
+    Files.writeString(file, "jdbc.url=jdbc:postgresql://localhost/network"
+        + "?PASSWORD=one&password=two\njdbc.password=three\n");
+    assertFalse(workflow(file).connect(
+        password -> fail("Conflicting passwords must not be tried"), dialogs));
+    dialogs.entry = new Entry("entered", false);
+    assertTrue(workflow(file).connect(password -> assertEquals("entered", password), dialogs));
+    assertEquals(List.of(PromptReason.CONFLICTING, PromptReason.CONFLICTING), dialogs.prompts);
+    assertEquals("jdbc:postgresql://localhost/network", read(file).getProperty("jdbc.url"));
+    assertFalse(read(file).containsKey("jdbc.password"));
+  }
+
+  @Test
+  void customDriverOwnsItsUrlEvenIfTheSchemeMatchesABundledDriver() throws Exception {
+    Path file = directory.resolve("project.nodus");
+    String url = "jdbc:postgresql://localhost/network?password=%custom";
+    Files.writeString(file, "jdbc.url=" + url + "\n");
+    ProjectJdbcPasswords credentials = workflow(file, "example.CustomDriver");
+
+    assertEquals(url, credentials.connectionUrl(""));
+    assertTrue(credentials.connect(password -> assertEquals("", password), dialogs));
+    assertEquals(0, dialogs.urlMigrationPrompts);
+  }
+
+  @Test
+  void invalidPostgresPasswordEncodingNeverReachesTheDriverOrTheErrorMessage() throws Exception {
+    Path file = directory.resolve("project.nodus");
+    String url = "jdbc:postgresql://localhost/network?password=bad%xy";
+    Files.writeString(file, "jdbc.url=" + url + "\n");
+    ProjectJdbcPasswords credentials = workflow(file);
+    SQLException error = assertThrows(SQLException.class,
+        () -> credentials.connect(password -> fail("Invalid password encoding"), dialogs));
+    assertEquals("Invalid encoding for the password in jdbc.url.", error.getMessage());
+  }
 
   @Test
   void failedStoreVerificationLeavesBothProjectFilesUntouched() throws Exception {
@@ -115,16 +231,25 @@ class ProjectJdbcPasswordsTest {
   }
 
   private ProjectJdbcPasswords workflow(Path file) throws Exception {
+    return workflow(file, "org.postgresql.Driver");
+  }
+
+  private ProjectJdbcPasswords workflow(Path file, String driver) throws Exception {
+    return new ProjectJdbcPasswords(file, read(file), store, driver, "test-user");
+  }
+
+  private static CommentedProperties read(Path file) throws IOException {
     CommentedProperties properties = new CommentedProperties();
     try (var input = Files.newInputStream(file)) {
       properties.load(input);
     }
-    return new ProjectJdbcPasswords(file, properties, store, "org.postgresql.Driver", "test-user");
+    return properties;
   }
 
   private static final class Store implements JdbcPasswordStore {
     private final Map<String, String> values = new HashMap<>();
     private boolean returnMissing;
+    private boolean unavailable;
 
     @Override
     public String find(String key) {
@@ -132,7 +257,10 @@ class ProjectJdbcPasswordsTest {
     }
 
     @Override
-    public void save(String key, String password) {
+    public void save(String key, String password) throws IOException {
+      if (unavailable) {
+        throw new IOException("Store unavailable");
+      }
       values.put(key, password);
     }
   }
@@ -141,6 +269,10 @@ class ProjectJdbcPasswordsTest {
     private final List<Warning> warnings = new ArrayList<>();
     private final List<PromptReason> prompts = new ArrayList<>();
     private Entry entry;
+    private MigrationChoice choice = MigrationChoice.MIGRATE;
+    private boolean sessionOnStoreFailure;
+    private int urlMigrationPrompts;
+    private int storeFallbackPrompts;
 
     @Override
     public Entry password(PromptReason reason) {
@@ -150,7 +282,19 @@ class ProjectJdbcPasswordsTest {
 
     @Override
     public MigrationChoice migrate() {
-      return MigrationChoice.MIGRATE;
+      return choice;
+    }
+
+    @Override
+    public MigrationChoice migrateUrlPassword() {
+      urlMigrationPrompts++;
+      return choice;
+    }
+
+    @Override
+    public boolean useUrlPasswordForSession() {
+      storeFallbackPrompts++;
+      return sessionOnStoreFailure;
     }
 
     @Override

@@ -26,6 +26,7 @@ import edu.uclouvain.core.nodus.utils.CommentedProperties;
 import edu.uclouvain.core.nodus.utils.PropertiesFileSave;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URLDecoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -34,6 +35,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -57,7 +59,13 @@ public class ProjectJdbcPasswords {
     UNAVAILABLE,
 
     /** The database rejected the saved password. */
-    REJECTED
+    REJECTED,
+
+    /** The project contains different passwords for the same database. */
+    CONFLICTING,
+
+    /** The database rejected the password from the URL. */
+    URL_PASSWORD_REJECTED
   }
 
   /** User's choice when a project file contains a legacy password. */
@@ -65,7 +73,7 @@ public class ProjectJdbcPasswords {
     /** Move the password to the system credential store. */
     MIGRATE,
 
-    /** Continue using the password stored in the project file. */
+    /** Use the password for this session and leave the project file as it is. */
     KEEP,
 
     /** Stop opening the project. */
@@ -113,6 +121,25 @@ public class ProjectJdbcPasswords {
     MigrationChoice migrate();
 
     /**
+     * Asks how to handle a password in the project's JDBC URL.
+     *
+     * @return the user's migration choice
+     */
+    default MigrationChoice migrateUrlPassword() {
+      return migrate();
+    }
+
+    /**
+     * Asks whether to continue after the URL password could not be saved to the credential store.
+     *
+     * @return whether to continue for this session
+     */
+    default boolean useUrlPasswordForSession() {
+      warn(Warning.STORE_UNAVAILABLE);
+      return true;
+    }
+
+    /**
      * Reports a problem saving or migrating a password.
      *
      * @param warning the problem to report
@@ -135,6 +162,8 @@ public class ProjectJdbcPasswords {
   private final Path project;
   private final CommentedProperties projectProperties;
   private final JdbcPasswordStore store;
+  private final String driver;
+  private final UrlCredentials urlCredentials;
   private final String key;
 
   /**
@@ -153,14 +182,28 @@ public class ProjectJdbcPasswords {
     this.project = project;
     this.projectProperties = projectProperties;
     this.store = store;
+    this.driver = driver;
     // Managed databases use the selected filename, including when it is a symbolic link. Their
     // port can change without changing the database. Explicit URLs retain their full settings.
-    String endpoint = projectProperties.getProperty(NodusC.PROP_JDBC_URL);
+    String configuredUrl = projectProperties.getProperty(NodusC.PROP_JDBC_URL);
+    urlCredentials = splitUrlCredentials(driver, configuredUrl);
+    String endpoint = urlCredentials.url();
     if (endpoint == null) {
       Path requested = project.toAbsolutePath();
       endpoint = requested.getParent().toRealPath().resolve(requested.getFileName()).toString();
     }
     key = key(project.toRealPath().toString(), driver, endpoint, user);
+  }
+
+  /**
+   * Returns the URL to validate and use for this opening. For MariaDB and PostgreSQL it has no
+   * database password parameter.
+   *
+   * @param defaultUrl URL to use when the project does not specify one
+   * @return the connection URL
+   */
+  public String connectionUrl(String defaultUrl) {
+    return Objects.requireNonNullElse(urlCredentials.url(), defaultUrl);
   }
 
   /**
@@ -173,6 +216,9 @@ public class ProjectJdbcPasswords {
    */
   public boolean connect(Connector connector, Dialogs dialogs) throws Exception {
     String legacy = projectProperties.getProperty(PASSWORD, "");
+    if (!urlCredentials.passwords().isEmpty()) {
+      return connectWithUrlPassword(legacy, connector, dialogs);
+    }
     if (!legacy.isEmpty()) {
       connector.connect(legacy);
       return switch (dialogs.migrate()) {
@@ -221,32 +267,126 @@ public class ProjectJdbcPasswords {
     return true;
   }
 
+  private boolean connectWithUrlPassword(String legacy, Connector connector, Dialogs dialogs)
+      throws Exception {
+    MigrationChoice choice = dialogs.migrateUrlPassword();
+    if (choice == MigrationChoice.CANCEL) {
+      return false;
+    }
+
+    List<String> passwords = new ArrayList<>();
+    for (String value : urlCredentials.passwords()) {
+      passwords.add(decodeUrlPassword(value));
+    }
+    if (!legacy.isEmpty()) {
+      passwords.add(legacy);
+    }
+
+    String password = passwords.get(0);
+    PromptReason reason = null;
+    if (passwords.stream().distinct().count() > 1) {
+      reason = PromptReason.CONFLICTING;
+    } else {
+      try {
+        connector.connect(password);
+      } catch (SQLException e) {
+        if (!isAuthenticationFailure(e)) {
+          throw e;
+        }
+        reason = PromptReason.URL_PASSWORD_REJECTED;
+      }
+    }
+    if (reason != null) {
+      Entry entered = dialogs.password(reason);
+      if (entered == null) {
+        return false;
+      }
+      password = entered.password();
+      connector.connect(password);
+    }
+    return choice != MigrationChoice.MIGRATE || remember(password, dialogs);
+  }
+
+  private String decodeUrlPassword(String value) throws SQLException {
+    if (driver.equals(ProjectJdbcConnection.POSTGRESQL_DRIVER)) {
+      try {
+        return URLDecoder.decode(value, StandardCharsets.UTF_8);
+      } catch (IllegalArgumentException e) {
+        throw new SQLException("Invalid encoding for the password in jdbc.url.");
+      }
+    }
+    // MariaDB Connector/J uses the query value literally, including '+' and percent escapes.
+    return value;
+  }
+
+  private record UrlCredentials(String url, List<String> passwords) {
+    @Override
+    public String toString() {
+      return "JDBC URL credentials";
+    }
+  }
+
+  private static UrlCredentials splitUrlCredentials(String driver, String url) {
+    if (url == null || !driver.equals(ProjectJdbcConnection.defaultDriver(url))
+        || !(driver.equals(ProjectJdbcConnection.MARIADB_DRIVER)
+            || driver.equals(ProjectJdbcConnection.POSTGRESQL_DRIVER))) {
+      return new UrlCredentials(url, List.of());
+    }
+    int start = url.indexOf('?');
+    if (start < 0) {
+      return new UrlCredentials(url, List.of());
+    }
+    List<String> passwords = new ArrayList<>();
+    List<String> options = new ArrayList<>();
+    for (String option : url.substring(start + 1).split("&", -1)) {
+      int equals = option.indexOf('=');
+      String name = equals < 0 ? option : option.substring(0, equals);
+      if (name.equalsIgnoreCase("password")) {
+        passwords.add(equals < 0 ? "" : option.substring(equals + 1));
+      } else {
+        options.add(option);
+      }
+    }
+    if (passwords.isEmpty()) {
+      return new UrlCredentials(url, List.of());
+    }
+    String query = String.join("&", options);
+    return new UrlCredentials(
+        url.substring(0, start) + (query.isEmpty() ? "" : "?" + query), passwords);
+  }
+
   private static boolean isAuthenticationFailure(SQLException e) {
     String state = e.getSQLState();
     return e instanceof java.sql.SQLInvalidAuthorizationSpecException
         || state != null && state.startsWith("28");
   }
 
-  private void remember(String password, Dialogs dialogs) {
+  private boolean remember(String password, Dialogs dialogs) {
+    boolean migrateUrl = !urlCredentials.passwords().isEmpty();
     try {
       store.save(key, password);
       if (!password.equals(store.find(key))) {
         throw new IOException("Could not verify the saved JDBC password.");
       }
     } catch (IOException e) {
+      if (migrateUrl) {
+        return dialogs.useUrlPasswordForSession();
+      }
       dialogs.warn(Warning.STORE_UNAVAILABLE);
-      return;
+      return true;
     }
     // A project already using the store only needs the stored password replaced.
     if (SYSTEM_STORE.equals(projectProperties.getProperty(STORE_PROPERTY))
-        && !projectProperties.containsKey(PASSWORD)) {
-      return;
+        && !projectProperties.containsKey(PASSWORD)
+        && !migrateUrl) {
+      return true;
     }
     try {
       migrateFiles();
     } catch (IOException | IllegalArgumentException | SecurityException e) {
       dialogs.warn(Warning.MIGRATION_INCOMPLETE);
     }
+    return true;
   }
 
   private void migrateFiles() throws IOException {
@@ -260,9 +400,15 @@ public class ProjectJdbcPasswords {
       }
     }
     removeSidecarPassword();
+    if (!urlCredentials.passwords().isEmpty()) {
+      current.setProperty(NodusC.PROP_JDBC_URL, urlCredentials.url());
+    }
     current.remove(PASSWORD);
     current.setProperty(STORE_PROPERTY, SYSTEM_STORE);
     new PropertiesFileSave().save(project, current);
+    if (!urlCredentials.passwords().isEmpty()) {
+      projectProperties.setProperty(NodusC.PROP_JDBC_URL, urlCredentials.url());
+    }
     projectProperties.remove(PASSWORD);
     projectProperties.setProperty(STORE_PROPERTY, SYSTEM_STORE);
   }
@@ -276,7 +422,14 @@ public class ProjectJdbcPasswords {
     try (InputStream input = Files.newInputStream(sidecar, LinkOption.NOFOLLOW_LINKS)) {
       properties.load(input);
     }
-    if (properties.remove(PASSWORD) != null) {
+    boolean changed = properties.remove(PASSWORD) != null;
+    UrlCredentials sidecarUrl =
+        splitUrlCredentials(driver, properties.getProperty(NodusC.PROP_JDBC_URL));
+    if (!sidecarUrl.passwords().isEmpty()) {
+      properties.setProperty(NodusC.PROP_JDBC_URL, sidecarUrl.url());
+      changed = true;
+    }
+    if (changed) {
       new PropertiesFileSave().save(sidecar, properties);
     }
   }

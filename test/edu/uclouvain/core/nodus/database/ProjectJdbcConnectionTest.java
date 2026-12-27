@@ -84,6 +84,14 @@ class ProjectJdbcConnectionTest {
         () -> ProjectJdbcConnection.prepare(
             "org.postgresql.Driver", "jdbc:postgresql://localhost/test?socketFactory=unused",
             "", ""));
+    assertThrows(
+        SQLException.class,
+        () -> ProjectJdbcConnection.prepare(
+            "org.postgresql.Driver", "jdbc:postgresql://localhost/test?password=unused", "", ""));
+    assertThrows(
+        SQLException.class,
+        () -> ProjectJdbcConnection.prepare(
+            "org.mariadb.jdbc.Driver", "jdbc:mariadb://localhost/test?password=unused", "", ""));
   }
 
   @Test

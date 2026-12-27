@@ -43,8 +43,8 @@ public final class ProjectJdbcConnection {
   private static final String H2_DRIVER = "org.h2.Driver";
   private static final String HSQLDB_DRIVER = "org.hsqldb.jdbcDriver";
   private static final String HSQLDB_JDBC_DRIVER = "org.hsqldb.jdbc.JDBCDriver";
-  private static final String MARIADB_DRIVER = "org.mariadb.jdbc.Driver";
-  private static final String POSTGRESQL_DRIVER = "org.postgresql.Driver";
+  static final String MARIADB_DRIVER = "org.mariadb.jdbc.Driver";
+  static final String POSTGRESQL_DRIVER = "org.postgresql.Driver";
 
   private static final String H2_URL = "jdbc:h2:";
   private static final String HSQLDB_URL = "jdbc:hsqldb:";
@@ -66,14 +66,14 @@ public final class ProjectJdbcConnection {
           "SQL.SYNTAX_MSS");
   private static final Set<String> MARIADB_OPTIONS =
       Set.of(
-          "APPLICATIONNAME", "CONNECTTIMEOUT", "LOCALSOCKET", "PASSWORD", "PERMITMYSQLSCHEME",
+          "APPLICATIONNAME", "CONNECTTIMEOUT", "LOCALSOCKET", "PERMITMYSQLSCHEME",
           "SESSIONVARIABLES", "SOCKETTIMEOUT", "SSLMODE", "USESSL", "USECOMPRESSION", "USER",
           "USESERVERPREPSTMTS", "TCPKEEPALIVE", "SERVERSSLCERT", "TRUSTSTORE", "TRUSTSTOREPASSWORD",
           "KEYSTORE", "KEYSTOREPASSWORD");
   private static final Set<String> POSTGRESQL_OPTIONS =
       Set.of(
           "APPLICATIONNAME", "CONNECTTIMEOUT", "CURRENTSCHEMA", "DEFAULTROWFETCHSIZE",
-          "LOADBALANCEHOSTS", "LOGINTIMEOUT", "PASSWORD", "PREFERQUERYMODE", "PREPARETHRESHOLD",
+          "LOADBALANCEHOSTS", "LOGINTIMEOUT", "PREFERQUERYMODE", "PREPARETHRESHOLD",
           "READONLY", "READONLYMODE", "SOCKETTIMEOUT", "SSL", "SSLCERT", "SSLKEY", "SSLMODE",
           "SSLROOTCERT", "TARGETSERVERTYPE", "TCPKEEPALIVE", "USER");
 

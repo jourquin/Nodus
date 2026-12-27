@@ -2473,13 +2473,13 @@ public class NodusProject implements ShapeConstants {
     String userName = projectProperties.getProperty(NodusC.PROP_JDBC_USERNAME, defaultUser);
     localProperties.setProperty(NodusC.PROP_JDBC_USERNAME, userName);
     localProperties.setProperty(NodusC.PROP_JDBC_DRIVER, jdbcDriver);
-    localProperties.setProperty(NodusC.PROP_JDBC_URL, jdbcURL);
     try {
-      ProjectJdbcConnection settings =
-          ProjectJdbcConnection.prepare(jdbcDriver, jdbcURL, userName, "");
       ProjectJdbcPasswords passwords = new ProjectJdbcPasswords(
           Path.of(projectResourceFileNameAndPath), projectProperties, jdbcPasswordStore(),
           jdbcDriver, userName);
+      ProjectJdbcConnection settings = ProjectJdbcConnection.prepare(
+          jdbcDriver, passwords.connectionUrl(defaultURL), userName, "");
+      localProperties.setProperty(NodusC.PROP_JDBC_URL, settings.url());
       int engine = defaultEmbeddedDbms;
       int port = tcpPort;
       if (!passwords.connect(password -> connectProjectDatabase(settings.withPassword(password),
