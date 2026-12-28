@@ -186,7 +186,8 @@ final class ProjectOpenMapLayers {
     if (!warnings.isEmpty()) {
       String message = String.join("\n", warnings);
       Logger.getLogger(ProjectOpenMapLayers.class.getName()).warning(message);
-      if (!GraphicsEnvironment.isHeadless()) {
+      // Avoid creating a modal dialog for a detached map panel without a visible project window.
+      if (!GraphicsEnvironment.isHeadless() && parent != null && parent.isShowing()) {
         JOptionPane.showMessageDialog(parent, message, NodusC.APPNAME, JOptionPane.WARNING_MESSAGE);
       }
     }
