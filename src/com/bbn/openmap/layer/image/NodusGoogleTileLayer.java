@@ -172,9 +172,9 @@ public class NodusGoogleTileLayer extends NodusMapTileLayer {
         PropUtils.getScopedPropertyPrefix(prefix) + MapTileLayer.TILE_FACTORY_CLASS_PROPERTY;
     props.setProperty(key, ProjectTileFactories.Google.class.getName());
 
-    // Set the server URL to test if reachable
+    // Use the Google endpoint for the layer's tile requests.
     String url = PropUtils.getScopedPropertyPrefix(prefix) + ServerMapTileFactory.ROOT_DIR_PROPERTY;
-    props.setProperty(url, "http://maps.googleapis.com/maps/api/staticmap?");
+    props.setProperty(url, ProjectTileFactories.GOOGLE_TILE_SERVER);
 
     // Set the cache name
     setCacheDirName("GoogleTilesCache");

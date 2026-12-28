@@ -60,6 +60,7 @@ public final class NodusPreferences {
   private static final String LOCK_FILE = FILE_NAME + ".lock";
   private static final String PROJECT_TRUST_PREFIX = "trustedProject.";
   private static final String PROJECT_F9_PREFIX = "F9.";
+  private static final String MAP_SERVERS_PREFIX = "mapServers.";
   private static final String RECENT_PROJECT_PREFIX = "recentProject.";
   private static final int RECENT_PROJECT_LIMIT = 5;
 
@@ -236,8 +237,8 @@ public final class NodusPreferences {
   /**
    * Saves application state to the Nodus 9 file without modifying the previous version's file.
    * Writes a replacement file so readers see complete preferences; its POSIX permissions are
-   * owner-only because bridge credentials are stored here. Project trust and F9 entries are read
-   * from disk while holding the lock so the application preserves changes made since startup.
+   * owner-only because bridge credentials are stored here. Project trust, F9, and map server
+   * approvals are loaded under the lock to preserve changes made since startup.
    *
    * @param home User's home directory
    * @param properties Current application preferences
@@ -249,11 +250,11 @@ public final class NodusPreferences {
       merged.putAll(properties);
       cleanRecentProjects(merged);
       merged.stringPropertyNames().stream()
-          .filter(NodusPreferences::isSavedCodeSetting)
+          .filter(NodusPreferences::isDiskManagedSetting)
           .forEach(merged::remove);
       Properties fromDisk = readCodePreferences(home);
       for (String name : fromDisk.stringPropertyNames()) {
-        if (isSavedCodeSetting(name)) {
+        if (isDiskManagedSetting(name)) {
           merged.setProperty(name, fromDisk.getProperty(name));
         }
       }
@@ -261,8 +262,49 @@ public final class NodusPreferences {
     });
   }
 
-  private static boolean isSavedCodeSetting(String name) {
-    return name.startsWith(PROJECT_TRUST_PREFIX) || name.startsWith(PROJECT_F9_PREFIX);
+  private static boolean isDiskManagedSetting(String name) {
+    return name.startsWith(PROJECT_TRUST_PREFIX) || name.startsWith(PROJECT_F9_PREFIX)
+        || name.startsWith(MAP_SERVERS_PREFIX);
+  }
+
+  /**
+   * Checks whether a map server origin was approved for this project.
+   *
+   * @param home user home directory
+   * @param project real project path
+   * @param origin normalized HTTP or HTTPS origin
+   * @return whether the preferences contain this approval
+   * @throws IOException if the preferences cannot be read safely
+   */
+  public static boolean isMapServerApproved(Path home, Path project, String origin)
+      throws IOException {
+    return mapServers(readCodePreferences(home), MAP_SERVERS_PREFIX + project).contains(origin);
+  }
+
+  /**
+   * Remembers a map server for this project alongside the approvals already saved on disk.
+   *
+   * @param home user home directory
+   * @param project real project path
+   * @param origin normalized HTTP or HTTPS origin
+   * @throws IOException if the approval cannot be saved safely
+   */
+  public static void approveMapServer(Path home, Path project, String origin) throws IOException {
+    withLock(home, () -> {
+      Properties preferences = readCodePreferences(home);
+      String key = MAP_SERVERS_PREFIX + project;
+      Set<String> approved = mapServers(preferences, key);
+      if (approved.add(origin)) {
+        preferences.setProperty(key, String.join(" ", approved));
+        saveLocked(home, preferences);
+      }
+    });
+  }
+
+  private static Set<String> mapServers(Properties preferences, String key) {
+    String saved = preferences.getProperty(key, "").strip();
+    return saved.isEmpty()
+        ? new LinkedHashSet<>() : new LinkedHashSet<>(List.of(saved.split("\\s+")));
   }
 
   /**

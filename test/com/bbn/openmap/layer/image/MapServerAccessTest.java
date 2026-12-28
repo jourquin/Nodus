@@ -1,0 +1,212 @@
+/*
+ * Copyright (c) 1991-2027 Université catholique de Louvain
+ *
+ * <p>Center for Operations Research and Econometrics (CORE)
+ *
+ * <p>http://www.uclouvain.be
+ *
+ * <p>This file is part of Nodus.
+ *
+ * <p>Nodus is free software: you can redistribute it and/or modify it under the terms of the GNU
+ * General Public License as published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * <p>This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * <p>You should have received a copy of the GNU General Public License along with this program. If
+ * not, see http://www.gnu.org/licenses/.
+ */
+
+package com.bbn.openmap.layer.image;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import com.bbn.openmap.proj.Mercator;
+import com.bbn.openmap.proj.coords.LatLonPoint;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import edu.uclouvain.core.nodus.utils.NodusPreferences;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.imageio.ImageIO;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
+@Timeout(10)
+class MapServerAccessTest {
+  @TempDir Path home;
+
+  @Test
+  void remembersOnlyTheApprovedOriginForTheSameProjectAfterReopening() throws Exception {
+    try (TestServer server = new TestServer(); TestServer otherServer = new TestServer()) {
+      server.http.createContext("/map", server::image);
+      Path project = Files.createFile(home.resolve("Example.nodus")).toRealPath();
+      final Properties stale = NodusPreferences.load(home);
+      MapServerAccess first = new MapServerAccess(null, home, project,
+          origin -> MapServerAccess.Choice.REMEMBER);
+      Runnable retry = () -> {};
+      assertNull(first.open(server.url("/map"), retry));
+      flushApproval();
+      first.close();
+      NodusPreferences.save(home, stale);
+
+      List<URI> prompts = new ArrayList<>();
+      MapServerAccess reopened = new MapServerAccess(null, home, project, origin -> {
+        prompts.add(origin);
+        return MapServerAccess.Choice.SKIP;
+      });
+      assertNull(reopened.open(server.url("/map"), retry));
+      flushApproval();
+      HttpURLConnection connection = reopened.open(server.url("/map"), retry);
+      assertNotNull(connection);
+      connection.disconnect();
+      assertEquals(List.of(), prompts);
+      assertNull(reopened.open(otherServer.url("/map"), retry));
+      flushApproval();
+      assertEquals(List.of(URI.create(otherServer.url(""))), prompts);
+      reopened.close();
+
+      Path otherProject = Files.createFile(home.resolve("Other.nodus")).toRealPath();
+      MapServerAccess unrelated = new MapServerAccess(null, home, otherProject, origin -> {
+        prompts.add(origin);
+        return MapServerAccess.Choice.SKIP;
+      });
+      assertNull(unrelated.open(server.url("/map"), retry));
+      flushApproval();
+      assertEquals(List.of(URI.create(otherServer.url("")), URI.create(server.url(""))), prompts);
+      assertEquals(1, server.requests.get());
+      unrelated.close();
+    }
+  }
+
+  @Test
+  void redirectsBetweenPortsRequireSeparateApprovalAndRememberDenials() throws Exception {
+    try (TestServer initial = new TestServer(); TestServer target = new TestServer()) {
+      initial.http.createContext("/start", exchange -> initial.redirect(exchange, "/next"));
+      initial.http.createContext(
+          "/next", exchange -> initial.redirect(exchange, target.url("/map")));
+      target.http.createContext("/map", target::image);
+      List<URI> prompts = new ArrayList<>();
+      MapServerAccess access = new MapServerAccess(origin -> {
+        prompts.add(origin);
+        return origin.getPort() == initial.http.getAddress().getPort();
+      });
+
+      assertNull(access.open(initial.url("/start"), () -> {}));
+      assertEquals(0, initial.requests.get());
+      flushApproval();
+      assertNull(access.open(initial.url("/start"), () -> {}));
+      flushApproval();
+      assertNull(access.open(initial.url("/start"), () -> {}));
+      assertEquals(4, initial.requests.get());
+      assertEquals(0, target.requests.get());
+      assertEquals(List.of(URI.create(initial.url("")), URI.create(target.url(""))), prompts);
+      access.close();
+      assertNull(access.open(initial.url("/start"), () -> {}));
+    }
+  }
+
+  @Test
+  void wmsAndTileRequestsShareApprovalAndCanUseAnApprovedInternalRedirect() throws Exception {
+    try (TestServer initial = new TestServer(); TestServer target = new TestServer()) {
+      initial.http.createContext("/", exchange -> initial.redirect(exchange, target.url("/image")));
+      target.http.createContext("/image", target::image);
+      List<URI> prompts = new ArrayList<>();
+      MapServerAccess access = new MapServerAccess(origin -> {
+        prompts.add(origin);
+        return true;
+      });
+
+      final Mercator projection = new Mercator(new LatLonPoint.Double(50, 4), 100000, 256, 256);
+      NodusWMSLayer wms = new NodusWMSLayer() {
+        @Override
+        public void doPrepare() {}
+      };
+      wms.setProjectMapServerAccess(access, false);
+      Properties settings = new Properties();
+      settings.setProperty("wms.wmsserver", initial.url("/wms"));
+      settings.setProperty("wms.layers", "roads");
+      wms.setProperties("wms", settings);
+      wms.setProjection(projection);
+      assertEquals(0, initial.requests.get());
+      assertEquals(0, wms.prepare().size());
+      flushApproval();
+
+      MapTileLayer layer = new MapTileLayer() {
+        @Override
+        public void doPrepare() {}
+      };
+      ProjectTileFactories.Server factory = new ProjectTileFactories.Server();
+      factory.setRootDir(initial.url("/tiles/{z}/{x}/{y}.png"));
+      layer.setTileFactory(factory);
+      ProjectTileFactories.useServerAccess(layer, access);
+      assertNull(factory.load("tile", 0, 0, 0, projection));
+      assertEquals(0, target.requests.get());
+      flushApproval();
+      assertNotNull(factory.load("tile", 0, 0, 0, projection));
+      assertEquals(1, wms.prepare().size());
+      assertEquals(List.of(URI.create(initial.url("")), URI.create(target.url(""))), prompts);
+      assertEquals(2, target.requests.get());
+      access.close();
+    }
+  }
+
+  private static void flushApproval() throws Exception {
+    SwingUtilities.invokeAndWait(() -> {});
+    SwingUtilities.invokeAndWait(() -> {});
+  }
+
+  private static final class TestServer implements AutoCloseable {
+    final HttpServer http;
+    final AtomicInteger requests = new AtomicInteger();
+
+    TestServer() throws IOException {
+      http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+      http.start();
+    }
+
+    String url(String path) {
+      return "http://127.0.0.1:" + http.getAddress().getPort() + path;
+    }
+
+    void redirect(HttpExchange exchange, String location) throws IOException {
+      requests.incrementAndGet();
+      try (exchange) {
+        exchange.getResponseHeaders().set("Location", location);
+        exchange.sendResponseHeaders(HttpURLConnection.HTTP_MOVED_TEMP, -1);
+      }
+    }
+
+    void image(HttpExchange exchange) throws IOException {
+      requests.incrementAndGet();
+      try (exchange) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB), "png", bytes);
+        exchange.getResponseHeaders().set("Content-Type", "image/png");
+        exchange.sendResponseHeaders(200, bytes.size());
+        bytes.writeTo(exchange.getResponseBody());
+      }
+    }
+
+    @Override
+    public void close() {
+      http.stop(0);
+    }
+  }
+}

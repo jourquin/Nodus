@@ -25,6 +25,8 @@ import com.bbn.openmap.Environment;
 import com.bbn.openmap.layer.image.capabilities.ICapabilitiesNodeInterface;
 import com.bbn.openmap.layer.image.capabilities.WmsCapabilitiesXmlParser;
 import com.bbn.openmap.layer.image.gui.WmsLayersChooserDlg;
+import com.bbn.openmap.omGraphics.OMGraphicList;
+import com.bbn.openmap.omGraphics.OMRaster;
 import com.bbn.openmap.proj.Gnomonic;
 import com.bbn.openmap.proj.Projection;
 import com.bbn.openmap.util.I18n;
@@ -34,7 +36,10 @@ import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
@@ -42,6 +47,7 @@ import java.util.NoSuchElementException;
 import java.util.Properties;
 import java.util.StringTokenizer;
 import java.util.Vector;
+import javax.imageio.ImageIO;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -87,6 +93,11 @@ public class NodusWMSLayer extends WMSLayer {
 
   /** Is the server reachable. */
   private boolean isServerReachable;
+  private transient MapServerAccess mapServerAccess;
+
+  /** Whether the map endpoint is discovered through the WMS capabilities document. */
+  private boolean discoverCapabilities = true;
+  private final transient Runnable retryMap = this::doPrepare;
 
   /** . */
   private String prefix;
@@ -103,6 +114,17 @@ public class NodusWMSLayer extends WMSLayer {
   }
 
   /**
+   * Routes this companion layer's requests through the project server approvals.
+   *
+   * @param access map server access for the current project opening
+   * @param discover whether to load capabilities before requesting the map
+   */
+  public void setProjectMapServerAccess(MapServerAccess access, boolean discover) {
+    mapServerAccess = access;
+    discoverCapabilities = discover;
+  }
+
+  /**
    * Intercepts the original OpenMap method in order to reject Gnomonic projections.
    *
    * @param p Projection
@@ -112,7 +134,7 @@ public class NodusWMSLayer extends WMSLayer {
   public String createQueryString(Projection p) {
 
     // We need info about the server
-    if (!getCapabilities()) {
+    if (discoverCapabilities && !getCapabilities()) {
       return null;
     }
 
@@ -140,6 +162,42 @@ public class NodusWMSLayer extends WMSLayer {
   }
 
   @Override
+  public OMGraphicList prepare() {
+    if (mapServerAccess == null) {
+      return super.prepare();
+    }
+    OMGraphicList graphics = new OMGraphicList();
+    Projection projection = getProjection();
+    if (projection == null || !isServerReachable) {
+      return graphics;
+    }
+    String request = createQueryString(projection);
+    if (request == null) {
+      return graphics;
+    }
+    HttpURLConnection connection = null;
+    try {
+      connection = mapServerAccess.open(request, retryMap);
+      if (connection != null) {
+        try (InputStream input = connection.getInputStream()) {
+          BufferedImage image = ImageIO.read(input);
+          if (image != null) {
+            graphics.add(new OMRaster(0, 0, image));
+            graphics.generate(projection);
+          }
+        }
+      }
+    } catch (IOException e) {
+      fireRequestMessage("Could not load the WMS map.");
+    } finally {
+      if (connection != null) {
+        connection.disconnect();
+      }
+    }
+    return graphics;
+  }
+
+  @Override
   public void doPrepare() {
     if (isServerReachable) {
       super.doPrepare();
@@ -152,7 +210,10 @@ public class NodusWMSLayer extends WMSLayer {
    * @return True on success.
    */
   public boolean getCapabilities() {
+    return getCapabilities(retryMap);
+  }
 
+  private boolean getCapabilities(Runnable retry) {
     // Just call it once
     if (capabilitiesAlreadyFetched) {
       return treeData != null && !treeData.isEmpty();
@@ -195,11 +256,18 @@ public class NodusWMSLayer extends WMSLayer {
     java.net.HttpURLConnection urlc = null;
 
     try {
-      java.net.URL url = new java.net.URL(buf.toString());
-      urlc = (java.net.HttpURLConnection) url.openConnection();
-      urlc.setConnectTimeout(HTTP_TIMEOUT_MILLIS);
-      urlc.setReadTimeout(HTTP_TIMEOUT_MILLIS);
-      if (urlc == null || urlc.getContentType() == null) {
+      if (mapServerAccess != null) {
+        urlc = mapServerAccess.open(buf.toString(), retry);
+        if (urlc == null) {
+          return false;
+        }
+      } else {
+        java.net.URL url = new java.net.URL(buf.toString());
+        urlc = (java.net.HttpURLConnection) url.openConnection();
+        urlc.setConnectTimeout(HTTP_TIMEOUT_MILLIS);
+        urlc.setReadTimeout(HTTP_TIMEOUT_MILLIS);
+      }
+      if (urlc.getContentType() == null) {
         Thread thread =
             new ThreadedDialog(
                 MessageFormat.format(
@@ -313,6 +381,7 @@ public class NodusWMSLayer extends WMSLayer {
         "Choose which layers from the WMS server are displayed.");
 
     final NodusWMSLayer _this = this;
+    Runnable retryChooser = () -> layersButton.doClick(0);
     layersButton.addActionListener(
         new ActionListener() {
           @Override
@@ -320,7 +389,7 @@ public class NodusWMSLayer extends WMSLayer {
             // Fetch layers on server
             Cursor oldCursor = panel.getCursor();
             panel.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
-            boolean ok = getCapabilities();
+            boolean ok = getCapabilities(retryChooser);
             panel.setCursor(oldCursor);
             if (ok) {
               WmsLayersChooserDlg dlg = new WmsLayersChooserDlg(_this);
@@ -387,10 +456,10 @@ public class NodusWMSLayer extends WMSLayer {
     // Test if server is reachable
     String key =
         p.getProperty(PropUtils.getScopedPropertyPrefix(prefix) + WMSLayer.WMSServerProperty, null);
-    if (key == null) {
+    if (key == null || key.isBlank()) {
       isServerReachable = false;
     } else {
-      isServerReachable = NetUtils.pingHost(key);
+      isServerReachable = mapServerAccess != null || NetUtils.pingHost(key);
     }
 
     super.setProperties(prefix, p);

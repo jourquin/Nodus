@@ -29,7 +29,10 @@ import com.bbn.openmap.dataAccess.mapTile.MapTileFactory;
 import com.bbn.openmap.dataAccess.mapTile.ServerMapTileFactory;
 import com.bbn.openmap.dataAccess.mapTile.StandardMapTileFactory;
 import com.bbn.openmap.layer.OMGraphicHandlerLayer;
+import com.bbn.openmap.layer.image.MapServerAccess;
 import com.bbn.openmap.layer.image.MapTileLayer;
+import com.bbn.openmap.layer.image.NodusMapTileLayer;
+import com.bbn.openmap.layer.image.NodusWMSLayer;
 import com.bbn.openmap.layer.image.ProjectTileFactories;
 import com.bbn.openmap.layer.image.WMSLayer;
 import com.bbn.openmap.layer.legend.LegendLayer;
@@ -41,6 +44,7 @@ import edu.uclouvain.core.nodus.utils.CheckForOM5;
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URL;
 import java.nio.file.Path;
 import java.text.MessageFormat;
@@ -109,10 +113,15 @@ final class ProjectOpenMapLayers {
       GoogleMapTileFactory.MAPTYPE_PROPERTY);
 
   private final Map<String, LoadedLayer> layers = new LinkedHashMap<>();
+  private MapServerAccess serverAccess;
 
   private record LoadedLayer(Layer layer, Properties properties) {}
 
-  void add(Properties source, Properties local, LayerHandler handler, Component parent) {
+  void add(Properties source, Properties local, LayerHandler handler, Component parent,
+      Path preferencesHome, Path projectFile) {
+    if (serverAccess == null) {
+      serverAccess = new MapServerAccess(parent, preferencesHome, projectFile);
+    }
     List<String> markers =
         PropUtils.parseSpacedMarkers(source.getProperty(NodusC.PROP_OPENMAP_LAYERS));
     List<String> startup =
@@ -140,6 +149,7 @@ final class ProjectOpenMapLayers {
       }
       restrictComponents(source, prefix, options, warnings);
       restoreDisplaySettings(prefix, options, local);
+      restrictLocalResources(options, warnings);
       try {
         // Check the type before initialization, even for an explicitly enabled local extension.
         Class<? extends Layer> layerType = Class.forName(name, false, getClass().getClassLoader())
@@ -147,8 +157,18 @@ final class ProjectOpenMapLayers {
         if (MapTileLayer.class.isAssignableFrom(layerType)) {
           restrictTileOptions(prefix, options, warnings);
         }
-        Layer layer = layerType.getConstructor().newInstance();
+        Layer layer = layerType == WMSLayer.class
+            ? new NodusWMSLayer() : layerType.getConstructor().newInstance();
+        if (layer instanceof NodusWMSLayer wms) {
+          wms.setProjectMapServerAccess(serverAccess, layerType != WMSLayer.class);
+        }
+        if (layer instanceof NodusMapTileLayer tiles) {
+          tiles.useProjectMapServerAccess();
+        }
         layer.setProperties(marker, options);
+        if (layer instanceof MapTileLayer tiles) {
+          ProjectTileFactories.useServerAccess(tiles, serverAccess);
+        }
         layer.setAddAsBackground(true);
         layer.setVisible(Boolean.parseBoolean(local.getProperty(
             LOCAL_PREFIX + prefix + "visible", Boolean.toString(visible))));
@@ -214,6 +234,10 @@ final class ProjectOpenMapLayers {
       String prefix, Properties options, List<String> warnings) {
     String rootKey = prefix + StandardMapTileFactory.ROOT_DIR_PROPERTY;
     String root = options.getProperty(rootKey);
+    if (root != null && root.regionMatches(true, 0, "file:", 0, 5)) {
+      keepLocalResource(options, rootKey, warnings);
+      root = options.getProperty(rootKey);
+    }
     if (root != null && root.toLowerCase(Locale.ROOT).endsWith(".jar")) {
       ignoreOption(options, rootKey, warnings);
     }
@@ -226,6 +250,9 @@ final class ProjectOpenMapLayers {
       }
       factory = isUrl(options.getProperty(rootKey))
           ? ProjectTileFactories.Server.class : ProjectTileFactories.Standard.class;
+    } else if (factory == ProjectTileFactories.Standard.class
+        && isUrl(options.getProperty(rootKey))) {
+      factory = ProjectTileFactories.Server.class;
     }
     options.setProperty(factoryKey, factory.getName());
 
@@ -243,6 +270,31 @@ final class ProjectOpenMapLayers {
     String extension = options.getProperty(extensionKey);
     if (extension != null && !extension.matches("\\.?[A-Za-z0-9]+")) {
       ignoreOption(options, extensionKey, warnings);
+    }
+  }
+
+  private static void restrictLocalResources(Properties options, List<String> warnings) {
+    for (String key : options.stringPropertyNames()) {
+      if (key.endsWith(".fillPattern") || key.endsWith(".shpFile")
+          || key.endsWith(".parentJarName") || key.endsWith(".rootDirPath")) {
+        keepLocalResource(options, key, warnings);
+      }
+    }
+  }
+
+  private static void keepLocalResource(Properties options, String key, List<String> warnings) {
+    String value = options.getProperty(key);
+    if (value.regionMatches(true, 0, "file:", 0, 5)) {
+      try {
+        value = Path.of(URI.create(value)).toString();
+        options.setProperty(key, value);
+      } catch (IllegalArgumentException ex) {
+        ignoreOption(options, key, warnings);
+        return;
+      }
+    }
+    if (value.startsWith("//") || value.startsWith("\\\\") || isUrl(value)) {
+      ignoreOption(options, key, warnings);
     }
   }
 
@@ -293,6 +345,10 @@ final class ProjectOpenMapLayers {
   }
 
   void clear() {
+    if (serverAccess != null) {
+      serverAccess.close();
+      serverAccess = null;
+    }
     layers.clear();
   }
 

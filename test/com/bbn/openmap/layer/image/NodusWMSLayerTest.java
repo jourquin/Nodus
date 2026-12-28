@@ -38,11 +38,14 @@ import com.bbn.openmap.layer.image.capabilities.ICapabilitiesNodeInterface;
 import com.bbn.openmap.layer.image.capabilities.WmsCapabilitiesXmlParser;
 import com.bbn.openmap.layer.image.capabilities.WmsLayerInfo;
 import com.bbn.openmap.layer.image.capabilities.WmsServerInfo;
+import com.bbn.openmap.proj.Mercator;
+import com.bbn.openmap.proj.coords.LatLonPoint;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -55,6 +58,7 @@ import java.util.Properties;
 import java.util.Vector;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -419,6 +423,43 @@ class NodusWMSLayerTest {
       assertEquals(1, server.capabilitiesRequests.get());
       assertEquals("a", decodeQuery(query.substring(query.indexOf('?') + 1)).get("token"));
       assertEquals("b", decodeQuery(query.substring(query.indexOf('?') + 1)).get("mode"));
+    }
+  }
+
+  @Test
+  void advertisedMapServerNeedsItsOwnApproval() throws Exception {
+    try (CanaryServer capabilities = new CanaryServer(); CanaryServer map = new CanaryServer()) {
+      capabilities.capabilities.set(document()
+          .replace(MAP_URL.replace("&", "&amp;"), map.resourceUrl()));
+      final List<URI> prompts = new ArrayList<>();
+      MapServerAccess access = new MapServerAccess(origin -> {
+        prompts.add(origin);
+        return origin.getPort() == capabilities.server.getAddress().getPort();
+      });
+      NodusWMSLayer layer = new NodusWMSLayer() {
+        @Override
+        public void doPrepare() {}
+      };
+      layer.setProjectMapServerAccess(access, true);
+      Properties properties = new Properties();
+      properties.setProperty("wms.wmsserver", capabilities.capabilitiesUrl());
+      properties.setProperty("wms.layers", "roads");
+      layer.setProperties("wms", properties);
+      layer.setProjection(new Mercator(new LatLonPoint.Double(50, 4), 100000, 256, 256));
+
+      assertEquals(0, layer.prepare().size());
+      SwingUtilities.invokeAndWait(() -> {});
+      SwingUtilities.invokeAndWait(() -> {});
+      assertTrue(layer.getCapabilities());
+      assertEquals(0, layer.prepare().size());
+      SwingUtilities.invokeAndWait(() -> {});
+      SwingUtilities.invokeAndWait(() -> {});
+      assertEquals(0, layer.prepare().size());
+      assertEquals(0, map.resourceRequests.get());
+      assertEquals(1, capabilities.capabilitiesRequests.get());
+      assertEquals(2, prompts.size());
+      assertEquals(map.server.getAddress().getPort(), prompts.get(1).getPort());
+      access.close();
     }
   }
 

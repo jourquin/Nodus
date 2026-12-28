@@ -69,6 +69,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Field;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.SocketTimeoutException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
@@ -259,6 +262,33 @@ public class NodusProjectOpenWorkflowTest {
       assertNotSame(first, reopened);
       assertEquals(expectedUrl, reopened.getMetaData().getURL());
       assertFalse(reopened.getAutoCommit());
+    }
+  }
+
+  @Test
+  void openingProjectWithHiddenRemoteLayersDoesNotProbeTheirServer() throws Exception {
+    try (Fixture fixture = new Fixture(false); ServerSocket server = new ServerSocket()) {
+      server.bind(new InetSocketAddress("127.0.0.1", 0));
+      String endpoint = "http://127.0.0.1:" + server.getLocalPort();
+      Files.writeString(directory.resolve("project.nodus"), "\nopenmap.layers=servers\n",
+          StandardOpenOption.APPEND);
+      Files.writeString(directory.resolve("servers.openmap"), """
+          openmap.layers=wms tiles
+          wms.class=com.bbn.openmap.layer.image.NodusWMSLayer
+          wms.wmsserver=%s/wms
+          tiles.class=com.bbn.openmap.layer.image.NodusMapTileLayer
+          tiles.rootDir=%s/tiles/{z}/{x}/{y}.png
+          """.formatted(endpoint, endpoint));
+
+      fixture.open();
+      assertTrue(fixture.project.getNodeLayers()[0].isReady());
+      assertTrue(fixture.project.getLinkLayers()[0].isReady());
+      server.setSoTimeout(200);
+      assertThrows(SocketTimeoutException.class, () -> {
+        try (var connection = server.accept()) {
+          assertNotNull(connection);
+        }
+      });
     }
   }
 

@@ -69,6 +69,14 @@ public class NodusMapTileLayer extends MapTileLayer {
   /** Tracks the state of the server. */
   protected boolean isServerReachable;
 
+  /** Whether project policy replaces the tile server reachability probe. */
+  private boolean projectServerAccess;
+
+  /** Uses the project map server policy and skips the raw connectivity probe. */
+  public void useProjectMapServerAccess() {
+    projectServerAccess = true;
+  }
+
   /** . */
   private String prefix;
 
@@ -277,7 +285,8 @@ public class NodusMapTileLayer extends MapTileLayer {
         props.getProperty(
             PropUtils.getScopedPropertyPrefix(prefix) + ServerMapTileFactory.ROOT_DIR_PROPERTY,
             null);
-    isServerReachable = root != null && (new File(root).isDirectory() || NetUtils.pingHost(root));
+    isServerReachable = root != null
+        && (projectServerAccess || new File(root).isDirectory() || NetUtils.pingHost(root));
 
     super.setProperties(prefix, props);
 

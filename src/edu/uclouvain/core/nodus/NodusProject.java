@@ -321,7 +321,8 @@ public class NodusProject implements ShapeConstants {
    * @param props Properties that contains the description of the layers.
    */
   public void addOpenMapLayers(Properties props) {
-    layerOperations.addOpenMapLayers(props, localProperties, nodusMapPanel);
+    layerOperations.addOpenMapLayers(
+        props, localProperties, nodusMapPanel, preferencesHome(), openedProjectFile);
   }
 
   /**

@@ -26,6 +26,7 @@ import edu.uclouvain.core.nodus.Nodus;
 import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.NodusMapPanel;
 import edu.uclouvain.core.nodus.NodusProject;
+import java.nio.file.Path;
 import java.util.Properties;
 
 /** Performs layer lookup, editing and persistence through the existing project API. */
@@ -51,8 +52,23 @@ public final class ProjectLayerOperations {
    */
   public void addOpenMapLayers(
       Properties props, Properties localProperties, NodusMapPanel nodusMapPanel) {
+    addOpenMapLayers(props, localProperties, nodusMapPanel, null, null);
+  }
+
+  /**
+   * Adds companion layers with access to the user's remembered map server approvals.
+   *
+   * @param props description of the layers
+   * @param localProperties project settings used to resolve paths and restore the view
+   * @param nodusMapPanel map panel to which the layers are added
+   * @param preferencesHome user home directory
+   * @param projectFile real project path, or null for session-only approvals
+   */
+  public void addOpenMapLayers(Properties props, Properties localProperties,
+      NodusMapPanel nodusMapPanel, Path preferencesHome, Path projectFile) {
     if (props.getProperty(NodusC.PROP_OPENMAP_LAYERS) != null) {
-      openMapLayers.add(props, localProperties, nodusMapPanel.getLayerHandler(), nodusMapPanel);
+      openMapLayers.add(props, localProperties, nodusMapPanel.getLayerHandler(), nodusMapPanel,
+          preferencesHome, projectFile);
     }
   }
 
