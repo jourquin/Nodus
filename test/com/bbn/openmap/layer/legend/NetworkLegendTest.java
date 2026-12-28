@@ -125,17 +125,23 @@ class NetworkLegendTest {
     Mercator projection = new Mercator(new LatLonPoint.Double(), 100000, 320, 160);
     legend.setProjection(projection);
     BufferedImage byLayer = render(legend, projection);
-    assertTrue(containsColor(byLayer, 50, Color.RED));
+    List<Integer> blueRowsByLayer = swatchRows(byLayer, Color.BLUE);
+    List<Integer> redRowsByLayer = swatchRows(byLayer, Color.RED);
+    assertFalse(blueRowsByLayer.isEmpty(), "The Roads swatch is visible");
+    assertFalse(redRowsByLayer.isEmpty(), "The Road connectors swatch is visible");
+    assertTrue(
+        blueRowsByLayer.get(blueRowsByLayer.size() - 1) < redRowsByLayer.get(0),
+        "The layer swatches occupy separate rows in layer order");
 
     Properties settings = new Properties();
     settings.setProperty("legend.links.byMode", "true");
     settings.setProperty("legend.nodes.bySymbol", "true");
     legend.restoreSettings(settings);
     BufferedImage byMode = render(legend, projection);
-    assertTrue(containsColor(byMode, 31, Color.BLUE));
-    assertTrue(containsColor(byMode, 31, Color.RED));
-    assertFalse(containsColor(byMode, 50, Color.RED));
-    assertEquals(0, byMode.getRGB(25, 60));
+    List<Integer> blueRowsByMode = swatchRows(byMode, Color.BLUE);
+    assertFalse(blueRowsByMode.isEmpty(), "The grouped swatches are visible");
+    assertEquals(blueRowsByMode, swatchRows(byMode, Color.RED),
+        "The blue and red swatches share one row in the grouped legend");
     Properties saved = new Properties();
     legend.saveSettings(saved);
     assertEquals("true", saved.getProperty("legend.links.byMode"));
@@ -156,13 +162,22 @@ class NetworkLegendTest {
     Mercator projection = new Mercator(new LatLonPoint.Double(), 100000, 320, 160);
     legend.setProjection(projection);
     BufferedImage image = render(legend, projection);
-    assertTrue(containsColor(image, 31, Color.BLUE), "The card shows the network's line color");
+    assertFalse(swatchRows(image, Color.BLUE).isEmpty(), "The card shows the network's line color");
     roads.setVisible(false);
-    assertEquals(0, render(legend, projection).getRGB(25, 30) >>> 24);
+    BufferedImage hidden = render(legend, projection);
+    int[] pixels = hidden.getRGB(0, 0, hidden.getWidth(), hidden.getHeight(), null, 0,
+        hidden.getWidth());
+    assertTrue(IntStream.of(pixels).noneMatch(pixel -> (pixel >>> 24) != 0),
+        "The legend card disappears when its only layer is hidden");
   }
 
-  private static boolean containsColor(BufferedImage image, int y, Color color) {
-    return IntStream.range(0, image.getWidth()).anyMatch(x -> image.getRGB(x, y) == color.getRGB());
+  /** Locates swatches without assuming that every platform has the same font metrics. */
+  private static List<Integer> swatchRows(BufferedImage image, Color color) {
+    int rgb = color.getRGB();
+    return IntStream.range(0, image.getHeight())
+        .filter(y -> IntStream.range(0, image.getWidth()).anyMatch(x -> image.getRGB(x, y) == rgb))
+        .boxed()
+        .toList();
   }
 
   private static BufferedImage render(LegendLayer legend, Mercator projection) {
