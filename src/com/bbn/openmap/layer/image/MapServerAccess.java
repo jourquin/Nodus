@@ -44,22 +44,42 @@ import java.util.function.Predicate;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
-/** Authorizes HTTP destinations for the remote map layers of one project opening. */
+/**
+ * Authorizes HTTP destinations for the remote map layers of one project opening.
+ *
+ * <p>Decisions are keyed by scheme, host, and effective port. This session caches both approvals
+ * and denials. Remembered approvals are looked up by the project's resolved path in the user's
+ * preferences. Revoking a saved approval affects subsequent sessions.
+ *
+ * <p>Requests that need a decision return without contacting the server. A single Swing prompt
+ * handles all pending requests for the origin, and approval schedules their retry callbacks.
+ */
 public final class MapServerAccess {
+  /** Connect and read timeout for each HTTP request. */
   private static final int TIMEOUT_MILLIS = 10_000;
+  /** Maximum redirects followed for a single request. */
   private static final int MAX_REDIRECTS = 5;
 
+  /** Possible results of a map server approval prompt. */
   enum Choice {
     ALLOW, REMEMBER, SKIP
   }
 
+  /** Directory containing saved approvals, or null for a session-only policy. */
   private final Path home;
+  /** Resolved project file used as the key for saved approvals. */
   private final Path project;
+  /** Owner of the approval and preference error dialogs. */
   private final Component parent;
+  /** Decision callback invoked on the Swing event thread. */
   private final Function<URI, Choice> confirm;
+  /** Approvals and denials cached until the project closes. */
   private final Map<URI, Boolean> decisions = new HashMap<>();
+  /** Queued origins in prompt order, with duplicate retry callbacks removed. */
   private final Map<URI, Set<Runnable>> pending = new LinkedHashMap<>();
+  /** Whether the Swing event queue is already processing pending approvals. */
   private boolean prompting;
+  /** Whether the project opening ended and further requests must be refused. */
   private boolean closed;
 
   /**
@@ -93,6 +113,7 @@ public final class MapServerAccess {
     this.confirm = confirm;
   }
 
+  /** Presents the available approval choices for one origin on the Swing event thread. */
   private static Choice prompt(Component parent, URI origin, boolean canRemember) {
     if (GraphicsEnvironment.isHeadless()) {
       return Choice.SKIP;
@@ -115,6 +136,7 @@ public final class MapServerAccess {
     return selected == 1 && canRemember ? Choice.REMEMBER : Choice.SKIP;
   }
 
+  /** Uses a saved approval when available and otherwise asks for a decision. */
   private Choice approvalFor(URI origin) {
     if (project != null && home != null) {
       try {
@@ -128,6 +150,7 @@ public final class MapServerAccess {
     return confirm.apply(origin);
   }
 
+  /** Attempts to persist an approval and reports a write failure as session-only access. */
   private void remember(URI origin) {
     try {
       NodusPreferences.approveMapServer(home, project, origin.toString());
@@ -145,6 +168,7 @@ public final class MapServerAccess {
     }
   }
 
+  /** Returns a cached decision or queues an origin and its retry for the Swing thread. */
   private synchronized boolean approved(URI origin, Runnable retry) {
     if (closed) {
       return false;
@@ -161,6 +185,7 @@ public final class MapServerAccess {
     return false;
   }
 
+  /** Processes the next origin on the Swing thread and runs retries after approval. */
   private void askNext() {
     URI origin;
     synchronized (this) {
@@ -197,11 +222,19 @@ public final class MapServerAccess {
     pending.clear();
   }
 
+  /** Checks origin approval without opening a connection. */
   boolean allows(String address, Runnable retry) throws IOException {
     return approved(origin(parse(address)), retry);
   }
 
-  /** Returns a connected response, or null when the destination lacks approval. */
+  /**
+   * Connects to an approved origin and checks each redirect before following it.
+   *
+   * @param address HTTP or HTTPS request URL
+   * @param retry callback scheduled when a pending destination is approved
+   * @return the connected response for the caller to disconnect, or null if approval is absent
+   * @throws IOException if the URL, redirect chain, or connection fails
+   */
   HttpURLConnection open(String address, Runnable retry) throws IOException {
     URI request = parse(address);
     for (int redirects = 0; ; redirects++) {
@@ -233,6 +266,7 @@ public final class MapServerAccess {
     }
   }
 
+  /** Parses a request or redirect location and reports invalid syntax as an I/O failure. */
   private static URI parse(String address) throws IOException {
     try {
       return new URI(address);
@@ -241,6 +275,7 @@ public final class MapServerAccess {
     }
   }
 
+  /** Validates the HTTP origin and normalizes its host and effective port. */
   private static URI origin(URI url) throws IOException {
     String scheme = url.getScheme();
     String host = url.getHost();

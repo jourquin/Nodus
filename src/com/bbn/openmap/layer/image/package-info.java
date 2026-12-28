@@ -28,7 +28,12 @@
  *
  * <p>{@link com.bbn.openmap.layer.image.NodusWMSLayer} retrieves server capabilities and opens a
  * chooser for the layers included in image requests. The related {@code capabilities} and {@code
- * gui} subpackages hold its parser and selection dialog. {@link
- * com.bbn.openmap.layer.image.NetUtils} provides a server reachability check.
+ * gui} subpackages hold its parser and selection dialog.
+ *
+ * <p>Project WMS and tile layers share one {@link com.bbn.openmap.layer.image.MapServerAccess}
+ * session. The session checks each origin before a request, including redirects and a GetMap
+ * endpoint advertised by a capabilities document. A layer waiting for approval can be retried
+ * independently of the local network layers. WMS and server tile readers bound response sizes
+ * and check raster dimensions before decoding.
  */
 package com.bbn.openmap.layer.image;

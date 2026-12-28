@@ -60,6 +60,7 @@ public final class NodusPreferences {
   private static final String LOCK_FILE = FILE_NAME + ".lock";
   private static final String PROJECT_TRUST_PREFIX = "trustedProject.";
   private static final String PROJECT_F9_PREFIX = "F9.";
+  /** Property prefix followed by the resolved project file path. */
   private static final String MAP_SERVERS_PREFIX = "mapServers.";
   private static final String RECENT_PROJECT_PREFIX = "recentProject.";
   private static final int RECENT_PROJECT_LIMIT = 5;
@@ -262,6 +263,7 @@ public final class NodusPreferences {
     });
   }
 
+  /** Identifies settings that general saves must read from the latest disk version. */
   private static boolean isDiskManagedSetting(String name) {
     return name.startsWith(PROJECT_TRUST_PREFIX) || name.startsWith(PROJECT_F9_PREFIX)
         || name.startsWith(MAP_SERVERS_PREFIX);
@@ -350,6 +352,7 @@ public final class NodusPreferences {
     });
   }
 
+  /** Reads the space-delimited origins for one project into an ordered, editable set. */
   private static Set<String> mapServers(Properties preferences, String key) {
     String saved = preferences.getProperty(key, "").strip();
     return saved.isEmpty()

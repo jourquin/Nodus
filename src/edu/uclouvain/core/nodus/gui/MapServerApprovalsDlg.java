@@ -46,11 +46,15 @@ import javax.swing.table.DefaultTableModel;
 
 /** Lists remembered map servers and revokes approval for individual project and server pairs. */
 final class MapServerApprovalsDlg extends EscapeDialog {
+  /** Serialization version for this Swing component. */
   private static final long serialVersionUID = 1L;
 
+  /** User home directory containing the saved project approvals. */
   private final Path home;
+  /** Read-only model with the resolved project path and origin for each approval. */
   private final DefaultTableModel approvals = new DefaultTableModel(
       new String[] {text("Project", "Project path"), text("Server", "Server origin")}, 0) {
+    /** Serialization version for this Swing component. */
     private static final long serialVersionUID = 1L;
 
     @Override
@@ -58,10 +62,14 @@ final class MapServerApprovalsDlg extends EscapeDialog {
       return false;
     }
   };
+  /** Sortable view of remembered approvals. */
   private final JTable table = new JTable(approvals);
+  /** Viewport shared by the table and the empty-state message. */
   private final JScrollPane scrollPane = new JScrollPane(table);
+  /** Revokes the currently selected approval after confirmation. */
   private final JButton revoke = new JButton(text("Revoke", "Revoke approval"));
 
+  /** Loads saved approvals and presents the modal dialog for the preferences window. */
   static void showDialog(JDialog owner) {
     try {
       Path home = Path.of(System.getProperty("user.home"));
@@ -76,6 +84,7 @@ final class MapServerApprovalsDlg extends EscapeDialog {
     }
   }
 
+  /** Builds the approval table and binds the selection to the revoke action. */
   private MapServerApprovalsDlg(JDialog owner, Path home, List<MapServerApproval> remembered) {
     super(owner, text("Title", "Map server approvals"), true);
     this.home = home;
@@ -118,6 +127,7 @@ final class MapServerApprovalsDlg extends EscapeDialog {
     setLocationRelativeTo(owner);
   }
 
+  /** Resolves the selected model row and removes it after the preference update succeeds. */
   private void revokeSelected() {
     int selection = table.getSelectedRow();
     if (selection < 0) {
@@ -147,6 +157,7 @@ final class MapServerApprovalsDlg extends EscapeDialog {
     }
   }
 
+  /** Replaces the table with a message when there are no saved approvals to list. */
   private void showEmptyState() {
     if (approvals.getRowCount() == 0) {
       scrollPane.setViewportView(new JLabel(
@@ -154,6 +165,7 @@ final class MapServerApprovalsDlg extends EscapeDialog {
     }
   }
 
+  /** Resolves dialog text with an English fallback. */
   private static String text(String key, String fallback) {
     return Environment.getI18n().get(MapServerApprovalsDlg.class, key, fallback);
   }

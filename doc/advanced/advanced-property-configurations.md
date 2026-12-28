@@ -98,6 +98,11 @@ the selected project. The change takes effect the next time you open the project
 Nodus saves these approvals on this computer in `.nodus9.properties`. A moved or renamed project
 asks again.
 
+Nodus limits each tile response to 4 MiB, each WMS map image response to 32 MiB, and each WMS
+capabilities document to 8 MiB. Before decoding, Nodus checks that a tile is at most 2,048 pixels
+on each side and a WMS image is at most 8,192 pixels on each side and 16,777,216 pixels overall.
+If a response exceeds a limit, Nodus names the affected layer and leaves the local network usable.
+
 ### Supported layer classes and components
 
 Use the fully qualified name formed by joining the package and class name in this table for

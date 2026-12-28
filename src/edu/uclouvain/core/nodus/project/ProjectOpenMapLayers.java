@@ -67,6 +67,9 @@ import javax.swing.JOptionPane;
  * and nested policies, are checked against the list for their option. Project tile factories use
  * the tile root as a data location, so the checked layer configuration stays in effect.
  *
+ * <p>The loader attaches a shared map server approval session before applying visibility. It trims
+ * whitespace from URL tile roots before selecting the factory.
+ *
  * <p>On close, the project saves visibility and selected display options under the layer's marker
  * in its local settings. The layer configuration is kept separate from runtime project settings.
  */
@@ -113,6 +116,7 @@ final class ProjectOpenMapLayers {
       GoogleMapTileFactory.MAPTYPE_PROPERTY);
 
   private final Map<String, LoadedLayer> layers = new LinkedHashMap<>();
+  /** Approval session shared by the WMS and server tile layers of this project opening. */
   private MapServerAccess serverAccess;
 
   private record LoadedLayer(Layer layer, Properties properties) {}
@@ -230,6 +234,13 @@ final class ProjectOpenMapLayers {
     });
   }
 
+  /**
+   * Normalizes the tile root, selects its project factory, and checks cache and file options.
+   *
+   * @param prefix layer marker and its trailing property separator
+   * @param options scoped properties to validate and update
+   * @param warnings messages for unsupported options ignored by the loader
+   */
   private static void restrictTileOptions(
       String prefix, Properties options, List<String> warnings) {
     String rootKey = prefix + StandardMapTileFactory.ROOT_DIR_PROPERTY;
@@ -253,9 +264,10 @@ final class ProjectOpenMapLayers {
       if (!requested.isEmpty()) {
         ignoreOption(options, factoryKey, warnings);
       }
-      factory = isUrl(options.getProperty(rootKey))
-          ? ProjectTileFactories.Server.class : ProjectTileFactories.Standard.class;
-    } else if (factory == ProjectTileFactories.Standard.class
+      factory = ProjectTileFactories.Standard.class;
+    }
+    // Older projects can name StandardMapTileFactory for an HTTP tile template.
+    if (factory == ProjectTileFactories.Standard.class
         && isUrl(options.getProperty(rootKey))) {
       factory = ProjectTileFactories.Server.class;
     }
@@ -278,6 +290,7 @@ final class ProjectOpenMapLayers {
     }
   }
 
+  /** Enforces local paths for supporting files such as shapefiles and fill patterns. */
   private static void restrictLocalResources(Properties options, List<String> warnings) {
     for (String key : options.stringPropertyNames()) {
       if (key.endsWith(".fillPattern") || key.endsWith(".shpFile")
@@ -287,6 +300,7 @@ final class ProjectOpenMapLayers {
     }
   }
 
+  /** Converts a file URI to a local path and removes remote or invalid resource options. */
   private static void keepLocalResource(Properties options, String key, List<String> warnings) {
     String value = options.getProperty(key);
     if (value.regionMatches(true, 0, "file:", 0, 5)) {
@@ -303,6 +317,7 @@ final class ProjectOpenMapLayers {
     }
   }
 
+  /** Recognizes URL roots with surrounding whitespace before transport validation. */
   private static boolean isUrl(String root) {
     if (root == null) {
       return false;

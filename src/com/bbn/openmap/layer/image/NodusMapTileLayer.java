@@ -72,11 +72,20 @@ public class NodusMapTileLayer extends MapTileLayer {
   /** Whether project policy replaces the tile server reachability probe. */
   private boolean projectServerAccess;
 
-  /** Uses the project map server policy and skips the raw connectivity probe. */
+  /**
+   * Selects project server approval in place of the reachability probe. The project loader calls
+   * this before applying layer properties, then attaches the policy to the resulting tile factory.
+   */
   public void useProjectMapServerAccess() {
     projectServerAccess = true;
   }
 
+  /**
+   * Queues server approval when the project layer becomes visible, even before a projection has
+   * been assigned. Local tile factories can become visible without an approval check.
+   *
+   * @param visible whether the layer should be shown
+   */
   @Override
   public void setVisible(boolean visible) {
     super.setVisible(visible);

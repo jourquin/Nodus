@@ -100,6 +100,7 @@ class MapServerAccessTest {
     }
   }
 
+  /** Configures loopback tiles with an isolated disk cache and caller-controlled renders. */
   private NodusMapTileLayer projectTiles(TestServer server, MapServerAccess access) {
     NodusMapTileLayer layer = new NodusMapTileLayer() {
       @Override
@@ -232,11 +233,100 @@ class MapServerAccessTest {
     }
   }
 
+  @Test
+  void overLimitResponsesReportTheLayerAndLeaveOtherMapsUsable() throws Exception {
+    try (TestServer server = new TestServer()) {
+      server.http.createContext("/capabilities", exchange -> {
+        try (exchange) {
+          exchange.getResponseHeaders().set("Content-Type", "text/xml");
+          exchange.sendResponseHeaders(200, 0);
+          byte[] block = new byte[8192];
+          for (int sent = 0; sent <= MapResponseLimits.CAPABILITIES_BYTES; sent += block.length) {
+            exchange.getResponseBody().write(block);
+          }
+        }
+      });
+      server.http.createContext("/wide-map", exchange -> {
+        try (exchange) {
+          ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+          ImageIO.write(new BufferedImage(8193, 1, BufferedImage.TYPE_INT_RGB), "png", bytes);
+          exchange.getResponseHeaders().set("Content-Type", "image/png");
+          exchange.sendResponseHeaders(200, bytes.size());
+          bytes.writeTo(exchange.getResponseBody());
+        }
+      });
+      server.http.createContext("/oversized-tiles", exchange -> {
+        try (exchange) {
+          exchange.sendResponseHeaders(200, MapResponseLimits.Raster.TILE.maxBytes + 1L);
+        }
+      });
+      server.http.createContext("/good-map", server::image);
+
+      MapServerAccess access = new MapServerAccess(origin -> true);
+      assertFalse(access.allows(server.url("/"), () -> {}));
+      flushApproval();
+      final var projection = new Mercator(new LatLonPoint.Double(50, 4), 100000, 256, 256);
+      List<String> messages = new ArrayList<>();
+      NodusWMSLayer wms = new NodusWMSLayer() {
+        @Override
+        public void doPrepare() {}
+
+        @Override
+        public void fireRequestMessage(String message) {
+          messages.add(message);
+        }
+      };
+      wms.setProjectMapServerAccess(access, false);
+      Properties settings = new Properties();
+      settings.setProperty("wms.wmsserver", server.url("/capabilities"));
+      wms.setProperties("wms", settings);
+      wms.setName("Test capabilities");
+      assertFalse(wms.getCapabilities());
+      flushApproval();
+
+      settings.setProperty("wms.wmsserver", server.url("/wide-map"));
+      wms.setProperties("wms", settings);
+      wms.setName("Test WMS image");
+      wms.setProjection(projection);
+      assertTrue(wms.prepare().isEmpty());
+      flushApproval();
+
+      MapTileLayer layer = new MapTileLayer() {
+        @Override
+        public void doPrepare() {}
+
+        @Override
+        public void fireRequestMessage(String message) {
+          messages.add(message);
+        }
+      };
+      layer.setName("Test tiles");
+      ProjectTileFactories.Server factory = new ProjectTileFactories.Server();
+      factory.setRootDir(server.url("/oversized-tiles/{z}/{x}/{y}.png"));
+      layer.setTileFactory(factory);
+      ProjectTileFactories.useServerAccess(layer, access);
+      factory.load("first", 0, 0, 1, projection);
+      factory.load("second", 0, 1, 1, projection);
+      flushApproval();
+      assertEquals(3, messages.size());
+      assertTrue(messages.get(0).contains("Test capabilities"));
+      assertTrue(messages.get(1).contains("Test WMS image"));
+      assertTrue(messages.get(2).contains("Test tiles"));
+
+      settings.setProperty("wms.wmsserver", server.url("/good-map"));
+      wms.setProperties("wms", settings);
+      assertEquals(1, wms.prepare().size());
+      access.close();
+    }
+  }
+
+  /** Waits for queued approval callbacks and the follow-up Swing tasks they schedule. */
   private static void flushApproval() throws Exception {
     SwingUtilities.invokeAndWait(() -> {});
     SwingUtilities.invokeAndWait(() -> {});
   }
 
+  /** Provides loopback image and redirect responses while counting HTTP requests. */
   private static final class TestServer implements AutoCloseable {
     final HttpServer http;
     final AtomicInteger requests = new AtomicInteger();

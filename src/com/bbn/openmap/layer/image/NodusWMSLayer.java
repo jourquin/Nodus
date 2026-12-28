@@ -22,6 +22,7 @@
 package com.bbn.openmap.layer.image;
 
 import com.bbn.openmap.Environment;
+import com.bbn.openmap.layer.image.MapResponseLimits.Raster;
 import com.bbn.openmap.layer.image.capabilities.ICapabilitiesNodeInterface;
 import com.bbn.openmap.layer.image.capabilities.WmsCapabilitiesXmlParser;
 import com.bbn.openmap.layer.image.gui.WmsLayersChooserDlg;
@@ -37,8 +38,8 @@ import java.awt.Cursor;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -47,7 +48,7 @@ import java.util.NoSuchElementException;
 import java.util.Properties;
 import java.util.StringTokenizer;
 import java.util.Vector;
-import javax.imageio.ImageIO;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -58,6 +59,11 @@ import org.xml.sax.SAXException;
  * The NodusWMSLayer extends the original OpenMap WMSLayer. Its main new feature is to allow the
  * user to interactively select the layers to display in a list obtained from the WMS server by
  * means of a "getcapabilities".
+ *
+ * <p>Capabilities and map images have separate response limits. The capabilities parser receives
+ * the complete bounded document, and image dimensions are checked before the raster is decoded.
+ * An oversized response is reported with the layer name. The local network can render
+ * independently of this layer.
  *
  * <p>See the WMS specifications and the OpenMap documentation for more details.
  *
@@ -86,6 +92,7 @@ public class NodusWMSLayer extends WMSLayer {
 
   private static final long serialVersionUID = 4799752099609388953L;
 
+  /** Connect and read timeout when the layer has no project policy. */
   private static final int HTTP_TIMEOUT_MILLIS = 10_000;
 
   /** . */
@@ -93,10 +100,16 @@ public class NodusWMSLayer extends WMSLayer {
 
   /** Is the server reachable. */
   private boolean isServerReachable;
+  /** Shared approval session for project capabilities and image requests. */
   private transient MapServerAccess mapServerAccess;
+  /** Suppresses further image limit alerts from this layer instance. */
+  private final AtomicBoolean mapLimitReported = new AtomicBoolean();
+  /** Suppresses further capabilities limit alerts from this layer instance. */
+  private final AtomicBoolean capabilitiesLimitReported = new AtomicBoolean();
 
   /** Whether the map endpoint is discovered through the WMS capabilities document. */
   private boolean discoverCapabilities = true;
+  /** Refreshes the layer when a pending server origin is approved. */
   private final transient Runnable retryMap = this::doPrepare;
 
   /** . */
@@ -163,9 +176,6 @@ public class NodusWMSLayer extends WMSLayer {
 
   @Override
   public OMGraphicList prepare() {
-    if (mapServerAccess == null) {
-      return super.prepare();
-    }
     OMGraphicList graphics = new OMGraphicList();
     Projection projection = getProjection();
     if (projection == null || !isServerReachable) {
@@ -177,16 +187,16 @@ public class NodusWMSLayer extends WMSLayer {
     }
     HttpURLConnection connection = null;
     try {
-      connection = mapServerAccess.open(request, retryMap);
+      connection = openConnection(request, retryMap);
       if (connection != null) {
-        try (InputStream input = connection.getInputStream()) {
-          BufferedImage image = ImageIO.read(input);
-          if (image != null) {
-            graphics.add(new OMRaster(0, 0, image));
-            graphics.generate(projection);
-          }
+        BufferedImage image = Raster.WMS.readImage(connection);
+        if (image != null) {
+          graphics.add(new OMRaster(0, 0, image));
+          graphics.generate(projection);
         }
       }
+    } catch (MapResponseLimits.LimitExceeded e) {
+      MapResponseLimits.report(this, mapLimitReported, e);
     } catch (IOException e) {
       fireRequestMessage("Could not load the WMS map.");
     } finally {
@@ -197,6 +207,24 @@ public class NodusWMSLayer extends WMSLayer {
     return graphics;
   }
 
+  /**
+   * Opens a WMS request through project approval when a session is attached.
+   *
+   * @param address WMS capabilities or map request URL
+   * @param retry callback to run after approval of a pending origin
+   * @return the HTTP connection, or null if project approval is absent
+   * @throws IOException if the address or connection is invalid
+   */
+  private HttpURLConnection openConnection(String address, Runnable retry) throws IOException {
+    if (mapServerAccess != null) {
+      return mapServerAccess.open(address, retry);
+    }
+    HttpURLConnection connection = (HttpURLConnection) new java.net.URL(address).openConnection();
+    connection.setConnectTimeout(HTTP_TIMEOUT_MILLIS);
+    connection.setReadTimeout(HTTP_TIMEOUT_MILLIS);
+    return connection;
+  }
+
   @Override
   public void doPrepare() {
     if (isServerReachable) {
@@ -205,16 +233,23 @@ public class NodusWMSLayer extends WMSLayer {
   }
 
   /**
-   * Asks the WMS server for its capabilities.
+   * Retrieves the server's capabilities and adopts its advertised GetMap URL after parsing
+   * succeeds. When project server approvals apply, the GetMap URL goes through the same origin
+   * check as the capabilities URL.
    *
-   * @return True on success.
+   * @return true when a usable capabilities tree is available
    */
   public boolean getCapabilities() {
     return getCapabilities(retryMap);
   }
 
+  /**
+   * Fetches and caches capabilities after both the document and its GetMap binding are usable.
+   *
+   * @param retry callback to run after approval of a pending origin
+   * @return whether a capabilities tree is available
+   */
   private boolean getCapabilities(Runnable retry) {
-    // Just call it once
     if (capabilitiesAlreadyFetched) {
       return treeData != null && !treeData.isEmpty();
     }
@@ -223,78 +258,23 @@ public class NodusWMSLayer extends WMSLayer {
       return false;
     }
 
-    StringBuffer buf = new StringBuffer(queryHeader);
-    if (queryHeader.indexOf('?') < 0) {
-      buf.append('?');
-    } else if (!queryHeader.endsWith("?") && !queryHeader.endsWith("&")) {
-      buf.append('&');
-    }
-
-    buf.append("SERVICE=WMS&REQUEST=GetCapabilities").append("&version=").append(wmsVersion);
-
-    if (vendorSpecificNames != null) {
-      if (vendorSpecificValues != null) {
-        StringTokenizer nameTokenizer = new StringTokenizer(vendorSpecificNames, ",");
-        StringTokenizer valueTokenizer = new StringTokenizer(vendorSpecificValues, ",");
-        String paramName = null;
-        String paramValue = null;
-        while (nameTokenizer.hasMoreTokens()) {
-          try {
-            paramName = nameTokenizer.nextToken();
-            paramValue = valueTokenizer.nextToken();
-            buf.append('&')
-                .append(URLEncoder.encode(paramName.trim(), StandardCharsets.UTF_8))
-                .append('=')
-                .append(URLEncoder.encode(paramValue.trim(), StandardCharsets.UTF_8));
-          } catch (NoSuchElementException e) {
-            e.printStackTrace();
-          }
-        }
-      }
-    }
-
-    java.net.HttpURLConnection urlc = null;
+    String request = createCapabilitiesRequest();
+    HttpURLConnection connection = null;
 
     try {
-      if (mapServerAccess != null) {
-        urlc = mapServerAccess.open(buf.toString(), retry);
-        if (urlc == null) {
-          return false;
-        }
-      } else {
-        java.net.URL url = new java.net.URL(buf.toString());
-        urlc = (java.net.HttpURLConnection) url.openConnection();
-        urlc.setConnectTimeout(HTTP_TIMEOUT_MILLIS);
-        urlc.setReadTimeout(HTTP_TIMEOUT_MILLIS);
+      connection = openConnection(request, retry);
+      if (connection == null) {
+        return false;
       }
-      if (urlc.getContentType() == null) {
-        Thread thread =
-            new ThreadedDialog(
-                MessageFormat.format(
-                    i18n.get(
-                        NodusWMSLayer.class,
-                        "Couldn_t_connect_to",
-                        "{0}: \n\nCouldn''t connect to {1}"),
-                    getName(),
-                    getServerName()));
-        thread.start();
+      if (connection.getContentType() == null) {
+        reportConnectionError();
         return false;
       }
 
-      // Try to parse the stream
-      final WmsCapabilitiesXmlParser cparser;
-      try (InputStream inputStream = urlc.getInputStream()) {
-        cparser = WmsCapabilitiesXmlParser.parse(inputStream);
-      } catch (ParserConfigurationException | SAXException e) {
-        reportCapabilitiesError(
-            i18n.get(
-                NodusWMSLayer.class,
-                "Could_not_parse_capabilities",
-                "Could not parse capabilities"));
-        return false;
-      }
-
-      final Vector<?> constructedDataTree = cparser.getDataTree();
+      byte[] xml = MapResponseLimits.readCapabilities(connection);
+      WmsCapabilitiesXmlParser parser =
+          WmsCapabilitiesXmlParser.parse(new ByteArrayInputStream(xml));
+      Vector<?> constructedDataTree = parser.getDataTree();
       if (constructedDataTree == null || constructedDataTree.isEmpty()) {
         reportCapabilitiesError(
             i18n.get(
@@ -321,31 +301,73 @@ public class NodusWMSLayer extends WMSLayer {
       super.wmsServer = mapUrl;
       queryHeader = mapUrl;
       capabilitiesAlreadyFetched = true;
+    } catch (ParserConfigurationException | SAXException e) {
+      reportCapabilitiesError(i18n.get(
+          NodusWMSLayer.class, "Could_not_parse_capabilities", "Could not parse capabilities"));
+      return false;
+    } catch (MapResponseLimits.LimitExceeded e) {
+      MapResponseLimits.report(this, capabilitiesLimitReported, e);
+      return false;
     } catch (java.net.MalformedURLException murle) {
       Thread thread =
-          new ThreadedDialog("NodusWMSLayer: URL \"" + buf.toString() + "\" is malformed.");
+          new ThreadedDialog("NodusWMSLayer: URL \"" + request + "\" is malformed.");
       thread.start();
 
       return false;
-    } catch (java.io.IOException ioe) {
-      Thread thread =
-          new ThreadedDialog(
-              MessageFormat.format(
-                  i18n.get(
-                      NodusWMSLayer.class,
-                      "Couldn_t_connect_to",
-                      "{0}: \n\nCouldn''t connect to {1}"),
-                  getName(),
-                  getServerName()));
-      thread.start();
+    } catch (IOException e) {
+      reportConnectionError();
       return false;
     } finally {
-      if (urlc != null) {
-        urlc.disconnect();
+      if (connection != null) {
+        connection.disconnect();
       }
     }
 
     return true;
+  }
+
+  /** Appends the WMS request and vendor parameters to the configured endpoint's existing query. */
+  private String createCapabilitiesRequest() {
+    StringBuilder request = new StringBuilder(queryHeader);
+    if (queryHeader.indexOf('?') < 0) {
+      request.append('?');
+    } else if (!queryHeader.endsWith("?") && !queryHeader.endsWith("&")) {
+      request.append('&');
+    }
+
+    request.append("SERVICE=WMS&REQUEST=GetCapabilities").append("&version=").append(wmsVersion);
+
+    if (vendorSpecificNames != null && vendorSpecificValues != null) {
+      StringTokenizer names = new StringTokenizer(vendorSpecificNames, ",");
+      StringTokenizer values = new StringTokenizer(vendorSpecificValues, ",");
+      while (names.hasMoreTokens()) {
+        try {
+          String name = names.nextToken();
+          String value = values.nextToken();
+          request.append('&')
+              .append(URLEncoder.encode(name.trim(), StandardCharsets.UTF_8))
+              .append('=')
+              .append(URLEncoder.encode(value.trim(), StandardCharsets.UTF_8));
+        } catch (NoSuchElementException e) {
+          e.printStackTrace();
+        }
+      }
+    }
+    return request.toString();
+  }
+
+  /** Schedules the localized WMS connection error on the Swing event thread. */
+  private void reportConnectionError() {
+    Thread thread =
+        new ThreadedDialog(
+            MessageFormat.format(
+                i18n.get(
+                    NodusWMSLayer.class,
+                    "Couldn_t_connect_to",
+                    "{0}: \n\nCouldn''t connect to {1}"),
+                getName(),
+                getServerName()));
+    thread.start();
   }
 
   /**

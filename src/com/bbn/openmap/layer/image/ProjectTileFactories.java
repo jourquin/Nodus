@@ -25,22 +25,31 @@ import com.bbn.openmap.dataAccess.mapTile.DebugMapTileFactory;
 import com.bbn.openmap.dataAccess.mapTile.GoogleMapTileFactory;
 import com.bbn.openmap.dataAccess.mapTile.ServerMapTileFactory;
 import com.bbn.openmap.dataAccess.mapTile.StandardMapTileFactory;
+import com.bbn.openmap.layer.image.MapResponseLimits.Raster;
 import com.bbn.openmap.omGraphics.OMGraphic;
 import com.bbn.openmap.proj.Projection;
 import com.bbn.openmap.util.cacheHandler.CacheObject;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 
-/** Tile factories that treat the root as a data location, without loading configuration or JARs. */
+/**
+ * Tile factories that treat the root as a data location, without loading configuration or JARs.
+ *
+ * <p>Project server tiles require approval before cache lookup and network access. Cached and
+ * downloaded responses share the same size and dimension limits. An unusable disk entry can be
+ * replaced by a valid download, and only successfully decoded responses are written to disk.
+ * Pending or denied approval leaves the tile position empty. An approval retry can then fill it.
+ */
 public final class ProjectTileFactories {
   static final String GOOGLE_TILE_SERVER = "https://maps.googleapis.com/maps/api/staticmap?";
 
+  /** Keeps the factory namespace non-instantiable. */
   private ProjectTileFactories() {}
 
   /**
@@ -50,14 +59,15 @@ public final class ProjectTileFactories {
    * @param access map server policy for the current project opening
    */
   public static void useServerAccess(MapTileLayer layer, MapServerAccess access) {
-    Runnable retry = layer::doPrepare;
+    Requests requests = new Requests(access, layer::doPrepare, layer, new AtomicBoolean());
     if (layer.getTileFactory() instanceof Server server) {
-      server.requests = new Requests(access, retry);
+      server.requests = requests;
     } else if (layer.getTileFactory() instanceof Google google) {
-      google.requests = new Requests(access, retry);
+      google.requests = requests;
     }
   }
 
+  /** Queues approval for a visible project server layer before the first tile render. */
   static void requestServerApproval(NodusMapTileLayer layer) {
     if (layer.getTileFactory() instanceof Server server && server.requests != null) {
       server.requests.requestApproval(server);
@@ -66,7 +76,17 @@ public final class ProjectTileFactories {
     }
   }
 
-  private record Requests(MapServerAccess access, Runnable retry) {
+  /**
+   * Carries the approval session, render retry, and limit alert for one tile layer.
+   *
+   * @param access shared project server approval session
+   * @param retry callback that prepares the layer after approval
+   * @param layer layer used to identify an oversized response
+   * @param limitReported flag shared by downloads for this layer
+   */
+  private record Requests(MapServerAccess access, Runnable retry, MapTileLayer layer,
+      AtomicBoolean limitReported) {
+    /** Uses an expanded tile URL to ask about its origin without downloading a tile. */
     void requestApproval(StandardMapTileFactory factory) {
       if (factory.getRootDir() != null) {
         try {
@@ -79,11 +99,14 @@ public final class ProjectTileFactories {
     }
   }
 
+  /** Converts an accepted tile image into an OpenMap graphic for the current projection. */
   @FunctionalInterface
   private interface TileGraphic {
+    /** Creates the projected graphic and allows the layer worker to report interruption. */
     OMGraphic create(BufferedImage image) throws InterruptedException;
   }
 
+  /** Resolves a tile path while rejecting network-share prefixes. */
   private static Path diskPath(String path) {
     if (path.startsWith("//") || path.startsWith("\\\\")) {
       throw new IllegalArgumentException("Only local tile paths are supported.");
@@ -91,6 +114,17 @@ public final class ProjectTileFactories {
     return Path.of(path);
   }
 
+  /**
+   * Loads an approved tile from disk or over HTTP, using the configured fallback on failure.
+   *
+   * @param key tile cache key
+   * @param cacheFilename optional disk cache destination
+   * @param address expanded HTTP tile address
+   * @param requests approval and alert state for the layer
+   * @param renderer converts a decoded tile into a graphic
+   * @param missing configured fallback for an unavailable image
+   * @return a tile or fallback, or null while approval is absent or the render is interrupted
+   */
   private static CacheObject serverTile(Object key, String cacheFilename, String address,
       Requests requests, TileGraphic renderer, Supplier<CacheObject> missing) {
     if (!(key instanceof String)) {
@@ -101,15 +135,9 @@ public final class ProjectTileFactories {
         return null;
       }
       Path cache = cacheFilename == null ? null : diskPath(cacheFilename);
-      if (cache != null && Files.isRegularFile(cache)) {
-        try {
-          BufferedImage image = ImageIO.read(cache.toFile());
-          if (image != null) {
-            return new CacheObject(key, renderer.create(image));
-          }
-        } catch (IOException e) {
-          // A corrupt cache entry can be replaced by a fresh download.
-        }
+      BufferedImage cachedImage = readCachedTile(cache);
+      if (cachedImage != null) {
+        return new CacheObject(key, renderer.create(cachedImage));
       }
 
       HttpURLConnection connection = requests.access().open(address, requests.retry());
@@ -117,20 +145,10 @@ public final class ProjectTileFactories {
         return null;
       }
       try {
-        byte[] bytes;
-        try (var input = connection.getInputStream()) {
-          bytes = input.readAllBytes();
-        }
-        BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
+        byte[] bytes = Raster.TILE.read(connection);
+        BufferedImage image = Raster.TILE.decode(bytes);
         if (image != null) {
-          if (cache != null) {
-            try {
-              Files.createDirectories(cache.getParent());
-              Files.write(cache, bytes);
-            } catch (IOException e) {
-              // An unwritable cache must not prevent the image from being displayed.
-            }
-          }
+          cacheTile(cache, bytes);
           return new CacheObject(key, renderer.create(image));
         }
       } finally {
@@ -139,10 +157,36 @@ public final class ProjectTileFactories {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return null;
+    } catch (MapResponseLimits.LimitExceeded e) {
+      MapResponseLimits.report(requests.layer(), requests.limitReported(), e);
     } catch (IOException | IllegalArgumentException e) {
       // Use the configured empty tile when the server or image is unavailable.
     }
     return missing.get();
+  }
+
+  /** Reads cached server data under the same limits as new downloads. */
+  private static BufferedImage readCachedTile(Path cache) {
+    if (cache != null && Files.isRegularFile(cache)) {
+      try (var input = Files.newInputStream(cache)) {
+        return Raster.TILE.readImage(input);
+      } catch (IOException e) {
+        // A fresh download can replace an unusable entry.
+      }
+    }
+    return null;
+  }
+
+  /** Persists the encoded bytes after the caller has validated and decoded the image. */
+  private static void cacheTile(Path cache, byte[] bytes) {
+    if (cache != null) {
+      try {
+        Files.createDirectories(cache.getParent());
+        Files.write(cache, bytes);
+      } catch (IOException e) {
+        // The image can still be displayed if the cache cannot be written.
+      }
+    }
   }
 
   /** Loads standard map tiles using only the supplied layer configuration. */
@@ -178,6 +222,7 @@ public final class ProjectTileFactories {
 
   /** Loads and caches server tiles using only the supplied layer configuration. */
   public static final class Server extends ServerMapTileFactory {
+    /** Project approval and alert state attached before the layer is shown. */
     private Requests requests;
 
     /** Creates a server tile factory for a project layer. */
@@ -211,6 +256,7 @@ public final class ProjectTileFactories {
 
   /** Loads Google tiles using only the supplied layer configuration. */
   public static final class Google extends GoogleMapTileFactory {
+    /** Project approval and alert state attached before the layer is shown. */
     private Requests requests;
 
     /** Creates a Google tile factory for a project layer. */
