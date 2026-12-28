@@ -257,7 +257,10 @@ class MapServerAccessTest {
       });
       server.http.createContext("/oversized-tiles", exchange -> {
         try (exchange) {
-          exchange.sendResponseHeaders(200, MapResponseLimits.Raster.TILE.maxBytes + 1L);
+          byte[] body = new byte[MapResponseLimits.Raster.TILE.maxBytes + 1];
+          exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+          exchange.sendResponseHeaders(200, body.length);
+          exchange.getResponseBody().write(body);
         }
       });
       server.http.createContext("/good-map", server::image);
@@ -308,7 +311,7 @@ class MapServerAccessTest {
       factory.load("first", 0, 0, 1, projection);
       factory.load("second", 0, 1, 1, projection);
       flushApproval();
-      assertEquals(3, messages.size());
+      assertEquals(3, messages.size(), messages::toString);
       assertTrue(messages.get(0).contains("Test capabilities"));
       assertTrue(messages.get(1).contains("Test WMS image"));
       assertTrue(messages.get(2).contains("Test tiles"));
