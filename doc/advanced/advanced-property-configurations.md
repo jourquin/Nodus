@@ -80,7 +80,8 @@ stay scoped to that layer. Use `ProjectName.nodus` for project-wide settings suc
 ### WMS and tile server approvals
 
 The network and local map layers can load while Nodus waits for permission to contact a WMS or tile
-server. Nodus asks when a layer first needs data from an unapproved server. Choose
+server. Nodus asks when you switch on a tile layer backed by an unapproved server. WMS layers
+ask when they first need to contact an unapproved server. Choose
 **Allow and remember for this project** to reuse the approval when you reopen the same project.
 Choose **Allow for this opening** for a one-time approval, or **Skip server** to leave that source
 inactive. Hidden layers can stay offline until you show them.
@@ -90,10 +91,12 @@ WMS capabilities document that names a different origin requires separate approv
 contacts it. Internal servers work with the same approval. Tile directories and supporting files
 such as texture patterns and empty-tile shapefiles can be supplied as local paths.
 
-Nodus saves remembered approvals in your local `.nodus9.properties` under `mapServers.` followed
-by the project's full, resolved path. The value is a space-separated list of approved origins.
-To revoke an approval, close the project and remove its origin from the value. Remove the entire
-entry to reset all map server approvals for that project. A moved or renamed project asks again.
+Open **Nodus Preferences** and click **Map server approvals…** to see remembered servers and
+their projects. Select a row and click **Revoke approval** to remove that server's approval for
+the selected project. The change takes effect the next time you open the project.
+
+Nodus saves these approvals on this computer in `.nodus9.properties`. A moved or renamed project
+asks again.
 
 ### Supported layer classes and components
 

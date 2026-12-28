@@ -234,6 +234,11 @@ final class ProjectOpenMapLayers {
       String prefix, Properties options, List<String> warnings) {
     String rootKey = prefix + StandardMapTileFactory.ROOT_DIR_PROPERTY;
     String root = options.getProperty(rootKey);
+    if (isUrl(root)) {
+      // Properties.load keeps trailing whitespace, which is invalid in an HTTP request URI.
+      root = root.strip();
+      options.setProperty(rootKey, root);
+    }
     if (root != null && root.regionMatches(true, 0, "file:", 0, 5)) {
       keepLocalResource(options, rootKey, warnings);
       root = options.getProperty(rootKey);
@@ -303,7 +308,7 @@ final class ProjectOpenMapLayers {
       return false;
     }
     try {
-      new URL(root);
+      new URL(root.strip());
       return true;
     } catch (MalformedURLException e) {
       return false;

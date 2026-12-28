@@ -277,12 +277,18 @@ public class NodusProjectOpenWorkflowTest {
           wms.class=com.bbn.openmap.layer.image.NodusWMSLayer
           wms.wmsserver=%s/wms
           tiles.class=com.bbn.openmap.layer.image.NodusMapTileLayer
-          tiles.rootDir=%s/tiles/{z}/{x}/{y}.png
+          tiles.rootDir=%s/tiles/{z}/{x}/{y}.png\s
           """.formatted(endpoint, endpoint));
 
       fixture.open();
       assertTrue(fixture.project.getNodeLayers()[0].isReady());
       assertTrue(fixture.project.getLinkLayers()[0].isReady());
+      NodusMapTileLayer tiles = Stream.of(fixture.panel.layers.getLayers())
+          .filter(NodusMapTileLayer.class::isInstance).map(NodusMapTileLayer.class::cast)
+          .findFirst().orElseThrow();
+      ProjectTileFactories.Server factory =
+          assertInstanceOf(ProjectTileFactories.Server.class, tiles.getTileFactory());
+      assertEquals(endpoint + "/tiles/{z}/{x}/{y}.png", factory.getRootDir());
       server.setSoTimeout(200);
       assertThrows(SocketTimeoutException.class, () -> {
         try (var connection = server.accept()) {

@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.utils.NodusPreferences.MapServerApproval;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,6 +41,34 @@ import org.junit.jupiter.api.io.TempDir;
 /** Checks preference migration and version isolation using a temporary home directory. */
 class NodusPreferencesTest {
   @TempDir Path home;
+
+  @Test
+  void revokesOnlyTheSelectedMapServerAndKeepsLaterApprovalsAcrossAStaleSave() throws Exception {
+    Path project = home.resolve("A project.nodus");
+    Path other = home.resolve("B project.nodus");
+    String server = "http://localhost:8080";
+    String extra = "https://maps.example.test:443";
+    NodusPreferences.approveMapServer(home, other, server);
+    NodusPreferences.approveMapServer(home, project, server);
+    final Properties stale = NodusPreferences.load(home);
+    NodusPreferences.approveMapServer(home, project, extra);
+    MapServerApproval approval = new MapServerApproval(project.toString(), server);
+    MapServerApproval recent = new MapServerApproval(project.toString(), extra);
+    MapServerApproval unrelated = new MapServerApproval(other.toString(), server);
+    assertEquals(
+        List.of(approval, recent, unrelated), NodusPreferences.getMapServerApprovals(home));
+
+    NodusPreferences.revokeMapServer(home, approval);
+    NodusPreferences.revokeMapServer(home, approval);
+    NodusPreferences.save(home, stale);
+    assertEquals(List.of(recent, unrelated), NodusPreferences.getMapServerApprovals(home));
+    assertFalse(NodusPreferences.isMapServerApproved(home, project, server));
+    assertTrue(NodusPreferences.isMapServerApproved(home, other, server));
+
+    NodusPreferences.revokeMapServer(home, recent);
+    assertEquals(List.of(unrelated), NodusPreferences.getMapServerApprovals(home));
+    assertFalse(NodusPreferences.load(home).containsKey("mapServers." + project));
+  }
 
   @Test
   void legacyPreferencesAreCopiedExactlyAndFutureSavesLeaveTheOriginalIntact() throws Exception {

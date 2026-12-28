@@ -365,6 +365,10 @@ public class GlobalPreferencesDlg extends EscapeDialog {
         "Registered_projects", "Registered projects..."));
     registeredProjects.addActionListener(event -> RegisteredProjectsDlg.showDialog(this));
     projectActions.add(registeredProjects);
+    JButton mapServers = new JButton(i18n.get(GlobalPreferencesDlg.class,
+        "Map_server_approvals", "Map server approvals..."));
+    mapServers.addActionListener(event -> MapServerApprovalsDlg.showDialog(this));
+    projectActions.add(mapServers);
     footer.add(projectActions, BorderLayout.LINE_START);
     final JPanel buttonPane = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 4));
     footer.add(buttonPane, BorderLayout.LINE_END);

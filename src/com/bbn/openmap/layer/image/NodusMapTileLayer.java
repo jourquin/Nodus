@@ -77,6 +77,14 @@ public class NodusMapTileLayer extends MapTileLayer {
     projectServerAccess = true;
   }
 
+  @Override
+  public void setVisible(boolean visible) {
+    super.setVisible(visible);
+    if (visible && projectServerAccess) {
+      ProjectTileFactories.requestServerApproval(this);
+    }
+  }
+
   /** . */
   private String prefix;
 

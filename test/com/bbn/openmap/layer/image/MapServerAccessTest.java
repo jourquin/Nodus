@@ -22,8 +22,10 @@
 package com.bbn.openmap.layer.image;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bbn.openmap.proj.Mercator;
 import com.bbn.openmap.proj.coords.LatLonPoint;
@@ -42,6 +44,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -51,6 +54,68 @@ import org.junit.jupiter.api.io.TempDir;
 @Timeout(10)
 class MapServerAccessTest {
   @TempDir Path home;
+
+  @Test
+  void enablingTheTileLayerRequestsApprovalBeforeItHasAProjection() throws Exception {
+    try (TestServer server = new TestServer()) {
+      List<URI> prompts = new ArrayList<>();
+      MapServerAccess access = new MapServerAccess(origin -> {
+        prompts.add(origin);
+        return false;
+      });
+      final NodusMapTileLayer layer = projectTiles(server, access);
+      SwingUtilities.invokeAndWait(() -> {
+        layer.setVisible(false);
+        layer.setVisible(true);
+      });
+      flushApproval();
+      assertEquals(List.of(URI.create(server.url(""))), prompts);
+      assertEquals(0, server.requests.get());
+      access.close();
+    }
+  }
+
+  @Test
+  void renderingAfterApprovalDoesNotReuseEmptyTilesFromThePendingRequest() throws Exception {
+    try (TestServer server = new TestServer()) {
+      AtomicReference<String> userAgent = new AtomicReference<>();
+      server.http.createContext("/osmfr/", exchange -> {
+        userAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
+        server.image(exchange);
+      });
+      MapServerAccess access = new MapServerAccess(origin -> true);
+      NodusMapTileLayer layer = projectTiles(server, access);
+      layer.setProjection(new Mercator(new LatLonPoint.Double(50, 4), 100000, 256, 256));
+
+      SwingUtilities.invokeAndWait(() -> {
+        layer.setVisible(true);
+        assertTrue(layer.prepare().isEmpty());
+        assertEquals(0, server.requests.get());
+      });
+      flushApproval();
+      assertFalse(layer.prepare().isEmpty());
+      assertTrue(server.requests.get() > 0);
+      assertTrue(userAgent.get().startsWith("Nodus/"));
+      access.close();
+    }
+  }
+
+  private NodusMapTileLayer projectTiles(TestServer server, MapServerAccess access) {
+    NodusMapTileLayer layer = new NodusMapTileLayer() {
+      @Override
+      public void doPrepare() {}
+    };
+    layer.useProjectMapServerAccess();
+    Properties properties = new Properties();
+    properties.setProperty("osm.rootDir", server.url("/osmfr/{z}/{x}/{y}.png"));
+    properties.setProperty("osm.tileFactory", ProjectTileFactories.Server.class.getName());
+    properties.setProperty("osm.cacheDirName", home.getFileName() + "/osm-cache");
+    properties.setProperty("osm.emptyTileHandler",
+        "com.bbn.openmap.dataAccess.mapTile.ShpFileEmptyTileHandler");
+    layer.setProperties("osm", properties);
+    ProjectTileFactories.useServerAccess(layer, access);
+    return layer;
+  }
 
   @Test
   void remembersOnlyTheApprovedOriginForTheSameProjectAfterReopening() throws Exception {

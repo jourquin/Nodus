@@ -22,6 +22,7 @@
 package com.bbn.openmap.layer.image;
 
 import com.bbn.openmap.Environment;
+import edu.uclouvain.core.nodus.NodusC;
 import edu.uclouvain.core.nodus.utils.NodusPreferences;
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
@@ -211,6 +212,8 @@ public final class MapServerAccess {
       connection.setInstanceFollowRedirects(false);
       connection.setConnectTimeout(TIMEOUT_MILLIS);
       connection.setReadTimeout(TIMEOUT_MILLIS);
+      connection.setRequestProperty("User-Agent",
+          "Nodus/" + NodusC.VERSION + " (+https://nodus.uclouvain.be)");
       String location;
       try {
         int status = connection.getResponseCode();

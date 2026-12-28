@@ -301,6 +301,55 @@ public final class NodusPreferences {
     });
   }
 
+  /**
+   * A remembered map server approval.
+   *
+   * @param projectPath the saved full project path
+   * @param origin the approved HTTP or HTTPS origin
+   */
+  public record MapServerApproval(String projectPath, String origin) {}
+
+  /**
+   * Lists remembered map servers by project, including projects that have moved or been deleted.
+   *
+   * @param home user home directory
+   * @return approvals sorted by project path and origin
+   * @throws IOException if the preferences cannot be read safely
+   */
+  public static List<MapServerApproval> getMapServerApprovals(Path home) throws IOException {
+    Properties preferences = readCodePreferences(home);
+    return preferences.stringPropertyNames().stream()
+        .filter(key -> key.startsWith(MAP_SERVERS_PREFIX))
+        .sorted()
+        .flatMap(key -> mapServers(preferences, key).stream().sorted()
+            .map(origin -> new MapServerApproval(key.substring(MAP_SERVERS_PREFIX.length()),
+                origin)))
+        .toList();
+  }
+
+  /**
+   * Revokes one saved map server approval using the latest preferences on disk.
+   *
+   * @param home user home directory
+   * @param approval project path and origin selected for revocation
+   * @throws IOException if the preferences cannot be updated safely
+   */
+  public static void revokeMapServer(Path home, MapServerApproval approval) throws IOException {
+    withLock(home, () -> {
+      Properties preferences = readCodePreferences(home);
+      String key = MAP_SERVERS_PREFIX + approval.projectPath();
+      Set<String> approved = mapServers(preferences, key);
+      if (approved.remove(approval.origin())) {
+        if (approved.isEmpty()) {
+          preferences.remove(key);
+        } else {
+          preferences.setProperty(key, String.join(" ", approved));
+        }
+        saveLocked(home, preferences);
+      }
+    });
+  }
+
   private static Set<String> mapServers(Properties preferences, String key) {
     String saved = preferences.getProperty(key, "").strip();
     return saved.isEmpty()

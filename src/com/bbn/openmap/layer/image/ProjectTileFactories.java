@@ -58,7 +58,26 @@ public final class ProjectTileFactories {
     }
   }
 
-  private record Requests(MapServerAccess access, Runnable retry) {}
+  static void requestServerApproval(NodusMapTileLayer layer) {
+    if (layer.getTileFactory() instanceof Server server && server.requests != null) {
+      server.requests.requestApproval(server);
+    } else if (layer.getTileFactory() instanceof Google google && google.requests != null) {
+      google.requests.requestApproval(google);
+    }
+  }
+
+  private record Requests(MapServerAccess access, Runnable retry) {
+    void requestApproval(StandardMapTileFactory factory) {
+      if (factory.getRootDir() != null) {
+        try {
+          // Expand the tile template to pass a valid URL to the same origin check as downloads.
+          access.allows(factory.buildFilePath(0, 0, 1, factory.getFileExt()), retry);
+        } catch (IOException e) {
+          // Invalid URLs cannot be approved. The tile loader handles missing or invalid sources.
+        }
+      }
+    }
+  }
 
   @FunctionalInterface
   private interface TileGraphic {
@@ -72,20 +91,24 @@ public final class ProjectTileFactories {
     return Path.of(path);
   }
 
-  private static CacheObject serverTile(Object key, boolean cacheEnabled, String address,
+  private static CacheObject serverTile(Object key, String cacheFilename, String address,
       Requests requests, TileGraphic renderer, Supplier<CacheObject> missing) {
-    if (!(key instanceof String filename)) {
+    if (!(key instanceof String)) {
       return null;
     }
     try {
       if (!requests.access().allows(address, requests.retry())) {
         return null;
       }
-      Path cache = cacheEnabled ? diskPath(filename) : null;
+      Path cache = cacheFilename == null ? null : diskPath(cacheFilename);
       if (cache != null && Files.isRegularFile(cache)) {
-        BufferedImage image = ImageIO.read(cache.toFile());
-        if (image != null) {
-          return new CacheObject(key, renderer.create(image));
+        try {
+          BufferedImage image = ImageIO.read(cache.toFile());
+          if (image != null) {
+            return new CacheObject(key, renderer.create(image));
+          }
+        } catch (IOException e) {
+          // A corrupt cache entry can be replaced by a fresh download.
         }
       }
 
@@ -165,9 +188,17 @@ public final class ProjectTileFactories {
       if (requests == null) {
         return super.load(key, x, y, zoom, projection);
       }
-      return serverTile(key, localCacheDir != null, buildFilePath(x, y, zoom, getFileExt()),
+      String cache = localCacheDir == null ? null : buildLocalFilePath(x, y, zoom, getFileExt());
+      return serverTile(key, cache, buildFilePath(x, y, zoom, getFileExt()),
           requests, image -> createOMGraphicFromBufferedImage(image, x, y, zoom, projection),
-          () -> getEmptyTile(key, x, y, zoom, projection));
+          () -> super.getEmptyTile(key, x, y, zoom, projection));
+    }
+
+    @Override
+    public CacheObject getEmptyTile(Object key, int x, int y, int zoom, Projection projection) {
+      // The OpenMap render loop retries with an empty tile after a null load. Cache placeholders
+      // only for actual fetch failures, as handled by load(), so approval can retry a blocked tile.
+      return requests == null ? super.getEmptyTile(key, x, y, zoom, projection) : null;
     }
 
     @Override
@@ -192,9 +223,15 @@ public final class ProjectTileFactories {
       if (requests == null) {
         return super.load(key, x, y, zoom, projection);
       }
-      return serverTile(key, localCacheDir != null, buildFilePath(x, y, zoom, getFileExt()),
+      String cache = localCacheDir == null ? null : buildLocalFilePath(x, y, zoom, getFileExt());
+      return serverTile(key, cache, buildFilePath(x, y, zoom, getFileExt()),
           requests, image -> createOMGraphicFromBufferedImage(image, x, y, zoom, projection),
-          () -> getEmptyTile(key, x, y, zoom, projection));
+          () -> super.getEmptyTile(key, x, y, zoom, projection));
+    }
+
+    @Override
+    public CacheObject getEmptyTile(Object key, int x, int y, int zoom, Projection projection) {
+      return requests == null ? super.getEmptyTile(key, x, y, zoom, projection) : null;
     }
 
     @Override
