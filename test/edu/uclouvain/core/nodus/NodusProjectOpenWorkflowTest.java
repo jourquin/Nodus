@@ -225,19 +225,24 @@ public class NodusProjectOpenWorkflowTest {
   void rejectedJdbcOptionsReleaseTheProjectLockBeforeConnecting() throws Exception {
     try (Fixture fixture = new Fixture(false)) {
       Path file = directory.resolve("project.nodus");
-      final String original = Files.readString(file);
-      Files.writeString(
-          file, "\njdbc.url=jdbc:h2:" + directory.resolve("rejected") + ";INIT=unused\n",
-          StandardOpenOption.APPEND);
+      Properties settings = new Properties();
+      try (InputStream input = Files.newInputStream(file)) {
+        settings.load(input);
+      }
+      final String originalUrl = settings.getProperty(NodusC.PROP_JDBC_URL);
+      settings.setProperty(NodusC.PROP_JDBC_URL,
+          "jdbc:h2:" + directory.resolve("rejected") + ";INIT=unused");
+      store(file, settings);
       fixture.startOpen();
       assertTrue(fixture.panel.finished.await(10, TimeUnit.SECONDS));
       assertFalse(fixture.project.isOpen());
       assertEquals(1, fixture.project.errors.size());
-      assertTrue(fixture.project.errors.get(0).getMessage().contains("INIT"));
+      assertEquals("Unsupported JDBC URL option INIT.", fixture.project.errors.get(0).getMessage());
       assertFalse(Files.exists(directory.resolve("rejected.mv.db")));
       assertLockReleased();
 
-      Files.writeString(file, original);
+      settings.setProperty(NodusC.PROP_JDBC_URL, originalUrl);
+      store(file, settings);
       fixture.project.errors.clear();
       fixture.open();
     }
