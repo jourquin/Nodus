@@ -64,6 +64,8 @@ import org.fife.ui.rsyntaxtextarea.TokenMakerFactory;
  */
 public class Nodus {
 
+  // TODO: Example of R and Python bridges
+
   /* Nodus icon */
   private static Image icn =
       Toolkit.getDefaultToolkit().createImage(Nodus.class.getResource("nodus.png"));
