@@ -189,6 +189,35 @@ class MapServerAccessTest {
   }
 
   @Test
+  void installerWmsApprovalDoesNotApproveTilesOrRedirectsToAnotherOrigin() throws Exception {
+    try (TestServer initial = new TestServer(); TestServer target = new TestServer()) {
+      initial.http.createContext("/wms", initial::image);
+      initial.http.createContext("/redirect", e -> initial.redirect(e, target.url("/map")));
+      target.http.createContext("/map", target::image);
+      List<URI> prompts = new ArrayList<>();
+      MapServerAccess access = new MapServerAccess(origin -> {
+        prompts.add(origin);
+        return false;
+      });
+      URI installedOrigin = URI.create(initial.url(""));
+      Runnable retry = () -> {};
+      HttpURLConnection connection = access.open(initial.url("/wms"), retry, installedOrigin);
+      assertNotNull(connection);
+      connection.disconnect();
+      assertTrue(prompts.isEmpty());
+
+      assertNull(access.open(initial.url("/redirect"), retry, installedOrigin));
+      flushApproval();
+      assertEquals(0, target.requests.get());
+      assertFalse(access.allows(initial.url("/tile"), retry));
+      flushApproval();
+      assertEquals(List.of(URI.create(target.url("")), installedOrigin), prompts);
+      access.close();
+      assertNull(access.open(initial.url("/wms"), retry, installedOrigin));
+    }
+  }
+
+  @Test
   void wmsAndTileRequestsShareApprovalAndCanUseAnApprovedInternalRedirect() throws Exception {
     try (TestServer initial = new TestServer(); TestServer target = new TestServer()) {
       initial.http.createContext("/", exchange -> initial.redirect(exchange, target.url("/image")));

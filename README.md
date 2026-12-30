@@ -77,6 +77,8 @@ When a project uses automatic Groovy scripts or Java plugins, Nodus asks whether
 to trust its code. Choose **Open without scripts and plugins** to view the
 network or **Trust and register** to approve the current code. Nodus stores
 the approval in your user preferences and asks again when the code changes.
+The installed demo's code and Belgian WMS are preapproved while its shipped files
+match the installer manifest. Other map servers use the usual approval checks.
 
 The software provides an integrated graphical user interface. Complete reference and user guides
 are not available, but the API is fully documented with Javadoc.

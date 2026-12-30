@@ -22,6 +22,7 @@
 package edu.uclouvain.core.nodus.extensions;
 
 import edu.uclouvain.core.nodus.NodusC;
+import edu.uclouvain.core.nodus.project.InstalledDemo;
 import edu.uclouvain.core.nodus.utils.FileUtils;
 import java.io.File;
 import java.io.IOException;
@@ -219,6 +220,16 @@ public final class ProjectCode {
    */
   public boolean hasCode() {
     return !inventory.isEmpty();
+  }
+
+  /** Checks inventoried scripts, archives, and resolved dependencies against the installed demo. */
+  public boolean matchesInstalledDemo(InstalledDemo demo) {
+    return project.equals(demo.project())
+        && inventory.entrySet().stream().allMatch(entry -> demo.matchesCodeFile(
+            entry.getKey(), entry.getValue().source(), entry.getValue().fingerprint()))
+        && archives.entrySet().stream().allMatch(entry -> demo.matchesCodeFile(
+            directory.resolve(entry.getKey()), entry.getValue().source(),
+            entry.getValue().fingerprint()));
   }
 
   /**

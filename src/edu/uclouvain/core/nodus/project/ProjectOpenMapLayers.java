@@ -122,7 +122,7 @@ final class ProjectOpenMapLayers {
   private record LoadedLayer(Layer layer, Properties properties) {}
 
   void add(Properties source, Properties local, LayerHandler handler, Component parent,
-      Path preferencesHome, Path projectFile) {
+      Path preferencesHome, Path projectFile, boolean installedDemoMap) {
     if (serverAccess == null) {
       serverAccess = new MapServerAccess(parent, preferencesHome, projectFile);
     }
@@ -164,7 +164,11 @@ final class ProjectOpenMapLayers {
         Layer layer = layerType == WMSLayer.class
             ? new NodusWMSLayer() : layerType.getConstructor().newInstance();
         if (layer instanceof NodusWMSLayer wms) {
-          wms.setProjectMapServerAccess(serverAccess, layerType != WMSLayer.class);
+          boolean bundledWms = installedDemoMap && marker.equals("WMS")
+              && InstalledDemo.WMS_ENDPOINT.equals(
+                  options.getProperty(prefix + WMSLayer.WMSServerProperty));
+          wms.setProjectMapServerAccess(serverAccess, layerType != WMSLayer.class,
+              bundledWms ? InstalledDemo.WMS_ORIGIN : null);
         }
         if (layer instanceof NodusMapTileLayer tiles) {
           tiles.useProjectMapServerAccess();

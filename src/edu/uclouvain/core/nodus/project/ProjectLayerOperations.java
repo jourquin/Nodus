@@ -66,9 +66,25 @@ public final class ProjectLayerOperations {
    */
   public void addOpenMapLayers(Properties props, Properties localProperties,
       NodusMapPanel nodusMapPanel, Path preferencesHome, Path projectFile) {
+    addOpenMapLayers(props, localProperties, nodusMapPanel, preferencesHome, projectFile, false);
+  }
+
+  /**
+   * Adds companion layers with an optional approval for the verified installed demo's WMS layer.
+   *
+   * @param props description of the layers
+   * @param localProperties project settings used to resolve paths and restore the view
+   * @param nodusMapPanel map panel to which the layers are added
+   * @param preferencesHome user home directory
+   * @param projectFile real project path, or null for session-only approvals
+   * @param installedDemoMap whether the companion was read from the verified installer payload
+   */
+  public void addOpenMapLayers(Properties props, Properties localProperties,
+      NodusMapPanel nodusMapPanel, Path preferencesHome, Path projectFile,
+      boolean installedDemoMap) {
     if (props.getProperty(NodusC.PROP_OPENMAP_LAYERS) != null) {
       openMapLayers.add(props, localProperties, nodusMapPanel.getLayerHandler(), nodusMapPanel,
-          preferencesHome, projectFile);
+          preferencesHome, projectFile, installedDemoMap);
     }
   }
 

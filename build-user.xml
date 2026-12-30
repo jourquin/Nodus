@@ -94,12 +94,40 @@
 
 	<target name="-BuildInstaller">
 		<echo message="Creating a Nodus installer" />
+		<mkdir dir="${basedir}/BinaryDistribution"/>
+		<tempfile property="installer.demo.dir" destdir="${basedir}/BinaryDistribution"
+			prefix="demo-stage-"/>
+		<!-- Hash and package the same staged files. -->
+		<copy todir="${installer.demo.dir}" includeemptydirs="false">
+			<fileset dir="demo">
+				<exclude name="*.odt"/>
+				<exclude name="demo.nodus.local"/>
+				<exclude name="demo.lck"/>
+				<exclude name="demo_hsqldb.*"/>
+				<exclude name="demo.*.db"/>
+				<exclude name="nodus.log*"/>
+				<exclude name="**/.DS_Store"/>
+				<exclude name="**/.Rhistory"/>
+				<exclude name="**/__pycache__/**"/>
+				<exclude name="MLogit/biogeme.toml"/>
+				<exclude name="MLogit/mlogit.txt"/>
+				<exclude name="MLogit/mlogit_coefs.txt"/>
+			</fileset>
+		</copy>
 		<antcall target="Jar" />
 		<antcall target="ApiDoc" />
-		<mkdir dir="${basedir}/BinaryDistribution"/>
 		<izpack input="${basedir}/installer/installer.xml" output="${basedir}/BinaryDistribution/Nodus9-install.jar" installerType="standard" basedir="${basedir}" izPackDir="${basedir}" compressionLevel="0">
-			<property name="installer.demo.excludes" value="demo_hsqldb.*" />
+			<property name="installer.demo.dir" value="${installer.demo.dir}" />
 		</izpack>
+		<delete dir="${installer.demo.dir}" />
+	</target>
+
+	<target name="-EmbedInstalledDemoManifest" if="installer.demo.dir">
+		<java classname="edu.uclouvain.core.nodus.project.InstalledDemo"
+			fork="true" failonerror="true" classpath="${basedir}/classes">
+			<arg file="${installer.demo.dir}" />
+			<arg file="${basedir}/classes" />
+		</java>
 	</target>
 
 	<!-- Create jar -->
@@ -122,7 +150,10 @@
 		
 		<antcall target="BuildId" />
 		<antcall target="build" />
+		<antcall target="-EmbedInstalledDemoManifest" />
+		<delete file="${basedir}/nodus9.jar" />
 		<jar destfile="${basedir}/nodus9.jar" basedir="${basedir}/classes" manifest="${basedir}/src/MANIFEST.MF" index="true" />
 		<delete file="./classes/edu/uclouvain/core/nodus/utils/buildid.properties" />
+		<delete file="./classes/META-INF/nodus-installed-demo.properties" />
 	</target>
 </project>

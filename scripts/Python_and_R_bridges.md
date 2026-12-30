@@ -22,8 +22,8 @@ bridge code into it.
 Reopen the project after editing the script. Choose **Trust and register** at the
 project code prompt if you trust its contents. Nodus asks again after the script
 changes. **Open without scripts and plugins** skips the hook, so the bridges stay
-off. A project can prompt for trust even when both switches are off because the
-hook is still present.
+off. Nodus automatically approves the unchanged demo from the installer, with both bridges
+off. Enabling either switch changes the shipped script and restores the normal trust prompt.
 
 Nodus supplies `openProject=true` to the opening hook and `closeProject=true` to
 the normal closing hook. It supplies `nodusMapPanel` as the API entry point. The

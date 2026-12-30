@@ -169,9 +169,13 @@ public final class MapServerAccess {
   }
 
   /** Returns a cached decision or queues an origin and its retry for the Swing thread. */
-  private synchronized boolean approved(URI origin, Runnable retry) {
+  private synchronized boolean approved(URI origin, Runnable retry, URI installedOrigin) {
     if (closed) {
       return false;
+    }
+    // Keep the installer approval specific to this request, outside the shared origin decisions.
+    if (origin.equals(installedOrigin)) {
+      return true;
     }
     Boolean decision = decisions.get(origin);
     if (decision != null) {
@@ -224,7 +228,7 @@ public final class MapServerAccess {
 
   /** Checks origin approval without opening a connection. */
   boolean allows(String address, Runnable retry) throws IOException {
-    return approved(origin(parse(address)), retry);
+    return approved(origin(parse(address)), retry, null);
   }
 
   /**
@@ -236,9 +240,14 @@ public final class MapServerAccess {
    * @throws IOException if the URL, redirect chain, or connection fails
    */
   HttpURLConnection open(String address, Runnable retry) throws IOException {
+    return open(address, retry, null);
+  }
+
+  /** Applies the WMS installer approval and checks every destination in the redirect chain. */
+  HttpURLConnection open(String address, Runnable retry, URI installedOrigin) throws IOException {
     URI request = parse(address);
     for (int redirects = 0; ; redirects++) {
-      if (!approved(origin(request), retry)) {
+      if (!approved(origin(request), retry, installedOrigin)) {
         return null;
       }
       HttpURLConnection connection = (HttpURLConnection) request.toURL().openConnection();

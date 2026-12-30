@@ -51,6 +51,7 @@ import edu.uclouvain.core.nodus.database.gui.JdbcPasswordDialog;
 import edu.uclouvain.core.nodus.extensions.ModalSplitMethodsLoader;
 import edu.uclouvain.core.nodus.extensions.ProjectCode;
 import edu.uclouvain.core.nodus.extensions.ScriptRunner;
+import edu.uclouvain.core.nodus.project.InstalledDemo;
 import edu.uclouvain.core.nodus.project.ProjectCleanupRegistry;
 import edu.uclouvain.core.nodus.project.ProjectFilesTools;
 import edu.uclouvain.core.nodus.project.ProjectLayerIds;
@@ -77,6 +78,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -259,6 +261,8 @@ public class NodusProject implements ShapeConstants {
 
   /** Real path of the project file when it was opened. */
   private Path openedProjectFile;
+  /** Installer verification for this opening, when all shipped files match. */
+  private InstalledDemo installedDemo;
 
   private ProjectCode approvedProjectCode;
   private ProjectCode.StagedPlugins stagedProjectPlugins;
@@ -321,8 +325,14 @@ public class NodusProject implements ShapeConstants {
    * @param props Properties that contains the description of the layers.
    */
   public void addOpenMapLayers(Properties props) {
+    addOpenMapLayers(props, false);
+  }
+
+  /** Grants the bundled WMS exception only for properties read from the verified companion. */
+  private void addOpenMapLayers(Properties props, boolean installedDemoMap) {
     layerOperations.addOpenMapLayers(
-        props, localProperties, nodusMapPanel, preferencesHome(), openedProjectFile);
+        props, localProperties, nodusMapPanel, preferencesHome(), openedProjectFile,
+        installedDemoMap);
   }
 
   /**
@@ -1100,6 +1110,7 @@ public class NodusProject implements ShapeConstants {
     databaseServer = null;
     projectResourceFileNameAndPath = null;
     openedProjectFile = null;
+    installedDemo = null;
   }
 
   /** Calls dispose() on each location handler before the handler array is nulled. */
@@ -1808,12 +1819,14 @@ public class NodusProject implements ShapeConstants {
     if (name != null) {
       Properties props = new Properties();
       try {
-        String fileName =
-            localProperties.getProperty(NodusC.PROP_PROJECT_DOTPATH) + name + NodusC.TYPE_OPENMAP;
-        try (FileInputStream inputStream = new FileInputStream(fileName)) {
+        Path companion = Path.of(localProperties.getProperty(NodusC.PROP_PROJECT_DOTPATH),
+            name + NodusC.TYPE_OPENMAP);
+        InputStream verified = installedDemo == null ? null : installedDemo.openMap(companion);
+        try (InputStream inputStream = verified == null ? Files.newInputStream(companion)
+            : verified) {
           props.load(inputStream);
         }
-        addOpenMapLayers(props);
+        addOpenMapLayers(props, verified != null);
       } catch (IOException | IllegalArgumentException ex) {
         Logger.getLogger(NodusProject.class.getName())
             .log(Level.WARNING, "Could not read the project's OpenMap layer settings", ex);
@@ -2256,6 +2269,7 @@ public class NodusProject implements ShapeConstants {
   public void openProject(String projectName) throws OutOfMemoryError {
 
     openedProjectFile = null;
+    installedDemo = null;
     approvedProjectCode = null;
     jdbcSettings = null;
     NodusC.restoreApplicationSettings();
@@ -2271,8 +2285,12 @@ public class NodusProject implements ShapeConstants {
 
     projectProperties = new CommentedProperties();
 
-    try (FileInputStream inputStream = new FileInputStream(projectResourceFileNameAndPath)) {
-      projectProperties.load(inputStream);
+    try {
+      installedDemo = InstalledDemo.verify(Path.of(projectName));
+      try (InputStream inputStream = installedDemo == null
+          ? new FileInputStream(projectResourceFileNameAndPath) : installedDemo.openProject()) {
+        projectProperties.load(inputStream);
+      }
     } catch (FileNotFoundException e) {
       // Nodus may not have access to some folders on Mac...
       if (System.getProperty("os.name").toLowerCase().startsWith("mac")) {
@@ -2627,13 +2645,18 @@ public class NodusProject implements ShapeConstants {
     try {
       ProjectCode code = ProjectCode.inspect(project, configuredAssignmentScripts());
       Path home = preferencesHome();
-      String registered = NodusPreferences.registeredProjectCode(home, code.project());
+      boolean bundled = installedDemo != null && code.matchesInstalledDemo(installedDemo);
+      if (!bundled) {
+        installedDemo = null;
+      }
+      String registered = bundled ? null
+          : NodusPreferences.registeredProjectCode(home, code.project());
       if (registered == null && !code.hasCode()) {
         return true;
       }
 
       String fingerprints = code.fingerprints();
-      boolean register = !fingerprints.equals(registered);
+      boolean register = !bundled && !fingerprints.equals(registered);
       if (register) {
         ProjectTrustChoice choice = chooseProjectTrust(
             code.project(), registered != null,
@@ -2660,6 +2683,7 @@ public class NodusProject implements ShapeConstants {
       stagedProjectPlugins = plugins;
       approvedProjectCode = code;
     } catch (IOException | SecurityException e) {
+      installedDemo = null;
       showProjectCodeWarning(e);
     }
     return true;

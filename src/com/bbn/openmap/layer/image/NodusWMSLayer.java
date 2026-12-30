@@ -41,6 +41,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
@@ -102,6 +103,8 @@ public class NodusWMSLayer extends WMSLayer {
   private boolean isServerReachable;
   /** Shared approval session for project capabilities and image requests. */
   private transient MapServerAccess mapServerAccess;
+  /** Installer-approved origin for this WMS layer, when verified by the project loader. */
+  private transient URI installedOrigin;
   /** Suppresses further image limit alerts from this layer instance. */
   private final AtomicBoolean mapLimitReported = new AtomicBoolean();
   /** Suppresses further capabilities limit alerts from this layer instance. */
@@ -133,8 +136,20 @@ public class NodusWMSLayer extends WMSLayer {
    * @param discover whether to load capabilities before requesting the map
    */
   public void setProjectMapServerAccess(MapServerAccess access, boolean discover) {
+    setProjectMapServerAccess(access, discover, null);
+  }
+
+  /**
+   * Applies the project policy and an optional installer approval scoped to this WMS layer.
+   *
+   * @param access map server access for the current project opening
+   * @param discover whether to load capabilities before requesting the map
+   * @param origin installer-approved WMS origin, or null for normal approval checks
+   */
+  public void setProjectMapServerAccess(MapServerAccess access, boolean discover, URI origin) {
     mapServerAccess = access;
     discoverCapabilities = discover;
+    installedOrigin = origin;
   }
 
   /**
@@ -217,7 +232,7 @@ public class NodusWMSLayer extends WMSLayer {
    */
   private HttpURLConnection openConnection(String address, Runnable retry) throws IOException {
     if (mapServerAccess != null) {
-      return mapServerAccess.open(address, retry);
+      return mapServerAccess.open(address, retry, installedOrigin);
     }
     HttpURLConnection connection = (HttpURLConnection) new java.net.URL(address).openConnection();
     connection.setConnectTimeout(HTTP_TIMEOUT_MILLIS);
