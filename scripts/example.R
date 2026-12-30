@@ -22,7 +22,13 @@
 require(J4R)
 
 # Read the key saved by Nodus for the explicitly enabled project bridge.
-preferences <- path.expand("~/.nodus9.properties")
+# R can resolve ~ to Documents on Windows. Nodus uses the Windows user profile.
+home <- if (.Platform$OS.type == "windows") {
+    Sys.getenv("USERPROFILE", unset = path.expand("~"))
+} else {
+    path.expand("~")
+}
+preferences <- file.path(home, ".nodus9.properties")
 if (!file.exists(preferences)) {
     stop(paste("Start Nodus first; preferences file is missing:", preferences))
 }
@@ -36,8 +42,12 @@ rKey <- suppressWarnings(as.integer(keyText))
 if (!grepl("^[0-9]+$", keyText) || is.na(rKey) || rKey <= 0) {
     stop(paste("Invalid bridge.j4r.key in", preferences))
 }
-connectToJava(host = "127.0.0.1", ports = 18000:18001, internalPorts = 50000:50001,
-              public = TRUE, key = rKey)
+connected <- connectToJava(host = "127.0.0.1", ports = 18000:18001,
+                           internalPorts = 50010:50011, public = TRUE, key = rKey)
+if (!isTRUE(connected)) {
+    stop("Could not connect to Nodus. Open the project with its R bridge enabled and approved.",
+         call. = FALSE)
+}
 
 # Get the entry point, an instance of a NodusMapPanel
 nodusMapPanel <- getMainInstance()

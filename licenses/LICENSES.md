@@ -37,12 +37,12 @@ projects. This index does not replace those texts.
 - [Guava][guava] `guava-*` — 33.8.0-jre — Apache-2.0
 - Guava `failureaccess-*` — 1.0.3 — Apache-2.0
 - [J4R][j4r] `j4r-*` and `scripts/J4R_1.3.0.tar.gz` — 1.3.0 — [LGPL-3.0](LGPL_v3.license).
-  The JAR includes the Java sources with the [Nodus loopback patch](J4R-loopback.patch)
-  applied. Both distributions contain the same patched server. To reproduce it from the
-  upstream tag, extract `j4r/net/server/ServerConfiguration.java` from
-  `inst/java/j4r_server-1.3.0.jar`, normalize the source to LF, and apply the patch with
-  `patch -p1`. Compile the updated class with `javac --release 8` and the upstream JAR
-  on the classpath, then use `jar uf` to replace the source and class in the JAR.
+  Both distributions contain the same Java server with the [loopback](J4R-loopback.patch)
+  and [classpath logging](J4R-classpath-logging.patch) patches applied. To reproduce it from the
+  upstream tag, extract `ServerConfiguration.java` and `AbstractServer.java` from
+  `j4r/net/server/` in `inst/java/j4r_server-1.3.0.jar`, normalize those sources to LF, and apply
+  both patches with `patch -p1`. Compile the updated sources with `javac --release 8` and the
+  upstream JAR on the classpath, then use `jar uf` to replace the sources and generated classes.
   Run `R CMD build` with that JAR in the R package's `inst/java` directory.
 - [Java Native Access](https://github.com/java-native-access/jna) `jna-*` — 5.19.1 — Apache-2.0 or LGPL-2.1-or-later
 - [JavaDBF4Nodus][javadbf] `javadbf4nodus-*` — 1.12.4 — LGPL-3.0

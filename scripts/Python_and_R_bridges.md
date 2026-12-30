@@ -5,136 +5,65 @@ general lifecycle hooks and example limitations, see the [scripting guide](READM
 
 Nodus bundles the Java server libraries `lib/py4j-0.10.9.9.jar` and
 `lib/j4r-1.3.0.jar`, plus the R client archive **1.3.0**. Install the matching
-client in your Python or R environment as described below. These are bundled
-versions; the examples have not been tested with every Python or R release.
+client in your Python or R environment as described below. The server libraries provide access to the
+Nodus Java API from the client processes.
 
-If you need a Python or R bridge, put a Groovy lifecycle script beside your project:
+## Enable a bridge in the demo or another project
 
-```text
-MyProject.nodus
-MyProject.groovy
-```
+Open [`demo/demo.groovy`](../demo/demo.groovy) and set `enablePython` or `enableR` to
+`true`. Both switches default to `false`. You can enable either bridge or both.
+Select the **Demo** pack in the installer to include this hook.
 
-Use the same basename, including capitalization. Nodus runs the script with
-`openProject=true` while opening the project and with `closeProject=true` during
-a normal close. It supplies `nodusMapPanel` as the Java API entry point. If you
-already have a project hook, add the bridge blocks to it rather than replacing
-its other actions. The opening hook runs before `project.isOpen()` becomes true.
-Nodus stops registered bridges on project close or database connection loss,
-even when it cannot run the closing hook.
+For another project, copy the example beside the `.nodus` file and rename it to match
+the project basename, including capitalization. For example, `MyProject.nodus`
+uses `MyProject.groovy`. If the project already has a hook, merge the relevant
+bridge code into it.
 
-## Choose which bridges to enable
+Reopen the project after editing the script. Choose **Trust and register** at the
+project code prompt if you trust its contents. Nodus asks again after the script
+changes. **Open without scripts and plugins** skips the hook, so the bridges stay
+off. A project can prompt for trust even when both switches are off because the
+hook is still present.
 
-Nodus generates a Py4J token and a J4R key at startup and saves them in
-`~/.nodus9.properties` (the current user's home directory on Windows, macOS,
-or Linux). Existing valid values are reused. The properties are named
-`bridge.py4j.token` and `bridge.j4r.key`.
-An empty `.nodus9.properties.lock` file coordinates simultaneous starts of Nodus. It contains no
-credentials and may remain after the application closes.
+Nodus supplies `openProject=true` to the opening hook and `closeProject=true` to
+the normal closing hook. It supplies `nodusMapPanel` as the API entry point. The
+example starts the bridges in the opening hook. It registers their shutdown
+actions with `registerProjectCleanup`, which Nodus runs on normal project close,
+failed opening, or database connection loss. Existing hooks that kept their server
+instances with `storeObject` can use this cleanup mechanism for automatic shutdown.
 
-Copy the example below into `MyProject.groovy`. Set `enablePython` and
-`enableR` at the top to choose which bridges start when that project opens.
-Both bridges are optional; copying this script does not enable the R bridge
-unless you change `enableR` to `true`. If another Nodus instance already uses
+## Addresses, ports, and credentials
+
+| Bridge | Listening address | Ports | Credential property |
+| --- | --- | --- | --- |
+| Python (Py4J) | `127.0.0.1` | `25333` | `bridge.py4j.token` |
+| R (J4R) | `127.0.0.1` | Client `18000` and `18001`, internal `50010` and `50011` | `bridge.j4r.key` |
+
+Both clients must run on the same computer as Nodus. The R client's `public=TRUE`
+option selects the existing server started by Nodus. The bundled J4R build uses
+loopback for both its client and internal sockets. If an instance already uses
 the example ports, choose different ports in the hook and matching client.
-Start each bridge in one lifecycle scope so application and project hooks do not
-compete for the same ports. The repository-root [nodus.groovy](../nodus.groovy)
-sets the initial map view and assignment settings; neither it nor
-[scripts/nodus.groovy](nodus.groovy) currently starts a bridge.
+Start each bridge from one project or application hook to avoid port conflicts.
 
-The preferences file contains credentials. Nodus restricts it to owner-only
-access where POSIX file permissions are available; on Windows, keep it in
-your private user profile. To rotate the credentials, close Nodus, remove
-those two property lines from the file, and start Nodus again.
+Nodus generates and reuses the token and key at startup. They are stored in the
+current user's `~/.nodus9.properties` (`%USERPROFILE%\.nodus9.properties` on
+Windows). Keep that file private. Nodus restricts its
+permissions to the owner where POSIX permissions are supported. A separate empty
+`.nodus9.properties.lock` file coordinates updates between instances. To rotate the
+credentials, close all Nodus instances, remove the two credential properties, and
+restart Nodus before reconnecting the clients.
 
-Both bridges bind to `127.0.0.1`. Nodus's build of **J4R 1.3.0** uses that address
-for every client port and both internal ports (emergency commands and garbage
-collection). In the R client, `public=TRUE` selects the server Nodus already started.
-The R client must run on the same computer and provide the J4R key.
-For direct JDBC access, which does not require either bridge, see the
+If an enabled bridge fails to start, check whether its ports are already in use
+and whether Nodus could save the bridge credentials at startup. Select the
+**Scripts** pack in the installer to include the example clients and the J4R R
+package archive.
+
+For direct database access, see the
 [database connection guide](../ADVANCED.md#local-database-servers-and-external-jdbc-connections).
-
-## Example `MyProject.groovy`
-
-```groovy
-import java.net.InetAddress
-import j4r.net.server.JavaGatewayServer
-import j4r.net.server.ServerConfiguration
-import py4j.GatewayServer
-
-boolean enablePython = true
-boolean enableR = false
-
-if (openProject) {
-    if (enablePython) {
-        String pythonToken = nodusMapPanel.getNodusProperties()
-            .getProperty('bridge.py4j.token')
-        if (!pythonToken) {
-            throw new IllegalStateException('Missing bridge.py4j.token in .nodus9.properties')
-        }
-        GatewayServer pythonBridge = new GatewayServer.GatewayServerBuilder()
-            .entryPoint(nodusMapPanel)
-            .javaAddress(InetAddress.getByName('127.0.0.1'))
-            .javaPort(25333)
-            .authToken(pythonToken)
-            .build()
-        try {
-            pythonBridge.start()
-            nodusMapPanel.getNodusProject().registerProjectCleanup(
-                'Python bridge', { pythonBridge.shutdown() } as Runnable)
-        } catch (Exception failure) {
-            try {
-                pythonBridge.shutdown()
-            } catch (Exception cleanup) {
-                failure.addSuppressed(cleanup)
-            }
-            throw failure
-        }
-    }
-
-    if (enableR) {
-        String rKeyText = nodusMapPanel.getNodusProperties()
-            .getProperty('bridge.j4r.key')
-        if (!rKeyText) {
-            throw new IllegalStateException('Missing bridge.j4r.key in .nodus9.properties')
-        }
-        int rKey = Integer.parseInt(rKeyText)
-        if (rKey <= 0) {
-            throw new IllegalArgumentException('bridge.j4r.key must be positive')
-        }
-        ServerConfiguration config = new ServerConfiguration(
-            1, 10, [18000, 18001] as int[], [50000, 50001] as int[], rKey)
-        JavaGatewayServer rBridge = new JavaGatewayServer(config, nodusMapPanel)
-        try {
-            rBridge.startApplication()
-            nodusMapPanel.getNodusProject().registerProjectCleanup(
-                'R bridge', { rBridge.requestShutdown() } as Runnable)
-        } catch (Exception failure) {
-            try {
-                rBridge.requestShutdown()
-            } catch (Exception cleanup) {
-                failure.addSuppressed(cleanup)
-            }
-            throw failure
-        }
-    }
-}
-```
-
-Each bridge registers its shutdown action after it starts. Nodus runs those
-actions once, in reverse registration order, on normal close, failed opening,
-or database connection loss. A failed action does not prevent the other bridge
-from stopping. Nodus still runs your other closing-hook code on normal close;
-after a database connection loss it skips that hook because it may use the
-broken connection. If either startup fails, Nodus reports the script error;
-check for a port conflict or invalid key. If your existing project hook uses
-`storeObject` for a bridge, replace that startup storage and its matching
-shutdown block with `registerProjectCleanup` as shown above. Stored objects
-alone do not receive automatic shutdown.
 
 ## Connect clients
 
-Open the project and wait for loading to finish before connecting a client.
+Wait for the project to finish opening before connecting a client.
 Review the [example limitations](README.md#basic-examples-and-current-limitations)
 before running the examples, particularly the R record-indexing limitation.
 
@@ -172,8 +101,8 @@ With Nodus, its project and the bridge running, execute:
 source("scripts/example.R")
 ```
 
-The [R example](example.R) reads `bridge.j4r.key` from `~/.nodus9.properties`,
+The [R example](example.R) reads `bridge.j4r.key` from the Nodus preferences file,
 connects to `127.0.0.1` with `connectToJava(...)` using client ports `18000:18001`, internal
-ports `50000:50001` and `public=TRUE`, then retrieves `nodusMapPanel` with
+ports `50010:50011` and `public=TRUE`, then retrieves `nodusMapPanel` with
 `getMainInstance()`. It calls `shutdownClient()` when it finishes; Nodus controls
 the registered server lifetime, so disconnecting the client does not close the project.

@@ -1,0 +1,11 @@
+--- a/j4r/net/server/AbstractServer.java
++++ b/j4r/net/server/AbstractServer.java
+@@ -275,6 +275,2 @@
+-			if (!this.isPrivate()) {
+-				System.out.println("Current class path:");
+-				List<String> urls = J4RSystemExt.getURLs();
+-				for (String url : urls) {
+-					System.out.println(url);
+-				}
++			if (!this.isPrivate() && J4RLogger.isLoggable(Level.FINE)) {
++				J4RLogger.fine("Current class path: " + J4RSystemExt.getURLs());

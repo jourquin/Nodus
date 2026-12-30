@@ -42,7 +42,8 @@ along with contributions to conferences and seminars, can be found on
 - Open API: available through scripting (using the [Groovy](https://groovy-lang.org/) language,
   [Python](https://www.python.org) through a [Py4J](https://www.py4j.org/index.html) bridge, or
   [R](https://www.r-project.org) through a [J4R](https://github.com/CWFC-CCFB/J4R) bridge)
-  or plugins packaged as Java JAR files.
+  or plugins packaged as Java JAR files. The [bridge guide](scripts/Python_and_R_bridges.md)
+  explains how to enable Python or R for a project.
 - Table exchange: CSV, DBF, XLS/XLSX, ODS, and Parquet.
 - JDBC: compatible with most database management systems. Bundled with [HSQLDB](https://hsqldb.org/) and
   [H2](https://www.h2database.com/html/main.html).

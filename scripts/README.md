@@ -38,11 +38,11 @@ if (project.isOpen()) {
 
 ## Connecting Python and R
 
-Follow the [Python and R bridge guide](Python_and_R_bridges.md) to enable a bridge
-for a project, install the matching client and run [example.py](example.py) or
-[example.R](example.R). The guide covers credentials, ports, network access and
-automatic shutdown. Review the [example limitations](#basic-examples-and-current-limitations)
-below before running either client.
+Start with the [demo project hook](../demo/demo.groovy), which leaves both bridges
+off until you enable them. The [Python and R bridge guide](Python_and_R_bridges.md)
+covers project trust, matching client versions, credentials, ports, and automatic
+shutdown. Review the [example limitations](#basic-examples-and-current-limitations)
+before running [example.py](example.py) or [example.R](example.R).
 
 ## Automatic scripts and lifecycle variables
 

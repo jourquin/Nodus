@@ -20,17 +20,14 @@
  */
 
 import com.bbn.openmap.proj.coords.LatLonPoint;
-import j4r.net.server.JavaGatewayServer;
-import j4r.net.server.ServerConfiguration;
-import py4j.GatewayServer;
 
 /**
  * Sample "autoexec" Groovy script. The "nodus.groovy" script, if exists, is run by Nodus at
  * launch time and also just before exit.
  * 
  * Three variables are set by Nodus when this script is called:
- * - startNodus = true and closeNodus = false at startup
- * - startNodus = false and closeNodus = true at closing
+ * - startNodus = true and quitNodus = false at startup
+ * - startNodus = false and quitNodus = true at closing
  * - nodusMapPanel, the NodusMapPanel instance of the running Nodus. This is used as entry point 
  *   to the API.
  * 
@@ -39,7 +36,7 @@ import py4j.GatewayServer;
  * project is loaded and closed. The "openProject", "closeProject" and "nodusMapPanel" variables
  * are then set by Nodus.
  * 
- * Example Groovy, Python and R scripts can be found in the script directory. 
+ * See ../demo/demo.groovy for optional Python and R bridges in a project hook.
  */
 
 if (startNodus) {

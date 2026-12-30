@@ -27,7 +27,7 @@ import com.bbn.openmap.proj.coords.LatLonPoint;
  * 
  * Three variables are set by Nodus when this script is called:
  * - startNodus = true and quitNodus = false at startup
- * - startNodus = false and quiteNodus = true at closing
+ * - startNodus = false and quitNodus = true at closing
  * - nodusMapPanel, the NodusMapPanel instance of the running Nodus. This is used as entry point 
  *   to the API.
  * 
