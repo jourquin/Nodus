@@ -134,17 +134,30 @@ public final class InstalledDemo {
     return bytes == null ? null : new InstalledDemo(directory, Map.copyOf(files), bytes);
   }
 
-  /** Returns the verified project's resolved path. */
+  /**
+   * Identifies the verified project on disk.
+   *
+   * @return the project's resolved path
+   */
   public Path project() {
     return directory.resolve(PROJECT);
   }
 
-  /** Returns the same verified bytes used to authorize the opening. */
+  /**
+   * Opens a stream over the project bytes used to authorize this opening.
+   *
+   * @return a fresh stream over the verified project configuration
+   */
   public InputStream openProject() {
     return new ByteArrayInputStream(projectBytes);
   }
 
-  /** Returns a verified companion stream for this path, or null to use normal approvals. */
+  /**
+   * Verifies the OpenMap companion and opens a stream over its verified contents.
+   *
+   * @param path path of the companion file selected by the project configuration
+   * @return a stream over the verified companion, or null to use normal approvals
+   */
   public InputStream openMap(Path path) {
     Path expected = directory.resolve(OPEN_MAP);
     if (!expected.equals(path.toAbsolutePath().normalize())) {
@@ -158,7 +171,14 @@ public final class InstalledDemo {
     }
   }
 
-  /** Checks an inventoried script or archive against its installed path and fingerprint. */
+  /**
+   * Checks an inventoried script or archive against its installed path and fingerprint.
+   *
+   * @param path absolute path where the project expects the code file
+   * @param resolved real path of the inventoried code file
+   * @param fingerprint SHA-256 fingerprint of the inventoried file, encoded as lowercase hex
+   * @return true if the paths agree and the fingerprint matches the installer manifest
+   */
   public boolean matchesCodeFile(Path path, Path resolved, String fingerprint) {
     FileStamp expected = files.get(path);
     return path.equals(resolved) && expected != null && expected.digest().equals(fingerprint);
@@ -174,7 +194,12 @@ public final class InstalledDemo {
     return path.toString().replace(path.getFileSystem().getSeparator(), "/");
   }
 
-  /** Generates the installer manifest from the exact staging directory used by the Demo pack. */
+  /**
+   * Generates the manifest from the staging directory used by the Demo installer pack.
+   *
+   * @param args staged demo directory followed by the application classes directory
+   * @throws IOException if a shipped file cannot be read or the manifest cannot be written
+   */
   public static void main(String[] args) throws IOException {
     Path directory = Path.of(args[0]).toRealPath();
     Path manifest = Path.of(args[1]).resolve(MANIFEST);

@@ -222,7 +222,12 @@ public final class ProjectCode {
     return !inventory.isEmpty();
   }
 
-  /** Checks inventoried scripts, archives, and resolved dependencies against the installed demo. */
+  /**
+   * Checks inventoried scripts, archives, and resolved dependencies against the installed demo.
+   *
+   * @param demo verified installer demo with the expected file fingerprints
+   * @return true if the project path and every inventoried code file match
+   */
   public boolean matchesInstalledDemo(InstalledDemo demo) {
     return project.equals(demo.project())
         && inventory.entrySet().stream().allMatch(entry -> demo.matchesCodeFile(
