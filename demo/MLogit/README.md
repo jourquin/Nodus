@@ -24,11 +24,11 @@ built-in estimator. Estimation and demand assignment are separate operations.
    origin, and destination for later use in Assignment. Leave it blank to create no assignment
    demand table. The merge does not retain an OD `class` column. The name must differ from the
    source OD tables and the parameter table.
-5. Choose the [model specification](../../doc/modal-choice/modal-choice-estimation.md#choose-a-model-specification).
+5. Choose the [model specification](https://github.com/jourquin/Nodus/blob/master/doc/modal-choice/modal-choice-estimation.md#choose-a-model-specification).
    Logit and Probit support cost alone, separate cost and time terms, or generalized cost.
    The time-based options require time functions in the source file. Use **Commodity-group
    estimation** to choose separate or joint fitting. When the source supplies VOT values,
-   [exogenous values of time](../../doc/modal-choice/modal-choice-estimation.md#exogenous-value-of-time)
+   [exogenous values of time](https://github.com/jourquin/Nodus/blob/master/doc/modal-choice/modal-choice-estimation.md#exogenous-value-of-time)
    are available for all three methods. Choose fast or exact
    multi-flow routing, maximum detour ratio, and worker threads. Zero detour disables its limit.
    Optionally enable **Estimate pivots** and set the maximum absolute pivot
@@ -239,6 +239,12 @@ The following files demonstrate external R and Biogeme workflow and the separate
 plug-in. They do not participate in **Project → Modal choice estimation…**. Keep Nodus open with
 the demo project loaded if running them.
 
+Both clients connect directly to HSQLDB over JDBC. The R and Python bridges can stay off. Select
+HSQLDB for the demo before opening it, or set `embedded_db=HSQLDB` in `demo.nodus`. If you edit
+the installed project file, review the project code at the trust prompt. The example clients use
+`jdbc:hsqldb:hsql://localhost/demo` (port 9001), user `SA` and an empty password. If your HSQLDB
+port or account differs, adjust the JDBC URL or the connection arguments in the client script.
+
 1. Run an uncalibrated multimodal assignment to create a path-header table. Then run
    [`CreateMLogitInput.groovy`](CreateMLogitInput.groovy) in Nodus's Groovy console. Its configured
    source is `demo_path5_header`; adjust that name to the scenario actually assigned. The script
@@ -250,8 +256,9 @@ the demo project loaded if running them.
    file without `@paramTable`**.
 3. [`MLogit.java`](MLogit.java) implements the external plug-in. Build it with [`compile.sh`](compile.sh)
    or [`compile.bat`](compile.bat) from the MLogit directory using JDK 17 or later. Copy the
-   resulting `MLogit.jar` into the demo project directory and reopen the project. Nodus loads
-   the plugin and lists it among the available modal-choice models.
+   resulting `MLogit.jar` into the demo project directory and reopen the project. Choose
+   **Trust and register** to approve the rebuilt JAR. Nodus then lists the plugin among the
+   available modal-choice models.
    
 
 The Python script prints results separately for groups 0 and 1. Copy its `log(cost)` value to all

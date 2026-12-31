@@ -321,6 +321,18 @@ summarized in the running instructions and the Parquet runtime section. Shared
 fixtures, child-JVM probes and frozen compatibility JARs support those tests;
 they are not separate test classes.
 
+- `InstalledDemoTest`, `ProjectCodeTest` cover installer manifest matching, fingerprint changes
+  when project code or dependencies change, and loading dependencies from verified copies.
+- `MapServerAccessTest` covers project-scoped WMS and tile approvals, per-origin redirect checks,
+  the installed-demo WMS exception, and layer-specific errors when responses exceed size limits.
+- `ProjectJdbcConnectionTest`, `ProjectJdbcPasswordsTest` cover accepted driver locations,
+  driver and URL validation, password migration, and session use when the store is unavailable.
+- `MapPrintDocumentTest`, `PostScriptProjectExporterTest` cover page layout and PDF output,
+  plus PostScript and EPS export with vectors preserved where possible.
+- `VirtualNetworkTooltipsTest`, `StatPieDlgTest`, `ServicesDlgTest` check mode and means labels
+  in network tooltips, pie charts and service editing, including fallback labels and ID preservation.
+- `HeapMemoryMonitorTest` checks that memory pressure warnings require sustained high usage
+  and that JVM sizing recommendations leave memory for other processes.
 - `AssignmentProgressIntegrationTest`: retains the busy cursor and status through assignment
   finalization and publication, releases it on cancellation or failure, and handles nested phases.
 - `DetailedPathVirtualNetworkTest`: selected saved-path virtual links and nodes on both embedded

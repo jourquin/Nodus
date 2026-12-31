@@ -4,8 +4,8 @@ This guide is for advanced users and developers who configure Nodus or work on i
 For an overview of the software, installation and build instructions, and platform-specific tips,
 see the [main README](README.md).
 
-For file-based settings, see the [advanced property configurations](doc/advanced/advanced-property-configurations.md)
-and [DBF text encoding](doc/advanced/dbf-encoding.md).
+For file-based settings, see the [advanced property configurations](https://github.com/jourquin/Nodus/blob/master/doc/advanced/advanced-property-configurations.md)
+and [DBF text encoding](https://github.com/jourquin/Nodus/blob/master/doc/advanced/dbf-encoding.md).
 
 - [Memory allocation and JVM options](#memory-allocation-and-jvm-arguments)
 - [Application and project settings in NodusC.java](#application-and-project-settings)
@@ -84,7 +84,7 @@ name where it identifies a distinct symbol within that layer.
 Statistics charts also use the project’s mode names and can label each means within its mode.
 For example, `mode.2=IWW` and `means.2,4=CEMT IV` produce **IWW, CEMT IV** for means 4 of
 mode 2. A missing or blank name falls back to the corresponding numeric ID. See
-[advanced property configurations](doc/advanced/advanced-property-configurations.md) for the syntax.
+[advanced property configurations](https://github.com/jourquin/Nodus/blob/master/doc/advanced/advanced-property-configurations.md) for the syntax.
 
 In **Modal Choice Estimation** and **Model Performance** setup, the matrix grid shows named modes
 as **Name (ID)**. Edit the numeric ID to change a row’s mode. The estimation reference spinner
@@ -108,7 +108,7 @@ The compass is off by default. Use **Show compass** in the Legend layer properti
 to display a north arrow. **Compass position** offers six map positions independent
 of the legend and scale bar. The compass and scale settings are saved with the project.
 
-See the [map export guide](doc/map-export/map-export.md) for exporting these annotations and
+See the [map export guide](https://github.com/jourquin/Nodus/blob/master/doc/map-export/map-export.md) for exporting these annotations and
 map results to GIS projects, standalone HTML and SVG.
 
 The public Groovy setting `NodusC.mapWheelZoomThreshold` controls the minimum accumulated
@@ -199,7 +199,7 @@ the project's JDBC URL. Nodus saves layer visibility and display preferences in 
 
 For a complete example, supported layer classes, instructions for old tile configurations, and
 the JVM option for installed custom layers, see the
-[companion OpenMap configuration reference](doc/advanced/advanced-property-configurations.md#companion-openmap-files).
+[companion OpenMap configuration reference](https://github.com/jourquin/Nodus/blob/master/doc/advanced/advanced-property-configurations.md#companion-openmap-files).
 
 ## Local database servers and external JDBC connections
 
@@ -225,9 +225,10 @@ over TCP. TCP clients can create tables and modify data according to their datab
 privileges, but cannot create additional databases. H2's binding is configured at
 application startup because H2 caches this setting.
 
-To use another DBMS, copy its JDBC JAR and any required dependency JARs into the
-Nodus installation's `jdbcDrivers/` directory, then restart Nodus. Set the
-vendor's driver class in `jdbc.driver` and its connection URL in `jdbc.url`.
+The optional **JDBC drivers** installer pack installs the MariaDB and PostgreSQL
+drivers in `jdbcDrivers/`. To use another driver, copy its JDBC JAR and any required
+dependency JARs into that directory in your Nodus installation, then restart Nodus.
+Set the vendor's driver class in `jdbc.driver` and its connection URL in `jdbc.url`.
 Set `jdbc.user` to the database account. When Nodus prompts for the password, select
 **Remember password in the system credential store** to use macOS Keychain, Windows
 Credential Manager, or Linux Secret Service. If the store is unavailable, you can
@@ -345,7 +346,7 @@ and required status checks.
 
 The [Checkstyle](https://checkstyle.org) plugin is used in Eclipse to check adherence to the
 Google Java coding standard. The repository also bundles Checkstyle 14.2.0 for
-`ant Checkstyle` (requires Java 21 or later). See the [development tools guide](devtools/README.md). The [SpotBugs](https://spotbugs.github.io) plugin checks Java code
+`ant Checkstyle` (requires Java 21 or later). See the [development tools guide](https://github.com/jourquin/Nodus/blob/master/devtools/README.md). The [SpotBugs](https://spotbugs.github.io) plugin checks Java code
 for potential bugs.
 
 Since Nodus 8.4, OpenAI [Codex](https://github.com/openai/codex) has been used to detect

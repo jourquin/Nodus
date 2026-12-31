@@ -36,13 +36,13 @@ along with contributions to conferences and seminars, can be found on
 
 - Compatible with GIS standards: shapefiles and web mapping, using [OpenMap](https://openmap-java.org/).
 - Map exchange and publication: QGIS, Google Earth, GRASS GIS, standalone Leaflet HTML and
-  editable SVG. See the [map export guide](doc/map-export/map-export.md).
+  editable SVG. See the [map export guide](https://github.com/jourquin/Nodus/blob/master/doc/map-export/map-export.md).
 - Parallel algorithms: capable of handling very large networks.
 - Cross-platform: Linux, macOS and Windows.
 - Open API: available through scripting (using the [Groovy](https://groovy-lang.org/) language,
   [Python](https://www.python.org) through a [Py4J](https://www.py4j.org/index.html) bridge, or
   [R](https://www.r-project.org) through a [J4R](https://github.com/CWFC-CCFB/J4R) bridge)
-  or plugins packaged as Java JAR files. The [bridge guide](scripts/Python_and_R_bridges.md)
+  or plugins packaged as Java JAR files. The [bridge guide](https://github.com/jourquin/Nodus/blob/master/scripts/Python_and_R_bridges.md)
   explains how to enable Python or R for a project.
 - Table exchange: CSV, DBF, XLS/XLSX, ODS, and Parquet.
 - JDBC: compatible with most database management systems. Bundled with [HSQLDB](https://hsqldb.org/) and
@@ -89,11 +89,9 @@ A basic user guide and a documented sample Nodus project are available in the
 > Experience shows that the choice of JDK can have a significant impact on computation times. On average,
 > [GraalVM](https://www.graalvm.org) completes assignments 25% faster than a standard OpenJDK virtual machine.
 
-> **Note for macOS users**: macOS Catalina and later enforce additional security controls through Gatekeeper.
-> macOS may warn that `Nodus9-install.jar` is from an unidentified developer. A simple workaround is to
-> run the installer from a terminal (`java -jar Nodus9-install.jar`). To use Nodus projects stored in
-> protected folders, such as the Desktop, **grant Full Disk Access to the `/bin/sh` shell** in macOS
-> (add an entry under Preferences > Security & Privacy > Privacy > Full Disk Access).
+> **On macOS**, if Gatekeeper blocks an installer you downloaded from the Nodus website, follow
+> [Apple’s guidance for opening downloaded apps](https://support.apple.com/en-us/102445).
+> Keep projects in a folder Nodus can access, or grant access to the project’s folder if macOS asks.
 
 Nodus selects default memory limits at launch. For larger projects or custom JVM settings,
 see [memory allocation in the advanced guide](ADVANCED.md#memory-allocation-and-jvm-arguments).
@@ -163,7 +161,7 @@ settings for Groovy scripts, assignment timing diagnostics, testing and develope
   A Legend layer, QGIS, Google Earth, GRASS GIS and Leaflet project exporters, and SVG map saving
   are available. Requires Java 17 or later and includes Groovy 6.0.1.
 
-See the [modal-choice estimation guide](doc/modal-choice/modal-choice-estimation.md) for
+See the [modal-choice estimation guide](https://github.com/jourquin/Nodus/blob/master/doc/modal-choice/modal-choice-estimation.md) for
 the current model specifications and the [changelog](changelog.md) for the detailed build history.
 
 ## Uninstalling

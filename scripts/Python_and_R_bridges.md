@@ -10,7 +10,7 @@ Nodus Java API from the client processes.
 
 ## Enable a bridge in the demo or another project
 
-Open [`demo/demo.groovy`](../demo/demo.groovy) and set `enablePython` or `enableR` to
+Open the installed `demo/demo.groovy` ([source](https://github.com/jourquin/Nodus/blob/master/demo/demo.groovy)) and set `enablePython` or `enableR` to
 `true`. Both switches default to `false`. You can enable either bridge or both.
 Select the **Demo** pack in the installer to include this hook.
 

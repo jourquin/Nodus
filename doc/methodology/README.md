@@ -19,4 +19,4 @@ stops and service switches. See the [services workflow](../services/services-wor
 options, data conventions and workflow.
 
 The [English note](MethodologicalNote.pdf) and [French note](NoteMethodologique.pdf)
-are built from the LaTeX files in the [latex](latex/) subdirectory.
+are built from the [LaTeX sources in the repository](https://github.com/jourquin/Nodus/tree/master/doc/methodology/latex).

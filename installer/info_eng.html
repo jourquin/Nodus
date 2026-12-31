@@ -13,9 +13,12 @@
        the global preferences or overridden for an individual project.
        Nodus manages these servers on the local computer while the project
        is open.</p>
-    <p>Other JDBC-compatible database engines can be used with an
-       appropriate driver on the classpath. MariaDB and PostgreSQL JDBC
-       drivers are included in the installation. For an external database,
-       configure the JDBC URL, driver and credentials in the project file.</p>
+    <p>Select the optional <strong>JDBC drivers</strong> pack to install the
+       MariaDB and PostgreSQL drivers. For another driver, copy its JAR and
+       any required dependency JARs into <code>jdbcDrivers/</code> in the
+       Nodus installation directory, then restart Nodus.</p>
+    <p>For an external database, set <code>jdbc.url</code>, <code>jdbc.driver</code>
+       and <code>jdbc.user</code> in the project file. Enter the password when
+       Nodus prompts. You can save it in the system credential store.</p>
   </body>
 </html>

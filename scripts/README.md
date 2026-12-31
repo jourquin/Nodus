@@ -38,7 +38,7 @@ if (project.isOpen()) {
 
 ## Connecting Python and R
 
-Start with the [demo project hook](../demo/demo.groovy), which leaves both bridges
+Start with the [demo project hook](https://github.com/jourquin/Nodus/blob/master/demo/demo.groovy), which leaves both bridges
 off until you enable them. The [Python and R bridge guide](Python_and_R_bridges.md)
 covers project trust, matching client versions, credentials, ports, and automatic
 shutdown. Review the [example limitations](#basic-examples-and-current-limitations)
@@ -142,4 +142,4 @@ client installation instructions are in the [bridge guide](Python_and_R_bridges.
 See the [license inventory](../licenses/LICENSES.md) for bundled library licenses.
 
 For Nodus API details, use the API documentation generated from the current sources
-with `ant ApiDoc`; see the [development tools guide](../devtools/README.md).
+with `ant ApiDoc`; see the [development tools guide](https://github.com/jourquin/Nodus/blob/master/devtools/README.md).

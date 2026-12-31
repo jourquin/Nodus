@@ -98,6 +98,11 @@ the selected project. The change takes effect the next time you open the project
 Nodus saves these approvals on this computer in `.nodus9.properties`. A moved or renamed project
 asks again.
 
+Nodus preapproves the Belgian WMS when you show that layer in the installed demo and the
+shipped files still match the installer manifest. This approval has no entry in **Map server
+approvals…**. Changed or relocated demo projects, tile servers, and WMS requests redirected to
+another origin follow the usual approval rules.
+
 Nodus limits each tile response to 4 MiB, each WMS map image response to 32 MiB, and each WMS
 capabilities document to 8 MiB. Before decoding, Nodus checks that a tile is at most 2,048 pixels
 on each side and a WMS image is at most 8,192 pixels on each side and 16,777,216 pixels overall.
@@ -115,7 +120,7 @@ Use the fully qualified name formed by joining the package and class name in thi
 | WMS | `com.bbn.openmap.layer.image` | `WMSLayer`, `NodusWMSLayer` |
 
 Nodus translates recognized legacy names to their current counterparts, including the tile and WMS
-names in the [demo project](../../demo/demo.openmap). Legacy scale and compass layers contribute
+names in the [demo project](https://github.com/jourquin/Nodus/blob/master/demo/demo.openmap). Legacy scale and compass layers contribute
 their supported settings to the Legend layer.
 
 Nodus checks class-based options such as coordinate transforms, tile factories, tile handlers,
@@ -124,7 +129,7 @@ layer. If a component option is unsupported, Nodus ignores the option and uses t
 applicable default. Both cases produce a warning that identifies the layer or option.
 
 The exact lists are maintained in
-[`ProjectOpenMapLayers.java`](../../src/edu/uclouvain/core/nodus/project/ProjectOpenMapLayers.java)
+[`ProjectOpenMapLayers.java`](https://github.com/jourquin/Nodus/blob/master/src/edu/uclouvain/core/nodus/project/ProjectOpenMapLayers.java)
 under `LAYER_CLASSES`, `COMPONENT_CLASSES`, `POLICIES`, and `TILE_FACTORIES`.
 
 ### Updating an older tile configuration
@@ -189,6 +194,6 @@ project, so its compatibility reader remains useful.
 ## Other properties
 
 - Bridge credential keys are generated and saved by `BridgeCredentials`; see the
-  [Python and R bridge guide](../../scripts/Python_and_R_bridges.md).
+  [Python and R bridge guide](https://github.com/jourquin/Nodus/blob/master/scripts/Python_and_R_bridges.md).
 - Public boolean fields such as `includeEstimationWorkflowDiagnostics` are runtime
   Groovy switches, not keys read from `.nodus9.properties` or `.nodus` files.

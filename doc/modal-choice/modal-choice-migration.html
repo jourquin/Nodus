@@ -96,10 +96,13 @@ converted classes can load, then installs the converted JAR under its
 original name. No Java compiler or plugin source is required.</p>
 <p>The original archive is preserved byte for byte beside it as
 <code>pluginName.jar.nodus8</code>. Nodus does not load this backup and
-never overwrites an existing backup. Converted plugins load immediately;
-subsequent project openings do not prompt again. Skipping leaves the JAR
-unchanged and continues loading the project without that modal
-method.</p>
+never overwrites an existing backup. The converted plugin loads
+immediately, and Nodus no longer offers to upgrade that JAR. At the
+next opening, Nodus asks you to review project trust because the JAR
+fingerprint changed. Choose <strong>Trust and register</strong> to
+approve the converted JAR. <strong>Skip plugin</strong> leaves the
+original JAR unchanged and continues loading the project without that
+modal method.</p>
 <p>The converter updates class references, descriptors, generic
 signatures and literal reflection names stored in Java's <a
 href="https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html#jvms-4.4">class-file
@@ -128,7 +131,7 @@ recompiled JAR. Remove duplicate old copies, then reopen the project.
 Groovy source scripts need updated imports. The automatic JAR converter
 does not edit source scripts.</li>
 </ol>
-<p>The updated <a href="../../demo/MLogit/MLogit.java">MLogit
+<p>The updated <a href="https://github.com/jourquin/Nodus/blob/master/demo/MLogit/MLogit.java">MLogit
 example</a> and its compilation scripts show the new imports and build
 classpath.</p>
 <h2 id="what-stays-compatible">What stays compatible</h2>

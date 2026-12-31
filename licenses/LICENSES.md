@@ -94,7 +94,7 @@ JFreePDF 2.0.1 is bundled as an unmodified Maven Central artifact.
 ## Parquet dependencies
 
 - [Apache Parquet](https://github.com/apache/parquet-java/tree/apache-parquet-1.18.2), `parquet-hadoop-bundle` — 1.18.2 — Apache-2.0; see [Parquet component terms and notices](Parquet-NOTICES.txt)
-- [Apache Hadoop](https://hadoop.apache.org/releases.html), `hadoop-client-api`, `hadoop-client-runtime` in `devtools/parquet/` (build/test only) — 3.4.3 — Apache-2.0; see [Hadoop component terms and notices](../devtools/parquet/NOTICE.txt)
+- [Apache Hadoop](https://hadoop.apache.org/releases.html), `hadoop-client-api`, `hadoop-client-runtime` in `devtools/parquet/` (build/test only) — 3.4.3 — Apache-2.0; see [Hadoop component terms and notices](https://github.com/jourquin/Nodus/blob/master/devtools/parquet/NOTICE.txt)
 - [JTS Topology Suite](https://github.com/locationtech/jts/blob/1.20.0/LICENSES.md), `jts-core` — 1.20.0 — EDL-1.0 (BSD-3-Clause option), see [license](JTS-EDL-1.0.license)
 
 These licenses permit redistribution with GPL-3.0-or-later Nodus.
@@ -102,7 +102,7 @@ These licenses permit redistribution with GPL-3.0-or-later Nodus.
 The shared [Apache-2.0 license](ApacheV2.license) supplies the common terms.
 Additional Parquet component terms and notices are consolidated in
 [Parquet-NOTICES.txt](Parquet-NOTICES.txt). Hadoop build/test notices are in
-[devtools/parquet/NOTICE.txt](../devtools/parquet/NOTICE.txt). Original embedded
+[devtools/parquet/NOTICE.txt](https://github.com/jourquin/Nodus/blob/master/devtools/parquet/NOTICE.txt). Original embedded
 license and notice files remain inside every unmodified JAR.
 The installer includes both `lib/` and `licenses/`. ODS support uses the JDK ZIP/XML
 APIs and existing Apache POI dependencies, without an additional library.
@@ -127,7 +127,7 @@ Unmodified Maven Central artifacts bundled in `lib/` (runtime) and `devtools/par
   SHA-256: `6a783d8f9dba3d3cf7265435f134402f63c05838aa6cbcc4297ad3a5b2842baf`
 
 The Hadoop client JARs are stored in `devtools/parquet/` and excluded from the installer.
-Their distinct license/notice texts are consolidated in [devtools/parquet/NOTICE.txt](../devtools/parquet/NOTICE.txt).
+Their distinct license/notice texts are consolidated in [devtools/parquet/NOTICE.txt](https://github.com/jourquin/Nodus/blob/master/devtools/parquet/NOTICE.txt).
 
 ### JTS upstream licensing context
 
@@ -228,8 +228,8 @@ The formatter file is `google-java-format-eclipse-plugin_1.6.0.jar`. It embeds
 `javac-shaded-9+181-r4173-1.jar` ([OpenJDK GPL-2.0 with the Classpath exception][javac]).
 The bundled JFlex reports version 1.4.1; its license must not be confused with the
 [BSD license introduced in JFlex 1.5.0][jflex-history].
-IzPack's license is also supplied as [IzPack-Licence.txt](../devtools/IzPack/IzPack-Licence.txt),
-and API Guardian's as [devtools/junit/LICENSE](../devtools/junit/LICENSE).
+IzPack's license is also supplied as [IzPack-Licence.txt](https://github.com/jourquin/Nodus/blob/master/devtools/IzPack/IzPack-Licence.txt),
+and API Guardian's as [devtools/junit/LICENSE](https://github.com/jourquin/Nodus/blob/master/devtools/junit/LICENSE).
 
 Eclipse and the JDK used for development are installed separately.
 They are not part of the JAR inventory above. The same applies to a system Ant

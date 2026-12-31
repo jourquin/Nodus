@@ -13,10 +13,13 @@
        choisi dans les préférences générales ou spécifié pour chaque projet.
        Nodus gère ces serveurs sur l'ordinateur local pendant l'ouverture
        du projet.</p>
-    <p>D'autres gestionnaires compatibles JDBC peuvent être utilisés si le
-       pilote correspondant est disponible dans le classpath. Les pilotes
-       JDBC MariaDB et PostgreSQL sont fournis avec l'installation. Pour
-       une base externe, configurez l'URL JDBC, le pilote et les
-       identifiants dans le fichier du projet.</p>
+    <p>Sélectionnez le composant facultatif <strong>Pilotes JDBC</strong> pour
+       installer les pilotes MariaDB et PostgreSQL. Pour utiliser un autre
+       pilote, copiez son fichier JAR et ceux de ses dépendances dans le
+       dossier <code>jdbcDrivers/</code> de l'installation, puis redémarrez Nodus.</p>
+    <p>Pour une base externe, indiquez <code>jdbc.url</code>, <code>jdbc.driver</code>
+       et <code>jdbc.user</code> dans le fichier du projet. Saisissez le mot de
+       passe lorsque Nodus le demande. Vous pouvez l'enregistrer dans le
+       gestionnaire d'identifiants du système.</p>
   </body>
 </html>

@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8" />
-  <!-- Maintained directly as HTML; edit this file to update the help page. -->
+  <meta name="generator" content="pandoc 3.12" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>Service Lines Workflow</title>
   <style>
@@ -106,8 +106,8 @@ service has the same effect.</li>
 <li>Delete removes the selected service.</li>
 <li>Line view hides non-service links on the touched link layers so the
 selected service can be inspected in isolation.</li>
-<li>Hide irrelevant layers turns off complete link layers that contain no
-part of the selected service and node layers that contain none of its
+<li>Hide irrelevant layers turns off complete link layers that contain
+no part of the selected service and node layers that contain none of its
 link endpoints. Each option can be used independently. Closing the
 dialog restores the previous visibility.</li>
 <li>Save writes all pending service changes to the SQL database and
@@ -357,11 +357,12 @@ function to include a waiting-time component. For links that do not
 change service, <code>FREQUENCY</code> is set to 0.</p>
 <h2 id="generating-services-from-an-od-matrix">Generating Services From
 an OD Matrix</h2>
-<p>The bundled <a
-href="../../scripts/CreateShortestPathServicesFromOD.groovy"><code>CreateShortestPathServicesFromOD.groovy</code></a>
+<p>The <a
+href="https://github.com/jourquin/Nodus/blob/master/scripts/CreateShortestPathServicesFromOD.groovy"><code>CreateShortestPathServicesFromOD.groovy</code></a>
 script can generate an initial set of service lines from an OD matrix.
-Run it from the Nodus Groovy console while the project containing the
-matrix and physical network is open.</p>
+The optional <strong>Scripts</strong> installer pack puts it in
+<code>scripts/</code>. Run it from the Nodus Groovy console while the
+project containing the matrix and physical network is open.</p>
 <p>Before running the script, edit these variables near the beginning of
 the file:</p>
 <ul>

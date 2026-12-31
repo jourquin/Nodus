@@ -5,7 +5,7 @@ network routes. The built-in methods are Multinomial logit (MNL), Multinomial pr
 Proportional. A fit can supply an assignment with behavioral parameters and optional base-year
 corrections. The formula preview shows the specification selected in the dialog.
 
-See the [demo workflow](../../demo/MLogit/README.md) for a runnable example and the
+See the [demo workflow](https://github.com/jourquin/Nodus/blob/master/demo/MLogit/README.md) for a runnable example and the
 [plugin migration guide](modal-choice-migration.md) for information on custom assignment methods.
 
 ## Estimate modal choice

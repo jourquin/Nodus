@@ -126,7 +126,8 @@ import org.h2.message.DbException;
  * #--------------------------------------------------------------------- <br>
  * <br>
  * # By default, Nodus uses an embedded DBMS. For an external MariaDB or MySQL database,<br>
- * # uncomment and adapt the settings below. The MariaDB JDBC driver is bundled.<br>
+ * # uncomment and adapt the settings below. The optional JDBC drivers installer pack<br>
+ * # installs the MariaDB and PostgreSQL drivers in jdbcDrivers/.<br>
  * # Enter the database password when prompted.<br>
  * # Select "Remember password in the system credential store" to save it.<br>
  * # InnoDB is recommended and is the default on standard MySQL/MariaDB servers.<br>

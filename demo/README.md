@@ -12,12 +12,17 @@ settings, are outside the installer manifest.
 The [project script](demo.groovy) can start local Python and R bridges. Both are off by default.
 To try a bridge, set `enablePython` or `enableR` to `true`, reopen the demo, and choose
 **Trust and register** for the updated script. For client installation and connection settings,
-see the [Python and R bridge guide](../scripts/Python_and_R_bridges.md).
+see the [Python and R bridge guide](https://github.com/jourquin/Nodus/blob/master/scripts/Python_and_R_bridges.md).
 
-See the [demo project guide](Demo.pdf) for the walkthrough and the
-[modal-choice estimation guide](../doc/modal-choice/modal-choice-estimation.md) for the
-current model options. The [modal-choice demo](MLogit/README.md) shows how to estimate a model and
-use the saved parameters in assignment.
+See the [demo project guide](Demo.pdf) for the walkthrough. The
+[modal-choice estimation guide](https://github.com/jourquin/Nodus/blob/master/doc/modal-choice/modal-choice-estimation.md)
+describes the current model options. The [modal-choice demo](MLogit/README.md) shows how to
+estimate a model and use the saved parameters in assignment.
 
-See also the [map export guide](../doc/map-export/map-export.md) for GIS,
+For the first-open walkthrough in the PDF, Nodus creates the database with the configured
+embedded engine, HSQLDB or H2. It imports the configured node and link layers and the three
+OD matrices listed in `importTables` (the legacy spelling of `import.tables`) in
+[demo.nodus](demo.nodus). The optional external R and Python estimation examples use HSQLDB.
+
+See also the [map export guide](https://github.com/jourquin/Nodus/blob/master/doc/map-export/map-export.md) for GIS,
 interactive HTML and SVG output from the demo map.

@@ -131,12 +131,16 @@ pandoc doc/model-performance/model-performance.md \
   -c ../style.css -o doc/model-performance/model-performance.html
 ```
 
-For the map export help page, run:
+Generate the map export and service lines help pages from the repository root.
 
 ```sh
 pandoc doc/map-export/map-export.md -f markdown-smart -s --toc --toc-depth=2 \
   --metadata 'pagetitle=Saving and exporting maps in Nodus' \
   -c ../style.css -o doc/map-export/map-export.html
+
+pandoc doc/services/services-workflow.md -f markdown-smart -s \
+  --metadata 'pagetitle=Service Lines Workflow' \
+  -c ../style.css -o doc/services/services-workflow.html
 ```
 
 See the [license inventory](../licenses/LICENSES.md) for bundled components' licenses.

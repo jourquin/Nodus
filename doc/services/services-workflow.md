@@ -207,7 +207,7 @@ When traffic switches service, the cost parser sets the `FREQUENCY` variable to 
 
 ## Generating Services From an OD Matrix
 
-The bundled [`CreateShortestPathServicesFromOD.groovy`](../../scripts/CreateShortestPathServicesFromOD.groovy) script can generate an initial set of service lines from an OD matrix. Run it from the Nodus Groovy console while the project containing the matrix and physical network is open.
+The [`CreateShortestPathServicesFromOD.groovy`](https://github.com/jourquin/Nodus/blob/master/scripts/CreateShortestPathServicesFromOD.groovy) script can generate an initial set of service lines from an OD matrix. The optional **Scripts** installer pack puts it in `scripts/`. Run it from the Nodus Groovy console while the project containing the matrix and physical network is open.
 
 Before running the script, edit these variables near the beginning of the file:
 

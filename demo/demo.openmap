@@ -1,7 +1,7 @@
 openmap.layers= Belgium OsmTiles WMS
 openmap.startUpLayers= Belgium
 
-# A simple shapefile containin the borders of two German regions
+# Shapefile of Belgian NUTS2 boundaries
 Belgium.class=com.bbn.openmap.layer.shape.FastEsriLayer
 Belgium.prettyName=Belgian NUTS2
 Belgium.lineColor=ff606060

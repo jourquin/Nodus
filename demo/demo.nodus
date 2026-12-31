@@ -1,5 +1,6 @@
 # By default, Nodus uses an embedded DBMS. To use an external MariaDB or MySQL database,
-# uncomment and adapt the settings below. MariaDB and PostgreSQL JDBC drivers are bundled.
+# uncomment and adapt the settings below. The optional JDBC drivers installer pack
+# installs the MariaDB and PostgreSQL drivers in jdbcDrivers/.
 # Enter the database password when prompted.
 # Select "Remember password in the system credential store" to save it.
 # InnoDB is recommended and is the default on standard MySQL/MariaDB servers.
