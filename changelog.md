@@ -620,7 +620,7 @@ are 9001 for HSQLDB, 9092 for H2 and 1527 for Derby.
 - Improve some SQL queries to ensure compatibility with all DBMS's
 - Save the label's "Declutter names" status
 
-## v9.2 - In development
+## v9.2 - Build20270102
 - Improved validity test of the content of a project file before opening
 - Add Nodus icon in Finder/Linux file manager when Nodus is associated to the opening of a .nodus file 
 - Default embedded DB can now be bypassed using embedded_db=HSQLDB or embedded_db=H2 in a .nodus file

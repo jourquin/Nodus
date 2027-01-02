@@ -1,7 +1,5 @@
 # Nodus 9.2 <a href="https://doi.org/10.5281/zenodo.3634540"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.3634540.svg" alt="DOI 10.5281/zenodo.3634540"></a>
 
-**Nodus 9.2 is work in progress, not yet released. Latest release is Nodus 9.1**
-
 Nodus is transportation network modeling software designed specifically for multimodal and
 intermodal freight transport. It is developed at the Center for Operations Research and
 Econometrics ([CORE](https://uclouvain.be/en/research-institutes/lidam/core)) of the Université catholique de Louvain
@@ -51,6 +49,13 @@ along with contributions to conferences and seminars, can be found on
 
 See also the [documentation](https://nodus.uclouvain.be/doc/help.html) and
 the [demo project](https://github.com/jourquin/Nodus/tree/master/demo).
+
+## FreightMod Europe
+FreightMod Europe is a companion dataset for freight assignment and modal-choice modelling in
+Nodus 9.2 and later. It provides 2026 European road, rail and inland waterway networks, modelled
+2024 origin–destination matrices, and transport cost functions at 2025 prices. The separate
+repository includes a Nodus project, scripts for extracting demand and exporting cost functions,
+and methodological notes. [FreightMod on GitHub](https://github.com/jourquin/FreightMod)
 
 ## Installation and use
 
@@ -155,7 +160,7 @@ settings for Groovy scripts, assignment timing diagnostics, testing and develope
   [Nodus 9.0 migration guide](https://nodus.uclouvain.be/doc/modal-choice/modal-choice-migration.html).
 - 9.1 - November 2026: Improves performance and reliability, including an improved A* shortest-path
   algorithm.
-- 9.2 - In development: Adds cost-and-transit-time and generalized-cost modal-choice models,
+- 9.2 - January 2, 2027: Adds cost-and-transit-time and generalized-cost modal-choice models,
   joint estimation across commodity groups, exogenous values of time, elasticity reports and
   faster Box–Cox estimation. The estimation dialog uses two tabs to fit smaller displays.
   A Legend layer, QGIS, Google Earth, GRASS GIS and Leaflet project exporters, and SVG map saving

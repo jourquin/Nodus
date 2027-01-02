@@ -19,7 +19,7 @@ Released on November 9, 2026, Nodus 9.1 further improves performance and reliabi
 
 # Nodus 9.2
 
-Nodus 9.2 (in development) adds cost-and-transit-time and generalized-cost specifications for Logit and Probit.
+Nodus 9.2, first released on January 2, 2027, adds cost-and-transit-time and generalized-cost specifications for Logit and Probit.
 Users can choose linear, logarithmic, or fitted Box–Cox transformations. Logit, Probit, and
 Proportional models can be estimated separately by commodity group or jointly. Fixed values of time
 and optional cost and time elasticity reports are available. A Legend layer and QGIS, Google Earth,
